@@ -3,6 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Shield, Newspaper, Globe, Star, Users, ArrowRight } from 'lucide-react';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -35,9 +36,12 @@ const Index = () => {
             <Shield className="h-8 w-8 text-primary" />
             <span className="text-2xl font-bold">Trustek Shield</span>
           </div>
-          <Button onClick={() => navigate(user ? '/dashboard' : '/auth')}>
-            {user ? 'Dashboard' : 'Get Started'}
-          </Button>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
+            <Button onClick={() => navigate(user ? '/dashboard' : '/auth')}>
+              {user ? 'Dashboard' : 'Get Started'}
+            </Button>
+          </div>
         </nav>
       </header>
 
