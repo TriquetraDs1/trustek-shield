@@ -2,8 +2,11 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Shield, Newspaper, Globe, Star, Users, ArrowRight } from 'lucide-react';
+import { Shield, Newspaper, Globe, Star, Users, ArrowRight, Mail, Linkedin, Github } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/use-toast';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -26,6 +29,39 @@ const Index = () => {
       description: 'Advanced algorithms to spot fake reviews and manipulated ratings',
     },
   ];
+
+  const team = [
+    {
+      name: 'Sarah Chen',
+      role: 'CEO & Founder',
+      bio: 'Former cybersecurity expert with 15+ years protecting organizations from digital threats.',
+    },
+    {
+      name: 'Marcus Rodriguez',
+      role: 'CTO',
+      bio: 'AI researcher specializing in machine learning and natural language processing.',
+    },
+    {
+      name: 'Emily Thompson',
+      role: 'Head of Security',
+      bio: 'Ethical hacker dedicated to building safer digital experiences for everyone.',
+    },
+  ];
+
+  const handleFeedback = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const name = formData.get('name');
+    const email = formData.get('email');
+    const message = formData.get('message');
+    
+    toast({
+      title: "Thank you for your feedback!",
+      description: "We'll get back to you soon.",
+    });
+    
+    e.currentTarget.reset();
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5">
@@ -95,6 +131,114 @@ const Index = () => {
                 </CardHeader>
               </Card>
             ))}
+          </div>
+        </section>
+
+        {/* About Us */}
+        <section className="container mx-auto px-4 py-20 bg-muted/30">
+          <div className="max-w-4xl mx-auto text-center">
+            <h2 className="text-3xl md:text-4xl font-bold mb-6">About Trustek Shield</h2>
+            <p className="text-lg text-muted-foreground mb-6">
+              Founded in 2024, Trustek Shield was born from a simple mission: to make the internet a safer place for everyone. 
+              In an era where misinformation spreads faster than truth, we believe technology should empower people to verify 
+              what they see online.
+            </p>
+            <p className="text-lg text-muted-foreground">
+              Our team of cybersecurity experts, AI researchers, and ethical hackers have come together to build cutting-edge 
+              tools that detect fake news, verify websites, and authenticate reviews. We're committed to transparency, accuracy, 
+              and protecting your digital life.
+            </p>
+          </div>
+        </section>
+
+        {/* Meet the Team */}
+        <section className="container mx-auto px-4 py-20">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4">Meet the Team</h2>
+            <p className="text-muted-foreground text-lg">
+              Dedicated experts working to protect you from digital threats
+            </p>
+          </div>
+          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+            {team.map((member) => (
+              <Card 
+                key={member.name}
+                className="text-center hover:shadow-xl transition-all duration-300 hover:-translate-y-2"
+              >
+                <CardHeader>
+                  <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary to-accent mx-auto mb-4 flex items-center justify-center">
+                    <Shield className="h-12 w-12 text-primary-foreground" />
+                  </div>
+                  <CardTitle className="text-xl">{member.name}</CardTitle>
+                  <CardDescription className="font-semibold text-primary">{member.role}</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-muted-foreground">{member.bio}</p>
+                  <div className="flex gap-3 justify-center mt-4">
+                    <Button variant="ghost" size="icon" className="rounded-full">
+                      <Linkedin className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="rounded-full">
+                      <Github className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="rounded-full">
+                      <Mail className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        {/* Feedback */}
+        <section className="container mx-auto px-4 py-20 bg-muted/30">
+          <div className="max-w-2xl mx-auto">
+            <div className="text-center mb-8">
+              <h2 className="text-3xl md:text-4xl font-bold mb-4">We'd Love Your Feedback</h2>
+              <p className="text-muted-foreground text-lg">
+                Help us improve Trustek Shield. Share your thoughts, suggestions, or report issues.
+              </p>
+            </div>
+            <Card>
+              <CardContent className="pt-6">
+                <form onSubmit={handleFeedback} className="space-y-6">
+                  <div className="space-y-2">
+                    <label htmlFor="name" className="text-sm font-medium">Name</label>
+                    <Input 
+                      id="name" 
+                      name="name" 
+                      placeholder="Your name" 
+                      required 
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="email" className="text-sm font-medium">Email</label>
+                    <Input 
+                      id="email" 
+                      name="email" 
+                      type="email" 
+                      placeholder="your.email@example.com" 
+                      required 
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="message" className="text-sm font-medium">Message</label>
+                    <Textarea 
+                      id="message" 
+                      name="message" 
+                      placeholder="Share your feedback, ideas, or concerns..." 
+                      rows={5}
+                      required 
+                    />
+                  </div>
+                  <Button type="submit" className="w-full" size="lg">
+                    Send Feedback
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
           </div>
         </section>
 
