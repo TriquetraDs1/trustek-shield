@@ -1,44 +1,24 @@
+import { startTransition } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Shield, Newspaper, Globe, Star, LogOut } from 'lucide-react';
+import { Shield, LogOut } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { tools } from '@/lib/tools';
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
 
-  if (!user) {
-    navigate('/auth');
-    return null;
-  }
-
   const handleLogout = () => {
-    logout();
-    navigate('/');
+    // Log out and leave in the same update; otherwise the dashboard's login guard
+    // sees the logged-out user first and redirects to /auth instead of home.
+    startTransition(() => {
+      logout();
+      navigate('/');
+    });
   };
-
-  const features = [
-    {
-      icon: Newspaper,
-      title: 'Fake News Detection',
-      description: 'Analyze news articles for authenticity and credibility',
-      color: 'text-primary',
-    },
-    {
-      icon: Globe,
-      title: 'Website Scanner',
-      description: 'Verify website legitimacy and security',
-      color: 'text-accent',
-    },
-    {
-      icon: Star,
-      title: 'Review Analyzer',
-      description: 'Identify fake reviews and suspicious ratings',
-      color: 'text-secondary',
-    },
-  ];
 
   return (
     <div className="min-h-screen bg-background">
@@ -49,7 +29,7 @@ const Dashboard = () => {
             <h1 className="text-2xl font-bold">Trustek Shield</h1>
           </div>
           <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">Welcome, {user.name}</span>
+            <span className="text-sm text-muted-foreground">Welcome, {user?.name}</span>
             <ThemeToggle />
             <Button variant="outline" size="sm" onClick={handleLogout}>
               <LogOut className="h-4 w-4 mr-2" />
@@ -68,20 +48,24 @@ const Dashboard = () => {
         </div>
 
         <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-          {features.map((feature) => (
-            <Card 
-              key={feature.title}
+          {tools.map((tool) => (
+            <Card
+              key={tool.slug}
               className="hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-primary/20 bg-gradient-to-br from-card to-card/80"
             >
               <CardHeader>
-                <div className={`w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4`}>
-                  <feature.icon className={`h-6 w-6 ${feature.color}`} />
+                <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
+                  <tool.icon className={`h-6 w-6 ${tool.color}`} />
                 </div>
-                <CardTitle>{feature.title}</CardTitle>
-                <CardDescription>{feature.description}</CardDescription>
+                <CardTitle>{tool.title}</CardTitle>
+                <CardDescription>{tool.description}</CardDescription>
               </CardHeader>
               <CardContent>
-                <Button className="w-full" variant="outline">
+                <Button
+                  className="w-full"
+                  variant="outline"
+                  onClick={() => navigate(`/tools/${tool.slug}`)}
+                >
                   Launch Tool
                 </Button>
               </CardContent>

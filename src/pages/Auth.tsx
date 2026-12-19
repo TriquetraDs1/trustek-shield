@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,14 +11,21 @@ import { useToast } from '@/hooks/use-toast';
 
 const Auth = () => {
   const navigate = useNavigate();
-  const { login, signup, user } = useAuth();
+  const location = useLocation();
+  const { login, signup, user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
+  // Send users back to the page they were trying to open, or the dashboard.
+  const redirectTo = (location.state as { from?: string } | null)?.from ?? '/dashboard';
+
+  if (authLoading) {
+    return null;
+  }
+
   // Redirect if already logged in
   if (user) {
-    navigate('/dashboard');
-    return null;
+    return <Navigate to={redirectTo} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -35,7 +42,7 @@ const Auth = () => {
         title: "Welcome back!",
         description: "You've successfully logged in.",
       });
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (error) {
       toast({
         title: "Login failed",
@@ -62,7 +69,7 @@ const Auth = () => {
         title: "Account created!",
         description: "Welcome to Trustek Shield.",
       });
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (error) {
       toast({
         title: "Signup failed",
