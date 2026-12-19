@@ -125,6 +125,8 @@ runs by itself on the 2nd of each month.
   then set each `"label"` to `"fake"` or `"genuine"` and commit. Label whole pages, and skip reviews
   you're unsure about. A new model arrives as a pull request only when it beats the rules on held-out
   products, and stays in shadow mode (a line in the report, never the verdict).
+  It also tests Review check on two public research datasets of AI-written fake reviews. Those are
+  downloaded at run time and never used to train what ships, because their licences don't allow it.
 
 ## Reviewing reports and lookalikes
 

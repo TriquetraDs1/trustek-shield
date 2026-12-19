@@ -66,6 +66,9 @@ jobs:
         run: |
           if [ -f labels/reviews.jsonl ]; then npx tsx scripts/eval/review-eval.ts --data labels/reviews.jsonl
           else npx tsx scripts/eval/review-eval.ts; fi
+      - name: Test on research datasets (test only, nothing saved)
+        continue-on-error: true
+        run: npm install --no-save hyparquet && npx tsx scripts/eval/review-research-eval.ts
       - name: Train from hand labels
         if: hashFiles('labels/reviews.jsonl') != ''
         continue-on-error: true
