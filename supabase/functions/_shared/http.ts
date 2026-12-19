@@ -27,8 +27,23 @@ function withCors(response: Response, request: Request): Response {
 /** Supabase gives every function its project URL and service key, so the database is on when deployed. */
 export function getStore(): Store | undefined {
   const url = Deno.env.get("SUPABASE_URL");
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const key = secretKey();
   return url && key ? restStore(fetch, url, key) : undefined;
+}
+
+/** The project's secret key: the new-style key when Supabase provides one, else the legacy service_role key. */
+function secretKey(): string | undefined {
+  const keys = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (keys) {
+    try {
+      const parsed = JSON.parse(keys) as unknown;
+      const first = typeof parsed === "string" ? parsed : Object.values(parsed as Record<string, unknown>).find((v) => typeof v === "string");
+      if (typeof first === "string" && first) return first;
+    } catch {
+      if (keys.startsWith("sb_secret_")) return keys;
+    }
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? undefined;
 }
 
 const SALT = Deno.env.get("HASH_SALT") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "trustek-local";

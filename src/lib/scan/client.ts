@@ -13,7 +13,8 @@ async function callFunction<T>(name: "scan-url" | "check-news" | "check-reviews"
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     headers.apikey = SUPABASE_ANON_KEY;
-    headers.authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+    // Legacy anon keys are JWTs; new publishable keys (sb_publishable_...) go only in the apikey header.
+    if (SUPABASE_ANON_KEY.startsWith("eyJ")) headers.authorization = `Bearer ${SUPABASE_ANON_KEY}`;
   }
   let response: Response;
   try {

@@ -53,7 +53,7 @@ the database tables are closed to them):
 | Name | Value |
 | --- | --- |
 | `VITE_SUPABASE_URL` | Project URL, `https://<ref>.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | The `anon` / publishable key |
+| `VITE_SUPABASE_ANON_KEY` | The publishable key (`sb_publishable_…`; a legacy `anon` key also works) |
 
 ## 4. Website (Cloudflare Pages)
 
@@ -80,7 +80,7 @@ the database tables are closed to them):
 
 ## 6. Background jobs and training
 
-Add the secret `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API → `service_role`).
+Add the secret `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API Keys → a **secret** key, `sb_secret_…`; a legacy `service_role` key also works).
 This key can read and write everything: keep it only in GitHub secrets.
 
 - **Background jobs** (every 8 hours): pulls new fact-checks from Indian and international

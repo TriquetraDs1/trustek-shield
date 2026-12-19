@@ -94,7 +94,8 @@ export interface Store {
 /** Store backed by Supabase REST. Use the service-role key only on the server. */
 export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: string): Store {
   const base = `${supabaseUrl.replace(/\/$/, "")}/rest/v1`;
-  const headers = { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "content-type": "application/json" };
+  // New-style secret keys (sb_secret_...) aren't JWTs and go only in the apikey header; legacy service_role keys also go in Authorization.
+  const headers: Record<string, string> = { apikey: serviceKey, "content-type": "application/json", ...(serviceKey.startsWith("eyJ") ? { authorization: `Bearer ${serviceKey}` } : {}) };
 
   async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await fetchFn(`${base}${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });

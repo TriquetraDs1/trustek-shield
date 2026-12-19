@@ -31,7 +31,7 @@ button.addEventListener("click", async () => {
 
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/functions/v1/check-reviews`, {
       method: "POST",
-      headers: { "content-type": "application/json", ...(anonKey ? { apikey: anonKey, authorization: `Bearer ${anonKey}` } : {}) },
+      headers: { "content-type": "application/json", ...(anonKey ? { apikey: anonKey } : {}), ...(anonKey && anonKey.startsWith("eyJ") ? { authorization: `Bearer ${anonKey}` } : {}) },
       body: JSON.stringify({ ...result, source: "extension" }),
     });
     const report = await response.json();
