@@ -43,7 +43,8 @@ jobs:
         run: supabase link --project-ref "$PROJECT_REF"
       - name: Apply database migrations
         if: steps.setup.outputs.ready == 'true'
-        run: supabase db push
+        # The CLI targets the local stack unless told otherwise.
+        run: supabase db push --remote="$PROJECT_REF" --yes
       - name: Set function secrets
         if: steps.setup.outputs.ready == 'true'
         env:
@@ -64,7 +65,7 @@ jobs:
             value="${!name}"
             [ -n "$value" ] && args+=("$name=$value")
           done
-          if [ ${#args[@]} -gt 0 ]; then supabase secrets set "${args[@]}"; fi
+          if [ ${#args[@]} -gt 0 ]; then supabase secrets set "${args[@]}" --remote="$PROJECT_REF" --yes; fi
       - name: Deploy functions
         if: steps.setup.outputs.ready == 'true'
         run: supabase functions deploy --remote="$PROJECT_REF" --yes
