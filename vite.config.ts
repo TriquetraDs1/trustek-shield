@@ -1,18 +1,101 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
+import { runScan } from "./supabase/functions/_shared/scan/index.ts";
+import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
+import { runReviewCheck } from "./supabase/functions/_shared/reviews/index.ts";
+import { reportKey } from "./supabase/functions/_shared/scan/community-key.ts";
+import { memoryStore, restStore, type Store } from "./supabase/functions/_shared/store.ts";
+
+/**
+ * Serves the /api/* endpoints from the same code as the Supabase functions, so the checks work
+ * with plain `npm run dev` (and `npm run preview`) without deploying anything.
+ * API keys come from .env.local and are never sent to the browser. Without SUPABASE_URL and
+ * SUPABASE_SERVICE_ROLE_KEY there, reports and feedback live in memory until the server restarts.
+ */
+function localScanApi(env: Record<string, string>): Plugin {
+  const store: Store =
+    env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? restStore(fetch, env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : memoryStore().store;
+  const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
+    "/api/scan-url": async (body) => {
+      if (typeof body.url !== "string") throw new Error("Missing url.");
+      return runScan(
+        body.url,
+        {
+          WEB_RISK_API_KEY: env.WEB_RISK_API_KEY,
+          SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY,
+          URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY,
+          SCREENSHOT_WORKER_URL: env.SCREENSHOT_WORKER_URL,
+          SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET,
+          USE_MODEL: env.USE_MODEL,
+        },
+        { fetch, store },
+      );
+    },
+    "/api/check-news": async (body) => {
+      const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+      return runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY }, { fetch, store });
+    },
+    "/api/check-reviews": async (body) => {
+      const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+      return runReviewCheck(
+        { text: str(body.text), reviews: Array.isArray(body.reviews) ? body.reviews : undefined, productTitle: str(body.productTitle), pageUrl: str(body.pageUrl), source: body.source === "screenshot" ? "screenshot" : body.source === "extension" ? "extension" : "paste" },
+        { GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL, WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY },
+        { fetch, store, checkShop: true },
+      );
+    },
+    "/api/report-site": async (body) => {
+      if (typeof body.url !== "string" || (body.kind !== "scam" && body.kind !== "safe")) throw new Error("Send url and kind.");
+      const key = reportKey(body.url);
+      if ("error" in key) throw new Error(key.error);
+      await store.addReport({ url: key.url, domain: key.domain, kind: body.kind, note: typeof body.note === "string" ? body.note.slice(0, 500) : null, reporter: "local" });
+      return { ok: true };
+    },
+    "/api/feedback": async (body) => {
+      if ((body.tool !== "website" && body.tool !== "news" && body.tool !== "reviews") || typeof body.verdict !== "string" || typeof body.correct !== "boolean") throw new Error("Send tool, verdict and correct.");
+      await store.addFeedback({ tool: body.tool, subject: String(body.subject ?? ""), verdict: body.verdict, correct: body.correct, comment: typeof body.comment === "string" ? body.comment.slice(0, 500) : null, signals: (body.signals ?? {}) as Record<string, string>, version: String(body.version ?? ""), reporter: "local" });
+      return { ok: true };
+    },
+  };
+
+  const handler = async (req: import("http").IncomingMessage, res: import("http").ServerResponse, next: () => void) => {
+    const route = req.url ? routes[req.url] : undefined;
+    if (!route) return next();
+    const send = (status: number, body: unknown) => {
+      res.statusCode = status;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(body));
+    };
+    if (req.method !== "POST") return send(405, { error: "Use POST." });
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    try {
+      send(200, await route(JSON.parse(raw || "{}")));
+    } catch (error) {
+      send(400, { error: error instanceof Error ? error.message : "Request failed." });
+    }
+  };
+  return {
+    name: "trustek-local-scan-api",
+    configureServer: (server) => void server.middlewares.use(handler),
+    configurePreviewServer: (server) => void server.middlewares.use(handler),
+  };
+}
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
-  server: {
-    host: "::",
-    port: 8080,
-  },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  return {
+    server: {
+      // Local only. Use `npm run dev -- --host` to test from another device on your network.
+      host: "localhost",
+      port: 8080,
     },
-  },
-}));
+    plugins: [react(), localScanApi(env)],
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "./src"),
+      },
+    },
+  };
+});

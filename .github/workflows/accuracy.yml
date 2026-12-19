@@ -1,0 +1,66 @@
+name: Accuracy
+
+# Runs Website check against fresh phishing links and real sites every night,
+# and on demand from the Actions tab. Results appear in the run summary and as artifacts.
+on:
+  schedule:
+    - cron: "30 21 * * *" # 03:00 India time
+  workflow_dispatch:
+    inputs:
+      phish:
+        description: Phishing links to test
+        default: "40"
+      benign:
+        description: Real sites to test
+        default: "60"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run accuracy test
+        env:
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
+          SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
+          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}
+          # Optional: saves labelled results as training data.
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: >
+          npx tsx scripts/eval/website-eval.ts
+          --phish "${{ inputs.phish || '40' }}"
+          --benign "${{ inputs.benign || '60' }}"
+          --record eval-results/fixtures
+      - name: Save results and recorded cases
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-accuracy
+          path: eval-results/
+          retention-days: 30
+      - name: Train scoring model
+        if: always()
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx scripts/train/train-website-model.ts --from eval-results/website.json
+      - name: Propose the new model
+        # Opens (or updates) a pull request only when training produced a better model.
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/website-model
+          title: Update Website check scoring model
+          commit-message: Update Website check scoring model
+          body: Trained by the nightly accuracy run. The metrics are at the top of model-weights.ts and in the run summary.
+          add-paths: supabase/functions/_shared/scan/model-weights.ts

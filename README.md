@@ -1,73 +1,99 @@
-# Welcome to your Lovable project
+# Trustek Shield
 
-## Project info
+Trustek Shield helps people spot digital deception: fake news, fraudulent websites and fake reviews.
 
-**URL**: https://lovable.dev/projects/ae1e1a8d-f320-489e-891f-fd6af5b60121
+The app is a React single-page app with a landing page, a login, a dashboard and one page per tool:
 
-## How can I edit this code?
+| Tool | Route | Status |
+| --- | --- | --- |
+| News check | `/tools/fake-news` | Input form only, analysis not connected yet |
+| Website check | `/tools/website-scanner` | Working: link scan with full evidence report, plus screenshot check |
+| Review check | `/tools/review-analyzer` | Input form only, analysis not connected yet |
 
-There are several ways of editing your application.
+## Getting started
 
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/ae1e1a8d-f320-489e-891f-fd6af5b60121) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+Requires Node.js 20.19+ or 22.12+ and npm.
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm ci
+cp .env.example .env.local   # optional, see "Configuration"
+npm run dev                  # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+## Scripts
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server on localhost:8080 (add `-- --host` to reach it from other devices) |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | ESLint (app, scripts and the browser extension) |
+| `npm run typecheck` | TypeScript in strict mode |
+| `npm test` | Run the tests once (Vitest + Testing Library) |
+| `npm run test:watch` | Run the tests in watch mode |
 
-**Use GitHub Codespaces**
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and build on every pull request and every push to `main`.
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Configuration
 
-## What technologies are used for this project?
+| Variable | Purpose |
+| --- | --- |
+| `VITE_FEEDBACK_ENDPOINT` | URL that receives the landing-page feedback form as a JSON POST (for example a Formspree form). If it is not set, the form tells the user feedback isn't connected instead of pretending to send it. |
 
-This project is built with:
+## Website check
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+The scan engine lives in `supabase/functions/_shared/scan/` and runs in three places with the same code: the Supabase Edge Function `scan-url` (production), the Vite dev/preview server at `/api/scan-url` (local), and the tests.
 
-## How can I deploy this project?
+What it checks, in parallel, each with its own timeout:
 
-Simply open [Lovable](https://lovable.dev/projects/ae1e1a8d-f320-489e-891f-fd6af5b60121) and click on Share -> Publish.
+- **Threat lists:** Google Web Risk or Safe Browsing, and abuse.ch URLhaus (skipped with a note until keys are set)
+- **The address:** lookalike brand domains (faked letters, brand in subdomain, brand + "login/kyc/verify"), raw IPs, hidden `@` destinations, punycode, deep subdomains, risky TLDs, shorteners, http, odd ports
+- **Domain:** age and registrar via RDAP, DNS, mail setup (MX/SPF/DMARC)
+- **Connection:** redirect chain (followed hop by hop with private-network protection), HTTPS, certificate history from CT logs
+- **Page:** fake login pages for known brands, forms that send passwords/cards/OTPs to another site, scrambled code, hidden frames, in-browser redirects, scam wording
 
-## Can I connect a custom domain to my Lovable project?
+Results combine into Dangerous / Suspicious / No red flags found / Couldn't fully check, with a 0-100 risk score and every piece of evidence. Reports can be printed or saved as PDF, or downloaded as JSON.
 
-Yes, you can!
+**Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+Also: a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+## News check
+
+Engine in `supabase/functions/_shared/news/`, function `check-news`. It checks the publisher (established outlet, fact-checker, satire, imitation), searches published fact-checks (Google Fact Check Tools, plus Trustek's own archive matched by meaning with gte-small embeddings), looks for the story on other news sites (GDELT), flags clickbait, chain-message wording, unnamed sources, old stories and missing bylines, and compares uploaded pictures against fingerprints of images fact-checkers have debunked. English and Hindi.
+
+Claim matching is tested on real fact-checks by `scripts/eval/news-match-eval.ts`: claims that two fact-checkers checked in different words should match each other, and unrelated claims shouldn't. The archive is filled from the Data Commons ClaimReview feed (CC BY) by `scripts/sync/claimreview-import.ts`.
+
+## Review check
+
+Engine in `supabase/functions/_shared/reviews/`, function `check-reviews`. Paste reviews copied from Amazon, Flipkart or any shop, upload up to 10 screenshots (read on the device), or use the browser extension in `extension/`. It looks at the batch as a whole: copied or reworded reviews, phrases repeated across reviewers, bursts of 5-star reviews on the same days, an unusual star shape, short 5-star reviews, unverified buyers, one-review accounts. Each review is also checked for free-product or reward mentions, contact details, links and promo codes, competitor plugs, wording that fits any product, and reviews about a different product. The report gives a verdict (Signs of coordinated reviews / Some warning signs / No unusual patterns / Too few reviews), the rating with flagged reviews left out, a timeline, the flagged reviews with reasons, and what real buyers praise and complain about. A pasted "earn money by posting reviews" message gets its own job-scam verdict, and a shop's own site is run through Website check. An optional AI summary uses Gemini when `GEMINI_API_KEY` is set.
+
+Accuracy: `npx tsx scripts/eval/review-eval.ts` (saved batches in `fixtures/reviews/`, plus `--data` for a labelled file). Training: `scripts/train/train-review-model.ts` (hand labels or users' answers), run monthly by `.github/workflows/training.yml`.
+
+## Deploying
+
+See [DEPLOY.md](DEPLOY.md). Everything runs on free plans (Cloudflare Pages, Supabase, Cloudflare Browser Run, GitHub Actions), and the Deploy workflow does the work once the secrets are set.
+
+## Project layout
+
+```
+src/
+  App.tsx                 Routes
+  components/             ProtectedRoute, theme provider and toggle
+  components/ui/          shadcn/ui components (add more with the shadcn CLI)
+  contexts/AuthContext    Temporary login (see below)
+  lib/tools.ts            The list of tools shown on the landing page and dashboard
+  pages/                  Landing, Auth, Dashboard, NotFound
+  pages/tools/ToolPage    Shared page for every tool
+  test/                   Tests
+```
+
+To add a tool, add an entry to `src/lib/tools.ts`. To connect a tool to real analysis, replace the body of `handleSubmit` in `src/pages/tools/ToolPage.tsx` with a call to its backend.
+
+## Known limitation: temporary login
+
+Login is a placeholder that runs entirely in the browser. Accounts are stored in `localStorage`, **passwords are stored unhashed**, and accounts don't carry over between browsers or devices. It must be replaced with a real auth provider (for example Supabase Auth, Firebase Auth or Clerk) before the site handles real users.
+
+## Built with
+
+Vite, React, TypeScript, React Router, Tailwind CSS and shadcn/ui. The project was started in [Lovable](https://lovable.dev/projects/ae1e1a8d-f320-489e-891f-fd6af5b60121), and changes pushed here sync back to it.

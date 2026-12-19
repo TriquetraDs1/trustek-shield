@@ -1,0 +1,143 @@
+name: Deploy
+
+# Deploys everything when main changes, or on demand from the Actions tab.
+# Each part runs only once its secrets are set (see DEPLOY.md), so you can set things up one at a time.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Supabase database and functions
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ]; then
+            echo "::notice::Skipping backend: set the SUPABASE_ACCESS_TOKEN secret and SUPABASE_PROJECT_REF variable (DEPLOY.md, step 2)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: supabase/setup-cli@v1
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          version: latest
+      - name: Link project
+        if: steps.setup.outputs.ready == 'true'
+        run: supabase link --project-ref "$PROJECT_REF"
+      - name: Apply database migrations
+        if: steps.setup.outputs.ready == 'true'
+        run: supabase db push
+      - name: Set function secrets
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
+          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}
+          FACTCHECK_API_KEY: ${{ secrets.FACTCHECK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HASH_SALT: ${{ secrets.HASH_SALT }}
+          SCREENSHOT_WORKER_URL: ${{ vars.SCREENSHOT_WORKER_URL }}
+          SCREENSHOT_WORKER_SECRET: ${{ secrets.SCREENSHOT_WORKER_SECRET }}
+          ALLOWED_ORIGIN: ${{ vars.ALLOWED_ORIGIN }}
+          USE_MODEL: ${{ vars.USE_MODEL }}
+        run: |
+          args=()
+          for name in WEB_RISK_API_KEY URLHAUS_AUTH_KEY FACTCHECK_API_KEY GEMINI_API_KEY GEMINI_MODEL CRON_SECRET HASH_SALT SCREENSHOT_WORKER_URL SCREENSHOT_WORKER_SECRET ALLOWED_ORIGIN USE_MODEL; do
+            value="${!name}"
+            [ -n "$value" ] && args+=("$name=$value")
+          done
+          if [ ${#args[@]} -gt 0 ]; then supabase secrets set "${args[@]}"; fi
+      - name: Deploy functions
+        if: steps.setup.outputs.ready == 'true'
+        run: supabase functions deploy --remote="$PROJECT_REF" --yes
+
+  website:
+    name: Website (Cloudflare Pages)
+    runs-on: ubuntu-latest
+    needs: backend
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Skipping website: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets (DEPLOY.md, step 4)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+      - name: Build
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          # Public values: the anon key is meant to be in the browser; the tables are closed to it.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_FEEDBACK_ENDPOINT: ${{ vars.VITE_FEEDBACK_ENDPOINT }}
+        run: npm run build
+      - name: Deploy to Cloudflare Pages
+        if: steps.setup.outputs.ready == 'true'
+        run: npx --yes wrangler@4 pages deploy dist --project-name "${{ vars.CLOUDFLARE_PAGES_PROJECT || 'trustek-shield' }}" --branch main
+
+  screenshot-worker:
+    name: Screenshot worker (Cloudflare)
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SCREENSHOT_WORKER_SECRET: ${{ secrets.SCREENSHOT_WORKER_SECRET }}
+    defaults:
+      run:
+        working-directory: workers/screenshot
+    steps:
+      - name: Check setup
+        id: setup
+        working-directory: .
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$SCREENSHOT_WORKER_SECRET" ]; then
+            echo "::notice::Skipping screenshot worker: set CLOUDFLARE_API_TOKEN and SCREENSHOT_WORKER_SECRET (DEPLOY.md, step 5)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+      - name: Deploy
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          npx wrangler deploy
+          printf '%s' "$SCREENSHOT_WORKER_SECRET" | npx wrangler secret put SCREENSHOT_WORKER_SECRET

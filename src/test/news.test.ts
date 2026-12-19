@@ -1,0 +1,118 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
+import { extractArticle } from "../../supabase/functions/_shared/news/extract.ts";
+import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
+import { checkWorthyClaims, keywords } from "../../supabase/functions/_shared/news/text.ts";
+
+const NOW = new Date("2026-12-19T00:00:00Z");
+type Route = (url: string) => Response;
+const fakeFetch = (routes: Record<string, Route>) => async (url: string) => {
+  const key = Object.keys(routes).find((p) => url.startsWith(p));
+  if (!key) throw new TypeError(`fetch failed: ${url}`);
+  return routes[key](url);
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
+const html = (b: string) => new Response(b, { headers: { "content-type": "text/html" } });
+const dns = () => json({ Status: 0, Answer: [{ name: "x", type: 1, data: "203.0.113.9" }] });
+
+const gdelt = (domains: string[]) => () =>
+  json({ articles: domains.map((d, i) => ({ url: `https://www.${d}/story-${i}`, title: `Story ${i}`, seendate: "20261215T101500Z", domain: d, language: "English" })) });
+
+const ARTICLE = `<html><head>
+  <meta property="og:title" content="RBI announces new ₹2,000 coin from January 2027">
+  <meta property="og:site_name" content="Daily Truth Now">
+  <script type="application/ld+json">{"@type":"NewsArticle","datePublished":"2026-12-17T08:00:00Z","author":{"name":"Staff"}}</script>
+  </head><body><article>
+  <p>The Reserve Bank of India announced on Monday that a new ₹2,000 coin will enter circulation from January 2027, officials said.</p>
+  <p>Governor Sanjay Malhotra said 50 crore coins will be minted at Mumbai and Hyderabad.</p>
+  </article></body></html>`;
+
+describe("article extraction", () => {
+  it("reads title, date, author and body", () => {
+    const a = extractArticle(ARTICLE, "https://dailytruthnow.com/rbi-coin");
+    expect(a.title).toBe("RBI announces new ₹2,000 coin from January 2027");
+    expect(a.published).toBe("2026-12-17T08:00:00Z");
+    expect(a.author).toBe("Staff");
+    expect(a.siteName).toBe("Daily Truth Now");
+    expect(a.body).toMatch(/50 crore coins/);
+  });
+
+  it("picks names, numbers and claims to search for", () => {
+    expect(keywords("RBI announces new ₹2,000 coin from January 2027")).toEqual(expect.arrayContaining(["RBI", "₹2,000", "January", "2027"]));
+    const claims = checkWorthyClaims("RBI announces new coin", "Governor Sanjay Malhotra said 50 crore coins will be minted at Mumbai and Hyderabad. It was a sunny day in the city today.");
+    expect(claims[1]).toMatch(/50 crore/);
+  });
+
+  it("groups fact-checkers' ratings", () => {
+    expect(normalizeRating("Pants on Fire!")).toBe("false");
+    expect(normalizeRating("Missing context")).toBe("misleading");
+    expect(normalizeRating("Fake")).toBe("false");
+    expect(normalizeRating("भ्रामक")).toBe("misleading");
+    expect(normalizeRating("True")).toBe("true");
+    expect(normalizeRating("Satire")).toBe("satire");
+  });
+});
+
+describe("runNewsCheck", () => {
+  it("reports a claim that fact-checkers rated false", async () => {
+    const fetch = fakeFetch({
+      "https://dns.google/resolve": dns,
+      "https://dailytruthnow.com/": () => html(ARTICLE),
+      "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: "2026-11-30T00:00:00Z" }] }),
+      "https://factchecktools.googleapis.com/": () =>
+        json({
+          claims: [{
+            text: "RBI will issue a new ₹2,000 coin from January 2027",
+            claimant: "Social media posts",
+            claimReview: [{ publisher: { name: "PIB Fact Check", site: "pib.gov.in" }, url: "https://pib.gov.in/factcheck/1", textualRating: "Fake", reviewDate: "2026-12-18T00:00:00Z" }],
+          }],
+        }),
+      "https://api.gdeltproject.org/": gdelt([]),
+    });
+    const report = await runNewsCheck({ url: "dailytruthnow.com/rbi-coin" }, { FACTCHECK_API_KEY: "k" }, { fetch, now: () => NOW });
+    expect(report.verdict).toBe("rated_false");
+    expect(report.factChecks[0].publisher).toBe("PIB Fact Check");
+    expect(report.signals.find((s) => s.id === "coverage")?.status).toBe("warning");
+    expect(report.signals.find((s) => s.id === "domain-age")?.status).toBe("warning");
+  });
+
+  it("says a story is widely reported when established outlets carry it", async () => {
+    const fetch = fakeFetch({
+      "https://dns.google/resolve": dns,
+      "https://www.thehindu.com/": () => html(ARTICLE.replace("Daily Truth Now", "The Hindu")),
+      "https://factchecktools.googleapis.com/": () => json({}),
+      "https://api.gdeltproject.org/": gdelt(["ndtv.com", "indianexpress.com", "reuters.com", "localnews.in", "another.in", "thehindu.com"]),
+    });
+    const report = await runNewsCheck({ url: "https://www.thehindu.com/news/rbi-coin" }, { FACTCHECK_API_KEY: "k" }, { fetch, now: () => NOW });
+    expect(report.outlet.established).toBe(true);
+    expect(report.verdict).toBe("widely_reported");
+    expect(report.coverage?.independentSites).toBe(5);
+  });
+
+  it("spots imitation outlets, satire, and chain messages", async () => {
+    const base = { "https://dns.google/resolve": dns, "https://factchecktools.googleapis.com/": () => json({}), "https://api.gdeltproject.org/": gdelt([]), "https://rdap.org/domain/": () => json({}, 404) };
+    const fake = await runNewsCheck({ url: "ndtv-news24.live/x" }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch({ ...base, "https://ndtv-news24.live/": () => html(ARTICLE) }), now: () => NOW });
+    expect(fake.signals.find((s) => s.id === "source")?.status).toBe("danger");
+    expect(fake.verdict).toBe("unverified");
+
+    const satire = await runNewsCheck({ url: "theonion.com/a" }, {}, { fetch: fakeFetch({ ...base, "https://theonion.com/": () => html(ARTICLE) }), now: () => NOW });
+    expect(satire.verdict).toBe("satire");
+
+    const chain = await runNewsCheck(
+      { text: "SHOCKING!! Government will shut down all ATMs for 10 days from Monday. Forwarded as received, share with everyone before it's deleted." },
+      {},
+      { fetch: fakeFetch(base), now: () => NOW },
+    );
+    expect(chain.signals.map((s) => s.id)).toEqual(expect.arrayContaining(["chain-message", "clickbait"]));
+    expect(chain.signals.find((s) => s.id === "fact-checks")?.status).toBe("skipped");
+    expect(chain.verdict).toBe("unverified");
+  });
+
+  it("keeps working when the news index is down", async () => {
+    const fetch = fakeFetch({ "https://factchecktools.googleapis.com/": () => json({}), "https://api.gdeltproject.org/": () => new Response("Please limit requests", { status: 429 }) });
+    const report = await runNewsCheck({ text: "The city council approved a new metro line with 12 stations on Friday." }, { FACTCHECK_API_KEY: "k" }, { fetch, now: () => NOW });
+    expect(report.signals.find((s) => s.id === "coverage")?.status).toBe("error");
+    expect(report.verdict).toBe("cant_tell");
+  });
+});

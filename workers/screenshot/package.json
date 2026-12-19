@@ -1,0 +1,15 @@
+{
+  "name": "trustek-screenshot-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/puppeteer": "^3.0.0",
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.50.0"
+  }
+}

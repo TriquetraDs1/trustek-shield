@@ -1,0 +1,87 @@
+name: Training
+
+# Monthly, and on demand from the Actions tab:
+#  - News check: tests claim matching on real fact-checks (Data Commons ClaimReview feed, CC BY),
+#    then adds new English fact-checks to the archive used for meaning-based matching.
+#  - Review check: retrains from users' "Was this right?" answers and from hand-labelled reviews
+#    in labels/reviews.jsonl, and opens a pull request only when a model beats the rules.
+on:
+  schedule:
+    - cron: "0 22 1 * *" # 03:30 India time on the 2nd of each month
+  workflow_dispatch:
+    inputs:
+      full_import:
+        description: Load the whole archive (first run), not just the last 45 days
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Only needed here, so it isn't a project dependency.
+      - run: npm install --no-save @huggingface/transformers@3
+      - run: mkdir -p eval-results
+      - name: Test claim matching on real fact-checks
+        run: npx tsx scripts/eval/news-match-eval.ts --pairs 400
+      - name: Add fact-checks to the archive
+        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        run: npx tsx scripts/sync/claimreview-import.ts --days "${{ inputs.full_import && '0' || '45' }}" --max 30000
+      - name: Save results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: news-training
+          path: eval-results/news-match.json
+          retention-days: 30
+
+  reviews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Accuracy on saved batches and hand labels
+        run: |
+          if [ -f labels/reviews.jsonl ]; then npx tsx scripts/eval/review-eval.ts --data labels/reviews.jsonl
+          else npx tsx scripts/eval/review-eval.ts; fi
+      - name: Test on research datasets (test only, nothing saved)
+        continue-on-error: true
+        run: npm install --no-save hyparquet && npx tsx scripts/eval/review-research-eval.ts
+      - name: Train from hand labels
+        if: hashFiles('labels/reviews.jsonl') != ''
+        continue-on-error: true
+        run: npx tsx scripts/train/train-review-model.ts --data labels/reviews.jsonl
+      - name: Train from users' answers
+        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        continue-on-error: true
+        run: npx tsx scripts/train/train-review-model.ts --feedback
+      - name: Propose the new model
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/review-model
+          title: Update Review check model
+          commit-message: Update Review check model
+          body: Trained by the monthly Training run. The metrics are in model-weights.ts and the run summary. The model stays in shadow mode.
+          add-paths: supabase/functions/_shared/reviews/model-weights.ts

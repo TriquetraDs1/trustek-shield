@@ -6,6 +6,25 @@ interface User {
   name: string;
 }
 
+// NOTE: This is a temporary, browser-only login used while the tools are being built.
+// Passwords are stored unhashed in localStorage, so it must be replaced with a real
+// auth provider before launch.
+interface StoredUser extends User {
+  password: string;
+}
+
+const readJson = <T,>(key: string, fallback: T): T => {
+  const raw = localStorage.getItem(key);
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    // Corrupt data would otherwise crash the whole app on load.
+    localStorage.removeItem(key);
+    return fallback;
+  }
+};
+
 interface AuthContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
@@ -21,17 +40,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('trustek_user');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
+    setUser(readJson<User | null>('trustek_user', null));
     setIsLoading(false);
   }, []);
 
   const login = async (email: string, password: string) => {
     // Simulate login - check if user exists in localStorage
-    const users = JSON.parse(localStorage.getItem('trustek_users') || '[]');
-    const foundUser = users.find((u: any) => u.email === email && u.password === password);
+    const users = readJson<StoredUser[]>('trustek_users', []);
+    const foundUser = users.find((u) => u.email === email && u.password === password);
     
     if (!foundUser) {
       throw new Error('Invalid credentials');
@@ -43,13 +59,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signup = async (email: string, password: string, name: string) => {
-    const users = JSON.parse(localStorage.getItem('trustek_users') || '[]');
+    const users = readJson<StoredUser[]>('trustek_users', []);
     
-    if (users.find((u: any) => u.email === email)) {
+    if (users.find((u) => u.email === email)) {
       throw new Error('User already exists');
     }
 
-    const newUser = {
+    const newUser: StoredUser = {
       id: Math.random().toString(36).substring(7),
       email,
       password,

@@ -1,0 +1,22 @@
+# Minimal Supabase project config. Run `supabase link --project-ref <your-ref>` before deploying.
+project_id = "trustek-shield"
+
+[functions.scan-url]
+# Anyone can run a check without logging in; the function rate-limits bursts itself.
+verify_jwt = false
+
+[functions.check-news]
+verify_jwt = false
+
+[functions.report-site]
+verify_jwt = false
+
+[functions.feedback]
+verify_jwt = false
+
+[functions.sync]
+# Protected by the CRON_SECRET header instead of a user login.
+verify_jwt = false
+
+[functions.check-reviews]
+verify_jwt = false

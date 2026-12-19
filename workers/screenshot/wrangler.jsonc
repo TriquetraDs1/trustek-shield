@@ -1,0 +1,9 @@
+{
+  // Sandboxed screenshot worker for Website check. Deploy: see DEPLOY.md ("Screenshot worker").
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "trustek-screenshot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": true,
+  "browser": { "binding": "BROWSER" }
+}

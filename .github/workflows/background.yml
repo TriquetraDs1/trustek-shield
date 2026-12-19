@@ -1,0 +1,55 @@
+name: Background jobs
+
+# Every 8 hours: pull new fact-checks into the archive, fingerprint their images,
+# and search certificate logs for new lookalike domains. Also keeps the free Supabase
+# project active, so it isn't paused for inactivity.
+on:
+  schedule:
+    - cron: "15 */8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::Skipping: set the VITE_SUPABASE_URL variable and SUPABASE_SERVICE_ROLE_KEY secret (DEPLOY.md, step 6)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+      - name: Pull new fact-checks
+        if: steps.setup.outputs.ready == 'true' && env.CRON_SECRET != ''
+        continue-on-error: true
+        run: |
+          curl -sS --fail-with-body -X POST "$SUPABASE_URL/functions/v1/sync" \
+            -H "content-type: application/json" -H "x-cron-secret: $CRON_SECRET" \
+            -d '{"job":"fact-checks","maxAgeDays":3}'
+      - name: Fingerprint fact-checked images
+        if: steps.setup.outputs.ready == 'true'
+        continue-on-error: true
+        run: npx tsx scripts/sync/image-hashes.ts --limit 150
+      - name: Watch certificate logs
+        if: steps.setup.outputs.ready == 'true'
+        continue-on-error: true
+        run: npx tsx scripts/watch/ct-watch.ts --hours 9

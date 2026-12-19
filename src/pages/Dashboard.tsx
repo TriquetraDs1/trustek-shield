@@ -1,93 +1,71 @@
-import { useNavigate } from 'react-router-dom';
+import { startTransition } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Shield, Newspaper, Globe, Star, LogOut } from 'lucide-react';
+import { Shield, LogOut, ArrowRight } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { tools } from '@/lib/tools';
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
 
-  if (!user) {
-    navigate('/auth');
-    return null;
-  }
-
   const handleLogout = () => {
-    logout();
-    navigate('/');
+    // Log out and leave in the same update; otherwise the dashboard's login guard
+    // sees the logged-out user first and redirects to /auth instead of home.
+    startTransition(() => {
+      logout();
+      navigate('/');
+    });
   };
-
-  const features = [
-    {
-      icon: Newspaper,
-      title: 'Fake News Detection',
-      description: 'Analyze news articles for authenticity and credibility',
-      color: 'text-primary',
-    },
-    {
-      icon: Globe,
-      title: 'Website Scanner',
-      description: 'Verify website legitimacy and security',
-      color: 'text-accent',
-    },
-    {
-      icon: Star,
-      title: 'Review Analyzer',
-      description: 'Identify fake reviews and suspicious ratings',
-      color: 'text-secondary',
-    },
-  ];
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card/50 backdrop-blur-sm">
-        <div className="container mx-auto px-4 py-4 flex justify-between items-center">
+      <header className="border-b border-border">
+        <div className="container mx-auto flex items-center justify-between px-4 py-4">
+          <Link to="/" className="flex items-center gap-2 font-semibold">
+            <Shield className="h-5 w-5 text-primary" />
+            Trustek Shield
+          </Link>
           <div className="flex items-center gap-2">
-            <Shield className="h-8 w-8 text-primary" />
-            <h1 className="text-2xl font-bold">Trustek Shield</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">Welcome, {user.name}</span>
+            <span className="hidden text-sm text-muted-foreground sm:inline">{user?.email}</span>
             <ThemeToggle />
-            <Button variant="outline" size="sm" onClick={handleLogout}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Logout
+            <Button variant="ghost" size="sm" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Log out
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-12">
-        <div className="text-center mb-12">
-          <h2 className="text-4xl font-bold mb-4">Your Security Dashboard</h2>
-          <p className="text-muted-foreground text-lg">
-            Choose a tool to start protecting yourself online
-          </p>
-        </div>
+      <main className="container mx-auto max-w-4xl px-4 py-12">
+        <h1 className="text-3xl font-semibold tracking-tight">Hi {user?.name}</h1>
+        <p className="mt-2 text-muted-foreground">Pick a check to run.</p>
 
-        <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-          {features.map((feature) => (
-            <Card 
-              key={feature.title}
-              className="hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-primary/20 bg-gradient-to-br from-card to-card/80"
-            >
-              <CardHeader>
-                <div className={`w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4`}>
-                  <feature.icon className={`h-6 w-6 ${feature.color}`} />
+        <ul className="mt-10 divide-y divide-border rounded-lg border border-border bg-card">
+          {tools.map((tool) => (
+            <li key={tool.slug}>
+              <Link
+                to={`/tools/${tool.slug}`}
+                className="group flex items-center gap-4 p-5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+              >
+                <tool.icon className={`h-5 w-5 shrink-0 ${tool.color}`} />
+                <div className="flex-1">
+                  <h2 className="font-medium">{tool.title}</h2>
+                  <p className="text-sm text-muted-foreground">{tool.description}</p>
                 </div>
-                <CardTitle>{feature.title}</CardTitle>
-                <CardDescription>{feature.description}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button className="w-full" variant="outline">
-                  Launch Tool
-                </Button>
-              </CardContent>
-            </Card>
+                <span
+                  className={`hidden rounded-full border px-2 py-0.5 text-xs sm:inline ${
+                    tool.status === 'beta' ? 'border-primary/40 text-primary' : 'border-highlight/40 text-highlight'
+                  }`}
+                >
+                  {tool.status === 'beta' ? 'Beta' : 'In development'}
+                </span>
+                <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       </main>
     </div>
   );
