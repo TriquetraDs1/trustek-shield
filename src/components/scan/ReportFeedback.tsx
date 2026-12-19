@@ -9,7 +9,7 @@ const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT;
 const LOCAL_KEY = "trustek_report_feedback";
 
 interface Props {
-  tool: "website" | "screenshot" | "news";
+  tool: "website" | "screenshot" | "news" | "reviews";
   subject: string;
   verdict: string;
   version?: string;

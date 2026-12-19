@@ -8,7 +8,7 @@ servePost(async (body, request) => {
   if (!store) return json({ error: "Feedback isn't set up on this server yet." }, 503);
   const reporter = await clientId(request);
   if (await rateLimited(store, `feedback:${reporter}`, 30, 3600)) return json({ error: "Too much feedback at once. Try later." }, 429);
-  if ((body.tool !== "website" && body.tool !== "news") || typeof body.verdict !== "string" || typeof body.correct !== "boolean") {
+  if ((body.tool !== "website" && body.tool !== "news" && body.tool !== "reviews") || typeof body.verdict !== "string" || typeof body.correct !== "boolean") {
     return json({ error: "Send tool, verdict and correct." }, 400);
   }
   const signals: Record<string, string> = {};

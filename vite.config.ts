@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { runScan } from "./supabase/functions/_shared/scan/index.ts";
 import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
+import { runReviewCheck } from "./supabase/functions/_shared/reviews/index.ts";
 import { reportKey } from "./supabase/functions/_shared/scan/community-key.ts";
 import { memoryStore, restStore, type Store } from "./supabase/functions/_shared/store.ts";
 
@@ -35,6 +36,14 @@ function localScanApi(env: Record<string, string>): Plugin {
       const str = (v: unknown) => (typeof v === "string" ? v : undefined);
       return runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY }, { fetch, store });
     },
+    "/api/check-reviews": async (body) => {
+      const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+      return runReviewCheck(
+        { text: str(body.text), reviews: Array.isArray(body.reviews) ? body.reviews : undefined, productTitle: str(body.productTitle), pageUrl: str(body.pageUrl), source: body.source === "screenshot" ? "screenshot" : body.source === "extension" ? "extension" : "paste" },
+        { GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL, WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY },
+        { fetch, store, checkShop: true },
+      );
+    },
     "/api/report-site": async (body) => {
       if (typeof body.url !== "string" || (body.kind !== "scam" && body.kind !== "safe")) throw new Error("Send url and kind.");
       const key = reportKey(body.url);
@@ -43,7 +52,7 @@ function localScanApi(env: Record<string, string>): Plugin {
       return { ok: true };
     },
     "/api/feedback": async (body) => {
-      if ((body.tool !== "website" && body.tool !== "news") || typeof body.verdict !== "string" || typeof body.correct !== "boolean") throw new Error("Send tool, verdict and correct.");
+      if ((body.tool !== "website" && body.tool !== "news" && body.tool !== "reviews") || typeof body.verdict !== "string" || typeof body.correct !== "boolean") throw new Error("Send tool, verdict and correct.");
       await store.addFeedback({ tool: body.tool, subject: String(body.subject ?? ""), verdict: body.verdict, correct: body.correct, comment: typeof body.comment === "string" ? body.comment.slice(0, 500) : null, signals: (body.signals ?? {}) as Record<string, string>, version: String(body.version ?? ""), reporter: "local" });
       return { ok: true };
     },

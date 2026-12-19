@@ -39,10 +39,11 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 | `URLHAUS_AUTH_KEY` | Secret | abuse.ch Auth-Key |
 | `CRON_SECRET` | Secret | Any long random string (e.g. from a password manager) |
 | `HASH_SALT` | Secret | Another long random string (used to anonymise reporters) |
+| `GEMINI_API_KEY` | Secret | Optional. Google AI Studio key for the AI summary in Review check (free tier) |
 
 Then run **Actions → Deploy → Run workflow**. The backend job applies
 `supabase/migrations`, copies the keys into Supabase secrets and deploys the functions
-(`scan-url`, `check-news`, `report-site`, `feedback`, `sync`).
+(`scan-url`, `check-news`, `check-reviews`, `report-site`, `feedback`, `sync`).
 
 ## 3. Connect the website to the backend
 
@@ -64,6 +65,8 @@ the database tables are closed to them):
    Custom domains.
 4. Set the variable `ALLOWED_ORIGIN` to the site's address (e.g. `https://trustek-shield.pages.dev`)
    and run Deploy once more, so only your site can call the functions from a browser.
+   Once the browser extension is published, add its origin too, comma-separated:
+   `https://trustek-shield.pages.dev,chrome-extension://<extension id>`.
 
 ## 5. Screenshot worker (optional, for "Looks like a known login page")
 
@@ -88,6 +91,29 @@ This key can read and write everything: keep it only in GitHub secrets.
   beats the rules on held-out sites without raising false alarms above 5%.
 - The model runs in shadow mode (shown in reports, not changing verdicts). Once the pull requests
   show it consistently helping, set the variable `USE_MODEL` to `1` and run Deploy.
+
+## 7. Review check browser extension (optional)
+
+The extension in `extension/` reads the reviews on the product page you're looking at (Amazon in
+detail, other shops as page text) and sends them to `check-reviews`.
+
+- **Try it yourself:** Chrome → `chrome://extensions` → Developer mode → Load unpacked → pick the
+  `extension` folder. In its Options, enter the Supabase project URL and anon key from step 3.
+- **Publish:** zip the folder and upload it in the Chrome Web Store developer dashboard (one-time
+  US$5 registration fee; the only paid step in this guide, and only if you publish). Then add its
+  `chrome-extension://<id>` origin to `ALLOWED_ORIGIN` as in step 4.
+
+**AI summary:** with `GEMINI_API_KEY` set, Review check adds a short plain-language summary
+written by Gemini (default `gemini-3.5-flash-lite`; change it with the variable `GEMINI_MODEL`).
+On the free tier Google may use the text to improve its products, so reviewer names are never sent.
+Without the key the report simply has no summary.
+
+**Training:** the review model needs labelled reviews whose licence allows commercial use. Put them
+in a JSONL file (format at the top of `scripts/lib/review-dataset.ts`) and run
+`npx tsx scripts/eval/review-eval.ts --data file.jsonl` to measure, then
+`npx tsx scripts/train/train-review-model.ts --data file.jsonl` to train. It writes
+`reviews/model-weights.ts` only when the model beats the rules on held-out products, and the
+model stays in shadow mode (a line in the report, never the verdict).
 
 ## Reviewing reports and lookalikes
 

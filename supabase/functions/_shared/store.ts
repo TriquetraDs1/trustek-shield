@@ -27,7 +27,7 @@ export interface CommunityReport {
 }
 
 export interface FeedbackRow {
-  tool: "website" | "news";
+  tool: "website" | "news" | "reviews";
   subject: string | null;
   verdict: string;
   correct: boolean;

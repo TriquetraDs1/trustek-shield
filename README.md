@@ -27,7 +27,7 @@ npm run dev                  # http://localhost:8080
 | `npm run dev` | Start the dev server on localhost:8080 (add `-- --host` to reach it from other devices) |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `npm run lint` | ESLint |
+| `npm run lint` | ESLint (app, scripts and the browser extension) |
 | `npm run typecheck` | TypeScript in strict mode |
 | `npm test` | Run the tests once (Vitest + Testing Library) |
 | `npm run test:watch` | Run the tests in watch mode |
@@ -61,6 +61,12 @@ Also: a copied brand site icon (favicon matching), pages that look like a real b
 ## News check
 
 Engine in `supabase/functions/_shared/news/`, function `check-news`. It checks the publisher (established outlet, fact-checker, satire, imitation), searches published fact-checks (Google Fact Check Tools, plus Trustek's own archive matched by meaning with gte-small embeddings), looks for the story on other news sites (GDELT), flags clickbait, chain-message wording, unnamed sources, old stories and missing bylines, and compares uploaded pictures against fingerprints of images fact-checkers have debunked. English and Hindi.
+
+## Review check
+
+Engine in `supabase/functions/_shared/reviews/`, function `check-reviews`. Paste reviews copied from Amazon, Flipkart or any shop, upload up to 10 screenshots (read on the device), or use the browser extension in `extension/`. It looks at the batch as a whole: copied or reworded reviews, phrases repeated across reviewers, bursts of 5-star reviews on the same days, an unusual star shape, short 5-star reviews, unverified buyers, one-review accounts. Each review is also checked for free-product or reward mentions, contact details, links and promo codes, competitor plugs, wording that fits any product, and reviews about a different product. The report gives a verdict (Signs of coordinated reviews / Some warning signs / No unusual patterns / Too few reviews), the rating with flagged reviews left out, a timeline, the flagged reviews with reasons, and what real buyers praise and complain about. A pasted "earn money by posting reviews" message gets its own job-scam verdict, and a shop's own site is run through Website check. An optional AI summary uses Gemini when `GEMINI_API_KEY` is set.
+
+Accuracy: `npx tsx scripts/eval/review-eval.ts` (saved batches in `fixtures/reviews/`, plus `--data` for a labelled file). Training: `scripts/train/train-review-model.ts`.
 
 ## Deploying
 

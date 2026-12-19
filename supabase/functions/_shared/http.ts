@@ -1,15 +1,28 @@
 // Helpers shared by the Edge Functions (Deno only).
 import { anonymize, restStore, type Store } from "./store.ts";
 
-export const corsHeaders = {
-  "access-control-allow-origin": Deno.env.get("ALLOWED_ORIGIN") ?? "*",
-  "access-control-allow-methods": "POST, OPTIONS",
-  "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
-  vary: "origin",
-};
+// ALLOWED_ORIGIN: comma-separated list of sites (and the extension's chrome-extension:// origin) that may call
+// the functions from a browser. Unset means any origin, which is fine for local testing only.
+const ALLOWED = (Deno.env.get("ALLOWED_ORIGIN") ?? "*").split(",").map((o) => o.trim()).filter(Boolean);
 
-export const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "content-type": "application/json" } });
+export function corsHeaders(request?: Request): Record<string, string> {
+  const origin = request?.headers.get("origin") ?? "";
+  const allow = ALLOWED.includes("*") ? "*" : ALLOWED.includes(origin) ? origin : ALLOWED[0];
+  return {
+    "access-control-allow-origin": allow,
+    "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+    vary: "origin",
+  };
+}
+
+/** JSON response. servePost adds the CORS headers for the calling site. */
+export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function withCors(response: Response, request: Request): Response {
+  for (const [key, value] of Object.entries(corsHeaders(request))) response.headers.set(key, value);
+  return response;
+}
 
 /** Supabase gives every function its project URL and service key, so the database is on when deployed. */
 export function getStore(): Store | undefined {
@@ -42,8 +55,9 @@ export async function rateLimited(store: Store | undefined, key: string, limit: 
 
 /** Wrap a POST handler with CORS, method checks and JSON parsing. */
 export function servePost(handler: (body: Record<string, unknown>, request: Request) => Promise<Response>) {
-  Deno.serve(async (request) => {
-    if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  Deno.serve(async (request) => withCors(await handle(request), request));
+  async function handle(request: Request): Promise<Response> {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     if (request.method !== "POST") return json({ error: "Use POST." }, 405);
     let body: unknown;
     try {
@@ -58,7 +72,7 @@ export function servePost(handler: (body: Record<string, unknown>, request: Requ
       console.error(error);
       return json({ error: error instanceof Error ? error.message : "Something went wrong." }, 400);
     }
-  });
+  }
 }
 
 declare const Supabase: { ai: { Session: new (model: string) => { run(input: string, options: { mean_pool: boolean; normalize: boolean }): Promise<number[]> } } };

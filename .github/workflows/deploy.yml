@@ -50,6 +50,8 @@ jobs:
           WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}
           FACTCHECK_API_KEY: ${{ secrets.FACTCHECK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           HASH_SALT: ${{ secrets.HASH_SALT }}
           SCREENSHOT_WORKER_URL: ${{ vars.SCREENSHOT_WORKER_URL }}
@@ -58,7 +60,7 @@ jobs:
           USE_MODEL: ${{ vars.USE_MODEL }}
         run: |
           args=()
-          for name in WEB_RISK_API_KEY URLHAUS_AUTH_KEY FACTCHECK_API_KEY CRON_SECRET HASH_SALT SCREENSHOT_WORKER_URL SCREENSHOT_WORKER_SECRET ALLOWED_ORIGIN USE_MODEL; do
+          for name in WEB_RISK_API_KEY URLHAUS_AUTH_KEY FACTCHECK_API_KEY GEMINI_API_KEY GEMINI_MODEL CRON_SECRET HASH_SALT SCREENSHOT_WORKER_URL SCREENSHOT_WORKER_SECRET ALLOWED_ORIGIN USE_MODEL; do
             value="${!name}"
             [ -n "$value" ] && args+=("$name=$value")
           done

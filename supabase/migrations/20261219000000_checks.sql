@@ -52,7 +52,7 @@ from blocklist b;
 -- "Was this result right?" answers. Used to find mistakes and to train the scoring model.
 create table public.feedback (
   id bigint generated always as identity primary key,
-  tool text not null check (tool in ('website', 'news')),
+  tool text not null check (tool in ('website', 'news', 'reviews')),
   subject text,
   verdict text not null,
   correct boolean not null,

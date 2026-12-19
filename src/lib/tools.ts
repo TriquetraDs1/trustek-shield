@@ -46,13 +46,13 @@ export const tools: Tool[] = [
   },
   {
     slug: "review-analyzer",
-    status: "in_development",
+    status: "beta",
     title: "Review check",
     description: "Spot reviews that were written to mislead.",
     icon: Star,
     color: "text-primary",
     checks:
-      "Paste a batch of reviews. It flags patterns common in paid reviews: repeated phrasing, bursts of similar ratings, and praise that never mentions the product.",
+      "Paste or screenshot a batch of reviews. It flags copied wording, bursts of 5-star reviews, free-product and paid reviews, and gives a rating without the suspicious ones.",
     inputLabel: "Review text",
     inputPlaceholder: "Paste one or more reviews...",
     inputType: "text",

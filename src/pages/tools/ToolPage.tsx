@@ -12,7 +12,12 @@ import NotFound from '@/pages/NotFound';
 // Loaded only when someone opens Website check, so the landing page stays small.
 const WebsiteCheck = lazy(() => import('@/components/scan/WebsiteCheck').then((m) => ({ default: m.WebsiteCheck })));
 const NewsCheck = lazy(() => import('@/components/scan/NewsCheck').then((m) => ({ default: m.NewsCheck })));
-const WORKING_TOOLS: Record<string, React.LazyExoticComponent<() => JSX.Element>> = { 'website-scanner': WebsiteCheck, 'fake-news': NewsCheck };
+const ReviewCheck = lazy(() => import('@/components/scan/ReviewCheck').then((m) => ({ default: m.ReviewCheck })));
+const WORKING_TOOLS: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
+  'website-scanner': WebsiteCheck,
+  'fake-news': NewsCheck,
+  'review-analyzer': ReviewCheck,
+};
 
 /**
  * Shared page for every Trustek tool. The input form is real; the analysis itself
