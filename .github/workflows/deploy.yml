@@ -104,6 +104,16 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_FEEDBACK_ENDPOINT: ${{ vars.VITE_FEEDBACK_ENDPOINT }}
         run: npm run build
+      - name: Create the Pages project (first deploy only)
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'trustek-shield' }}
+        run: |
+          if npx --yes wrangler@4 pages project list 2>/dev/null | grep -q "\b$PAGES_PROJECT\b"; then
+            echo "Pages project $PAGES_PROJECT exists."
+          else
+            npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch main
+          fi
       - name: Deploy to Cloudflare Pages
         if: steps.setup.outputs.ready == 'true'
         run: npx --yes wrangler@4 pages deploy dist --project-name "${{ vars.CLOUDFLARE_PAGES_PROJECT || 'trustek-shield' }}" --branch main
