@@ -7,6 +7,8 @@ export interface Tool {
   description: string;
   icon: LucideIcon;
   color: string;
+  /** What the check will look at, shown on the landing page. */
+  checks: string;
   inputLabel: string;
   inputPlaceholder: string;
   /** "url" renders a single-line URL field, "text" renders a textarea. */
@@ -16,30 +18,36 @@ export interface Tool {
 export const tools: Tool[] = [
   {
     slug: "fake-news",
-    title: "Fake News Detection",
-    description: "Analyze news articles for authenticity and credibility",
+    title: "News check",
+    description: "See whether a news story holds up before you share it.",
     icon: Newspaper,
     color: "text-primary",
+    checks:
+      "Paste an article or its link. It looks up the outlet's track record, whether fact-checkers have covered the claim, and whether other outlets report the same story.",
     inputLabel: "Article link or text",
     inputPlaceholder: "Paste a news article or its link...",
     inputType: "text",
   },
   {
     slug: "website-scanner",
-    title: "Website Scanner",
-    description: "Verify website legitimacy and security",
+    title: "Website check",
+    description: "Check a link before you log in or pay.",
     icon: Globe,
-    color: "text-accent",
+    color: "text-primary",
+    checks:
+      "Paste a link. It checks the domain's age, its certificate, lookalike spellings of well-known brands, and known phishing and malware lists.",
     inputLabel: "Website address",
     inputPlaceholder: "https://example.com",
     inputType: "url",
   },
   {
     slug: "review-analyzer",
-    title: "Review Analyzer",
-    description: "Identify fake reviews and suspicious ratings",
+    title: "Review check",
+    description: "Spot reviews that were written to mislead.",
     icon: Star,
-    color: "text-secondary",
+    color: "text-primary",
+    checks:
+      "Paste a batch of reviews. It flags patterns common in paid reviews: repeated phrasing, bursts of similar ratings, and praise that never mentions the product.",
     inputLabel: "Review text",
     inputPlaceholder: "Paste one or more reviews...",
     inputType: "text",
