@@ -78,3 +78,6 @@ export const establishedOutlet = (domain: string | null) =>
 export const factChecker = (domain: string | null) =>
   domain ? FACT_CHECKERS.find((checker) => checker.domains.includes(domain)) ?? null : null;
 export const satireSite = (domain: string | null) => (domain ? SATIRE_SITES.find((site) => site.domain === domain) ?? null : null);
+
+/** Sites the scheduled sync pulls new fact-checks from (Fact Check API publisher filter). */
+export const FACT_CHECK_SITES = FACT_CHECKERS.flatMap((checker) => checker.domains.slice(0, 1));

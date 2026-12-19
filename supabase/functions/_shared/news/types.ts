@@ -1,4 +1,5 @@
 import type { Signal } from "../scan/types.ts";
+import type { ImageMatch } from "../store.ts";
 import type { Coverage } from "./coverage.ts";
 import type { FactCheck } from "./factcheck.ts";
 
@@ -23,6 +24,10 @@ export interface NewsReport {
   headline: string;
   factChecks: FactCheck[];
   coverage: Coverage | null;
+  /** Fact-checked images that match an uploaded picture. */
+  imageMatches?: ImageMatch[];
+  /** "en" or "hi". */
+  language?: string;
   signals: Signal[];
   checkedAt: string;
   durationMs: number;

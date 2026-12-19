@@ -1,3 +1,5 @@
+import type { Store } from "../store.ts";
+
 /**
  * Shared types for the Website check. This folder has no Node- or Deno-specific code,
  * so it runs in the Supabase Edge Function, the local dev server and the tests.
@@ -37,6 +39,8 @@ export interface ScanReport {
   riskScore: number;
   headline: string;
   signals: Signal[];
+  /** Estimate from the trained model, when one is available (see model.ts). */
+  model?: { phishingProbability: number; version: string; usedForVerdict: boolean } | null;
   checkedAt: string;
   durationMs: number;
   version: string;
@@ -49,6 +53,11 @@ export interface ScanEnv {
   WEB_RISK_API_KEY?: string;
   /** abuse.ch Auth-Key for URLhaus. Free under fair use. */
   URLHAUS_AUTH_KEY?: string;
+  /** Screenshot worker (workers/screenshot) for comparing pages against real login pages. */
+  SCREENSHOT_WORKER_URL?: string;
+  SCREENSHOT_WORKER_SECRET?: string;
+  /** "1" lets the trained model raise a verdict. Otherwise it only reports its estimate. */
+  USE_MODEL?: string;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -56,4 +65,6 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 export interface ScanDeps {
   fetch: FetchLike;
   now?: () => Date;
+  /** Trustek's own database (blocklist, reports). Optional so the engine runs without one. */
+  store?: Store;
 }

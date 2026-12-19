@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { sendFeedback } from "@/lib/scan/client";
+import type { Signal } from "../../../supabase/functions/_shared/scan/types.ts";
 
 const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT;
 const LOCAL_KEY = "trustek_report_feedback";
@@ -11,13 +13,16 @@ interface Props {
   subject: string;
   verdict: string;
   version?: string;
+  /** The report's findings, sent along so answers can train the scoring model. */
+  signals?: Signal[];
 }
 
 /**
  * "Was this right?" on every report. Answers are the labelled data that the accuracy tests
- * and, later, model training need. Sent to VITE_FEEDBACK_ENDPOINT when it's set.
+ * and model training need. Website and News answers go to the feedback function; screenshot
+ * answers (which contain message text) stay on the device unless VITE_FEEDBACK_ENDPOINT is set.
  */
-export function ReportFeedback({ tool, subject, verdict, version }: Props) {
+export function ReportFeedback({ tool, subject, verdict, version, signals = [] }: Props) {
   const [answer, setAnswer] = useState<"right" | "wrong" | null>(null);
   const [comment, setComment] = useState("");
   const [status, setStatus] = useState<"idle" | "sent" | "local" | "failed">("idle");
@@ -29,6 +34,26 @@ export function ReportFeedback({ tool, subject, verdict, version }: Props) {
       localStorage.setItem(LOCAL_KEY, JSON.stringify([entry, ...saved].slice(0, 100)));
     } catch {
       // Storage full or blocked: still try to send.
+    }
+    if (tool !== "screenshot") {
+      try {
+        await sendFeedback({
+          tool,
+          subject,
+          verdict,
+          correct: value === "right",
+          comment: note || undefined,
+          signals: Object.fromEntries(signals.map((s) => [s.id, s.status])),
+          version,
+        });
+        setStatus("sent");
+        return;
+      } catch {
+        if (!FEEDBACK_ENDPOINT) {
+          setStatus("failed");
+          return;
+        }
+      }
     }
     if (!FEEDBACK_ENDPOINT) {
       setStatus("local");

@@ -1,5 +1,10 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
 import { lookalikeSignal } from "./checks/lookalike.ts";
+import { communitySignal } from "./checks/community.ts";
+import { faviconSignal } from "./checks/favicon.ts";
+import { renderPage, visualSignal } from "./checks/visual.ts";
+import { features, predict, type TrainedModel } from "./model.ts";
+import { MODEL } from "./model-weights.ts";
 import { cloakingSignal, connectionSignals, contentSignals, fetchPage, phishingKitSignal } from "./checks/page.ts";
 import { googleSignal, urlhausSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
@@ -10,7 +15,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.0.0";
+export const SCANNER_VERSION = "1.1.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -63,7 +68,7 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
 }
 
 /** Scan one website address and return a full evidence report. */
-export async function runScan(input: string, env: ScanEnv, deps: ScanDeps): Promise<ScanReport> {
+export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { model?: TrainedModel | null }): Promise<ScanReport> {
   const started = Date.now();
   const now = deps.now?.() ?? new Date();
   const target = parseTarget(input);
@@ -82,6 +87,10 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps): Prom
     domain ? safely("dns-resolves", "domain", "DNS records", () => dnsSignals(fetchFn, target.hostname, domain)) : Promise.resolve([]),
     domain ? safely("certificate-history", "connection", "Certificate history", () => certificateHistorySignal(fetchFn, domain, now)) : Promise.resolve([]),
     safely("urlhaus", "reputation", "URLhaus malware list", () => urlhausSignal(fetchFn, env, target.hostname)),
+    safely("community", "reputation", "Trustek blocklist and reports", () => communitySignal(deps.store, target.hostname, domain)),
+    env.SCREENSHOT_WORKER_URL
+      ? safely("visual", "content", "Looks like a known login page", async () => visualSignal(await renderPage(fetchFn, env, target.url.toString()), domain))
+      : Promise.resolve([]),
     // Google is asked about the final URL too, once redirects are known.
     pagePromise.then(async ({ page }) => {
       const urls = [target.url.toString()];
@@ -104,6 +113,15 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps): Prom
       return [...connectionSignals(target.url.toString(), page), ...content, ...(kit ? [kit] : [])];
     }),
     pagePromise.then(async ({ page }) => {
+      if (!page?.html) return [];
+      try {
+        const signal = await faviconSignal(fetchFn, page.html, page.finalUrl, parseTarget(page.finalUrl).registrableDomain);
+        return signal ? [signal] : [];
+      } catch {
+        return [];
+      }
+    }),
+    pagePromise.then(async ({ page }) => {
       if (!page) return [];
       try {
         const signal = await cloakingSignal(fetchFn, target.url.toString(), page);
@@ -124,7 +142,20 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps): Prom
       }
     }
   }
-  const { verdict, riskScore, headline } = score(signals);
+  let { verdict, riskScore, headline } = score(signals);
+
+  const model = deps.model === undefined ? MODEL : deps.model;
+  let modelResult: ScanReport["model"] = null;
+  if (model) {
+    const probability = predict(model, features(signals, riskScore));
+    const usedForVerdict = env.USE_MODEL === "1" && verdict === "no_red_flags" && probability >= model.threshold;
+    if (usedForVerdict) {
+      verdict = "suspicious";
+      riskScore = Math.max(riskScore, Math.round(probability * 100));
+      headline = "Suspicious. The combination of findings matches past scam sites.";
+    }
+    modelResult = { phishingProbability: Number(probability.toFixed(3)), version: model.version, usedForVerdict };
+  }
   const finalUrl = (await pagePromise).page?.finalUrl ?? null;
 
   return {
@@ -137,6 +168,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps): Prom
     riskScore,
     headline,
     signals,
+    model: modelResult,
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,
     version: SCANNER_VERSION,

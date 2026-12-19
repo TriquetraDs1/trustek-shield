@@ -9,12 +9,24 @@ import { findCoverage, type Coverage } from "./coverage.ts";
 import { extractArticle, type Article } from "./extract.ts";
 import { searchFactChecks, type FactCheck } from "./factcheck.ts";
 import { ESTABLISHED_OUTLETS, establishedOutlet, factChecker, satireSite } from "./sources.ts";
-import { checkWorthyClaims, keywords, sentences } from "./text.ts";
+import { semanticMatch, type Embedder } from "./semantic.ts";
+import { checkWorthyClaims, isDevanagari, keywords, sentences } from "./text.ts";
+import type { ImageMatch } from "../store.ts";
 import type { NewsEnv, NewsReport, NewsVerdict } from "./types.ts";
 import { writingSignals } from "./writing.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.0.0";
+export const NEWS_CHECKER_VERSION = "1.1.0";
+
+export interface NewsInput {
+  url?: string;
+  text?: string;
+  /** 64-bit difference hash (16 hex digits) of an uploaded image, computed in the browser. */
+  imageHash?: string;
+}
+
+/** Images within this many differing bits (of 64) count as the same picture. */
+export const IMAGE_MATCH_DISTANCE = 10;
 
 /** A fact-check counts as being about this story when enough key words match. */
 const RELEVANT = 0.5;
@@ -27,7 +39,7 @@ const failed = (id: string, label: string, error: unknown): Signal => ({
   summary: error instanceof TimeoutError ? "Couldn't check: the source took too long to answer." : `Couldn't check: ${error instanceof Error ? error.message : "unknown error"}`,
 });
 
-export async function runNewsCheck(input: { url?: string; text?: string }, env: NewsEnv, deps: ScanDeps): Promise<NewsReport> {
+export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDeps & { embed?: Embedder }): Promise<NewsReport> {
   const started = Date.now();
   const now = deps.now?.() ?? new Date();
   const fetchFn = deps.fetch;
@@ -90,25 +102,66 @@ export async function runNewsCheck(input: { url?: string; text?: string }, env: 
     if (links.length) {
       signals.push({ id: "links-in-text", category: "content", label: "Links in the text", status: "info", summary: `Contains ${links.length} link${links.length === 1 ? "" : "s"}. Check them with Website check before opening.`, details: { links } });
     }
+  } else if (input.imageHash) {
+    article = { title: "", description: null, siteName: null, author: null, published: null, modified: null, body: "", externalLinks: 0 };
   } else {
     throw new Error("Paste an article link or its text.");
   }
 
+  const language = isDevanagari(`${article.title} ${article.body}`) ? "hi" : "en";
   const claims = checkWorthyClaims(article.title, article.body);
+  const searchWords = keywords(`${article.title} ${article.description ?? ""}`);
+
+  // Has this exact picture been debunked before?
+  let imageMatches: ImageMatch[] = [];
+  if (input.imageHash) {
+    if (!/^[0-9a-f]{16}$/.test(input.imageHash)) throw new Error("That image fingerprint isn't valid.");
+    if (deps.store) {
+      try {
+        imageMatches = await deps.store.matchImage(input.imageHash, IMAGE_MATCH_DISTANCE);
+        const hit = imageMatches[0];
+        signals.push(
+          hit
+            ? {
+                id: "image-match", category: "reputation", label: "Image seen in fact-checks",
+                status: hit.rating === "true" ? "ok" : "danger", weight: hit.rating === "true" ? 0 : 70,
+                summary: `This image appeared in a fact-check${hit.publisher ? ` by ${hit.publisher}` : ""}: "${hit.label}"${hit.rating ? ` (rated ${hit.rating})` : ""}.`,
+                source: { name: hit.publisher ?? "Fact-check", url: hit.source_url },
+                details: { differingBits: hit.distance },
+              }
+            : { id: "image-match", category: "reputation", label: "Image seen in fact-checks", status: "info", summary: "This image isn't in our archive of fact-checked images. Old or edited photos are often reused, so a reverse image search is still worth doing." },
+        );
+      } catch (error) {
+        signals.push(failed("image-match", "Image seen in fact-checks", error));
+      }
+    } else {
+      signals.push({ id: "image-match", category: "reputation", label: "Image seen in fact-checks", status: "skipped", summary: "Not set up yet: connect the database on the server." });
+    }
+  }
   const outletInfo = establishedOutlet(domain);
   const satire = satireSite(domain);
 
   // Fact-checks and wider coverage run in parallel.
   const [factResult, coverageResult] = await Promise.all([
-    env.FACTCHECK_API_KEY
-      ? searchFactChecks(fetchFn, env.FACTCHECK_API_KEY, claims).then((r) => ({ ok: r }), (error) => ({ error }))
-      : Promise.resolve({ skipped: true as const }),
-    findCoverage(fetchFn, keywords(`${article.title} ${article.description ?? ""}`), domain).then((r) => ({ ok: r }), (error) => ({ error })),
+    !claims.length
+      ? Promise.resolve({ noText: true as const })
+      : env.FACTCHECK_API_KEY
+        ? searchFactChecks(fetchFn, env.FACTCHECK_API_KEY, claims, language).then((r) => ({ ok: r }), (error) => ({ error }))
+        : deps.embed && deps.store
+          ? Promise.resolve({ ok: [] as FactCheck[] })
+          : Promise.resolve({ skipped: true as const }),
+    searchWords.length >= 2
+      ? findCoverage(fetchFn, searchWords, domain, language === "hi" ? "hindi" : undefined).then((r) => ({ ok: r }), (error) => ({ error }))
+      : Promise.resolve({ noText: true as const }),
   ]);
 
   let factChecks: FactCheck[] = [];
   if ("ok" in factResult) {
     factChecks = factResult.ok;
+    // Match by meaning too, and search Trustek's own archive of fact-checks (English only for now).
+    if (deps.embed && language === "en") {
+      factChecks = await semanticMatch(deps.embed, claims, factChecks, deps.store, language).catch(() => factChecks);
+    }
     const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
     const negative = relevant.filter((f) => f.rating === "false" || f.rating === "misleading");
     if (negative.length) {
@@ -129,7 +182,7 @@ export async function runNewsCheck(input: { url?: string; text?: string }, env: 
     }
   } else if ("error" in factResult) {
     signals.push(failed("fact-checks", "Published fact-checks", factResult.error));
-  } else {
+  } else if ("skipped" in factResult) {
     signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "skipped", summary: "Not set up yet: add a Google Fact Check Tools API key on the server." });
   }
 
@@ -150,15 +203,16 @@ export async function runNewsCheck(input: { url?: string; text?: string }, env: 
           : `${n} other site${n === 1 ? "" : "s"} reported a matching story${est.length ? `, including ${est.slice(0, 4).join(", ")}` : ", none of them established outlets"}.`,
       details: { searchedFor: coverage.query, firstSeen: coverage.firstSeen },
     });
-  } else {
+  } else if ("error" in coverageResult) {
     signals.push({ ...failed("coverage", "Reported elsewhere", coverageResult.error) });
   }
 
-  signals.push(...writingSignals(article, now, Boolean(pageUrl)));
+  if (article.body || article.title) signals.push(...writingSignals(article, now, Boolean(pageUrl)));
 
   // Verdict: published fact-checks first, then the publisher, then coverage.
   const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
   const imitation = signals.some((s) => s.id === "source" && s.status === "danger");
+  const debunkedImage = imageMatches.find((m) => m.rating === "false" || m.rating === "misleading");
   let verdict: NewsVerdict;
   let headline: string;
   if (satire) {
@@ -173,6 +227,9 @@ export async function runNewsCheck(input: { url?: string; text?: string }, env: 
   } else if (relevant.length && relevant.every((f) => f.rating === "true")) {
     verdict = "rated_true";
     headline = "Fact-checkers have confirmed this claim.";
+  } else if (debunkedImage) {
+    verdict = debunkedImage.rating === "false" ? "rated_false" : "rated_misleading";
+    headline = "Fact-checkers have already debunked a story using this image.";
   } else if (imitation) {
     verdict = "unverified";
     headline = "This site imitates a real news outlet. Don't trust or share it without checking the real outlet.";
@@ -199,6 +256,8 @@ export async function runNewsCheck(input: { url?: string; text?: string }, env: 
     headline,
     factChecks,
     coverage,
+    imageMatches,
+    language,
     signals,
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,

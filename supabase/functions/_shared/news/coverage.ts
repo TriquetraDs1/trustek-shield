@@ -26,8 +26,9 @@ const gdeltDate = (value?: string) =>
     : null;
 
 /** Search worldwide news coverage (GDELT, last three months) for the same story. */
-export async function findCoverage(fetchFn: FetchLike, words: string[], ownDomain: string | null): Promise<Coverage> {
-  const query = words.slice(0, 6).map((w) => (/\s/.test(w) ? `"${w}"` : w)).join(" ");
+export async function findCoverage(fetchFn: FetchLike, words: string[], ownDomain: string | null, sourceLanguage?: string): Promise<Coverage> {
+  const terms = words.slice(0, 6).map((w) => (/\s/.test(w) ? `"${w}"` : w)).join(" ");
+  const query = sourceLanguage ? `${terms} sourcelang:${sourceLanguage}` : terms;
   const params = new URLSearchParams({ query, mode: "artlist", format: "json", maxrecords: "75", sort: "hybridrel" });
   const response = await fetchWithTimeout(fetchFn, `https://api.gdeltproject.org/api/v2/doc/doc?${params}`, {}, 10000);
   const raw = await response.text();

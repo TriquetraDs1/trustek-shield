@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { checkNews, type NewsReport } from "@/lib/scan/client";
 import { readImageText } from "@/lib/scan/ocr";
+import { imageFingerprint } from "@/lib/scan/imagehash";
 import type { NewsVerdict } from "../../../supabase/functions/_shared/news/types.ts";
 import type { Rating } from "../../../supabase/functions/_shared/news/factcheck.ts";
 import { ReportFeedback } from "./ReportFeedback";
@@ -143,7 +144,7 @@ function NewsReportView({ report }: { report: NewsReport }) {
         Checker version {report.version}.
       </div>
 
-      <ReportFeedback tool="news" subject={report.url ?? report.title} verdict={report.verdict} version={report.version} />
+      <ReportFeedback tool="news" subject={report.url ?? report.title} verdict={report.verdict} version={report.version} signals={report.signals} />
 
       <div className="print:hidden">
         <Button variant="outline" onClick={() => window.print()}>
@@ -162,7 +163,7 @@ export function NewsCheck() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<NewsReport | null>(null);
 
-  const run = async (input: { url?: string; text?: string }) => {
+  const run = async (input: { url?: string; text?: string; imageHash?: string }) => {
     setLoading(true);
     setError(null);
     setReport(null);
@@ -180,9 +181,13 @@ export function NewsCheck() {
     setError(null);
     setOcrProgress(0);
     try {
-      const extracted = (await readImageText(file, setOcrProgress)).trim();
+      // The picture's fingerprint is checked against debunked images; the text is checked like pasted text.
+      const [extracted, imageHash] = await Promise.all([
+        readImageText(file, setOcrProgress).then((t) => t.trim()),
+        imageFingerprint(file).catch(() => undefined),
+      ]);
       setText(extracted);
-      if (extracted) await run({ text: extracted });
+      if (extracted.length >= 20 || imageHash) await run({ text: extracted.length >= 20 ? extracted : undefined, imageHash });
       else setError("Couldn't find text in that image. Paste the text instead.");
     } catch {
       setError("Couldn't read the image. Paste the text instead.");
@@ -226,7 +231,10 @@ export function NewsCheck() {
         <TabsContent value="image" className="mt-6 space-y-2">
           <Label htmlFor="news-image">Screenshot of a post, article or forward</Label>
           <Input id="news-image" type="file" accept="image/*" onChange={(e) => void onImage(e.target.files?.[0])} />
-          <p className="text-xs text-muted-foreground">The text is read on your device, then checked like pasted text.</p>
+          <p className="text-xs text-muted-foreground">
+            The text (English or Hindi) is read on your device and checked like pasted text. The picture itself is never uploaded: only a
+            short fingerprint is sent, to compare against images fact-checkers have debunked.
+          </p>
           {ocrProgress !== null && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <Loader2 className="h-4 w-4 animate-spin" /> Reading the screenshot… {Math.round(ocrProgress * 100)}%

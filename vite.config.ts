@@ -3,15 +3,55 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { runScan } from "./supabase/functions/_shared/scan/index.ts";
 import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
+import { reportKey } from "./supabase/functions/_shared/scan/community-key.ts";
+import { memoryStore, restStore, type Store } from "./supabase/functions/_shared/store.ts";
 
 /**
- * Serves POST /api/scan-url and /api/check-news from the same code as the Supabase functions, so the
- * Website check works with plain `npm run dev` (and `npm run preview`) without deploying anything.
- * API keys come from .env.local and are never sent to the browser.
+ * Serves the /api/* endpoints from the same code as the Supabase functions, so the checks work
+ * with plain `npm run dev` (and `npm run preview`) without deploying anything.
+ * API keys come from .env.local and are never sent to the browser. Without SUPABASE_URL and
+ * SUPABASE_SERVICE_ROLE_KEY there, reports and feedback live in memory until the server restarts.
  */
 function localScanApi(env: Record<string, string>): Plugin {
+  const store: Store =
+    env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? restStore(fetch, env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : memoryStore().store;
+  const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
+    "/api/scan-url": async (body) => {
+      if (typeof body.url !== "string") throw new Error("Missing url.");
+      return runScan(
+        body.url,
+        {
+          WEB_RISK_API_KEY: env.WEB_RISK_API_KEY,
+          SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY,
+          URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY,
+          SCREENSHOT_WORKER_URL: env.SCREENSHOT_WORKER_URL,
+          SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET,
+          USE_MODEL: env.USE_MODEL,
+        },
+        { fetch, store },
+      );
+    },
+    "/api/check-news": async (body) => {
+      const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+      return runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY }, { fetch, store });
+    },
+    "/api/report-site": async (body) => {
+      if (typeof body.url !== "string" || (body.kind !== "scam" && body.kind !== "safe")) throw new Error("Send url and kind.");
+      const key = reportKey(body.url);
+      if ("error" in key) throw new Error(key.error);
+      await store.addReport({ url: key.url, domain: key.domain, kind: body.kind, note: typeof body.note === "string" ? body.note.slice(0, 500) : null, reporter: "local" });
+      return { ok: true };
+    },
+    "/api/feedback": async (body) => {
+      if ((body.tool !== "website" && body.tool !== "news") || typeof body.verdict !== "string" || typeof body.correct !== "boolean") throw new Error("Send tool, verdict and correct.");
+      await store.addFeedback({ tool: body.tool, subject: String(body.subject ?? ""), verdict: body.verdict, correct: body.correct, comment: typeof body.comment === "string" ? body.comment.slice(0, 500) : null, signals: (body.signals ?? {}) as Record<string, string>, version: String(body.version ?? ""), reporter: "local" });
+      return { ok: true };
+    },
+  };
+
   const handler = async (req: import("http").IncomingMessage, res: import("http").ServerResponse, next: () => void) => {
-    if (req.url !== "/api/scan-url" && req.url !== "/api/check-news") return next();
+    const route = req.url ? routes[req.url] : undefined;
+    if (!route) return next();
     const send = (status: number, body: unknown) => {
       res.statusCode = status;
       res.setHeader("content-type", "application/json");
@@ -21,19 +61,9 @@ function localScanApi(env: Record<string, string>): Plugin {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     try {
-      const { url, text } = JSON.parse(raw || "{}");
-      if (req.url === "/api/check-news") {
-        return send(200, await runNewsCheck({ url, text }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY }, { fetch }));
-      }
-      if (typeof url !== "string") return send(400, { error: "Missing url." });
-      const report = await runScan(
-        url,
-        { WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY, URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY },
-        { fetch },
-      );
-      send(200, report);
+      send(200, await route(JSON.parse(raw || "{}")));
     } catch (error) {
-      send(400, { error: error instanceof Error ? error.message : "Scan failed." });
+      send(400, { error: error instanceof Error ? error.message : "Request failed." });
     }
   };
   return {

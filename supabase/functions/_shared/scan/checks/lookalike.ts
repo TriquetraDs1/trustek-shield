@@ -43,7 +43,7 @@ export function levenshtein(a: string, b: string): number {
   return previous[b.length];
 }
 
-const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
+export const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
   domain !== null && (brands === BRANDS ? OFFICIAL_DOMAINS.has(domain) : brands.some((b) => b.domains.includes(domain)));
 
 interface Match {

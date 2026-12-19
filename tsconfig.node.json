@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
     "module": "ESNext",
     "skipLibCheck": true,
 
@@ -18,5 +19,7 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "supabase/functions/_shared"]
+  "include": ["vite.config.ts", "vitest.config.ts", "supabase/functions/_shared", "scripts"],
+  // Deno-only code (Edge Function entry points and their HTTP helpers) is checked with `deno check` in CI.
+  "exclude": ["supabase/functions/_shared/http.ts"]
 }

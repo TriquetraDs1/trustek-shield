@@ -43,10 +43,11 @@ interface ApiClaim {
 }
 
 /** Search Google's Fact Check Tools API for published fact-checks of these claims. */
-export async function searchFactChecks(fetchFn: FetchLike, apiKey: string, queries: string[]): Promise<FactCheck[]> {
+export async function searchFactChecks(fetchFn: FetchLike, apiKey: string, queries: string[], languageCode?: string): Promise<FactCheck[]> {
   const found = new Map<string, FactCheck>();
   for (const query of queries) {
     const params = new URLSearchParams({ query: query.slice(0, 250), pageSize: "10", key: apiKey });
+    if (languageCode) params.set("languageCode", languageCode);
     const response = await fetchWithTimeout(fetchFn, `https://factchecktools.googleapis.com/v1alpha1/claims:search?${params}`);
     if (!response.ok) throw new Error(`Fact Check API returned HTTP ${response.status}`);
     const body = (await response.json()) as { claims?: ApiClaim[] };

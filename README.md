@@ -56,17 +56,15 @@ Results combine into Dangerous / Suspicious / No red flags found / Couldn't full
 
 **Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
 
-### Deploying the scanner (free tiers)
+Also: a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
 
-```sh
-npm i -g supabase
-supabase login
-supabase link --project-ref <your-project-ref>
-supabase secrets set WEB_RISK_API_KEY=... URLHAUS_AUTH_KEY=...
-supabase functions deploy scan-url --no-verify-jwt
-```
+## News check
 
-Then set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the frontend. Google's free Safe Browsing API is for non-commercial use only; use Web Risk (free up to 100,000 lookups a month) once Trustek earns money.
+Engine in `supabase/functions/_shared/news/`, function `check-news`. It checks the publisher (established outlet, fact-checker, satire, imitation), searches published fact-checks (Google Fact Check Tools, plus Trustek's own archive matched by meaning with gte-small embeddings), looks for the story on other news sites (GDELT), flags clickbait, chain-message wording, unnamed sources, old stories and missing bylines, and compares uploaded pictures against fingerprints of images fact-checkers have debunked. English and Hindi.
+
+## Deploying
+
+See [DEPLOY.md](DEPLOY.md). Everything runs on free plans (Cloudflare Pages, Supabase, Cloudflare Browser Run, GitHub Actions), and the Deploy workflow does the work once the secrets are set.
 
 ## Project layout
 

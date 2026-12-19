@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "tldts": "npm:tldts@^7.0.0"
+  }
+}

@@ -10,6 +10,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Pressure to act fast",
     weight: 10,
     patterns: [
+      /(तुरंत|तत्काल|24 घंटे|आज ही|अभी करें|जल्दी करें|अंतिम तिथि|आखिरी मौका)/, // Hindi
       /\b(within|in) (24|48|12|2|1) ?(hours?|hrs?)\b/i,
       /\b(immediately|urgent(ly)?|right now|final (notice|warning)|last chance|act now|expires? today)\b/i,
       /\bwill be (blocked|suspended|deactivated|closed|terminated|disconnected)\b/i,
@@ -20,6 +21,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Threat to your account",
     weight: 15,
     patterns: [
+      /(खाता (बंद|ब्लॉक|निलंबित)|अकाउंट (बंद|ब्लॉक)|सिम (बंद|ब्लॉक)|बिजली (कनेक्शन )?(कट|काट)|कानूनी कार्रवाई|गिरफ्तार)/, // Hindi
       /\b(account|card|sim|number|electricity|connection|wallet) (has been|is|was|will be) (blocked|suspended|locked|restricted|deactivated|disconnected|frozen)\b/i,
       /\bunusual (sign[- ]?in|login|activity)\b/i,
       /\b(verify|confirm|update|re-?activate) (your )?(account|identity|details|information|kyc|pan|aadhaar)\b/i,
@@ -31,6 +33,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Asks for passwords or codes",
     weight: 25,
     patterns: [
+      /(ओटीपी|OTP (बताएं|शेयर|भेजें)|पिन (बताएं|डालें)|पासवर्ड|केवाईसी (अपडेट|पूरा)|KYC (अपडेट|पूरा)|आधार (नंबर|अपडेट)|पैन (कार्ड|अपडेट))/, // Hindi
       /\b(share|send|enter|provide|tell us)\b.{0,30}\b(otp|one[- ]time password|pin|cvv|password|passcode|verification code|seed phrase|recovery phrase|private key)\b/i,
       /\b(otp|cvv|upi pin|atm pin|seed phrase|secret recovery phrase)\b/i,
     ],
@@ -40,6 +43,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Prize or money you didn't expect",
     weight: 15,
     patterns: [
+      /(लॉटरी|इनाम|जीत(ा|े) (है|हैं)|मुफ्त|फ्री|कैशबैक|लाख रुपये|करोड़ रुपये|घर बैठे कमाएं)/, // Hindi
       /\b(you('ve| have)? (won|been selected)|congratulations[!,]? you)\b/i,
       /\b(lottery|lucky draw|jackpot|cash ?prize|free (iphone|gift)|claim (your|the) (prize|reward|refund|gift))\b/i,
       /\b(guaranteed|double your|risk[- ]free) (returns?|profits?|money|income)\b/i,
@@ -51,6 +55,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Unusual payment method",
     weight: 20,
     patterns: [
+      /(प्रोसेसिंग फीस|रजिस्ट्रेशन फीस|यूपीआई से भुगतान|गिफ्ट कार्ड|क्यूआर कोड स्कैन)/, // Hindi
       /\b(gift ?cards?|itunes card|google play card|steam card)\b/i,
       /\b(bitcoin|btc|usdt|crypto(currency)?) (wallet|address|payment|only)\b/i,
       /\b(pay|send|transfer).{0,25}\b(processing|release|delivery|customs|registration|verification) (fee|charge)\b/i,
@@ -62,6 +67,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Claims to be an authority",
     weight: 10,
     patterns: [
+      /(बैंक (से|की ओर से)|आरबीआई|भारतीय रिज़र्व बैंक|आयकर विभाग|पुलिस (विभाग|से)|सीबीआई|कस्टम्स?)/, // Hindi
       /\b(customs|police|cyber ?cell|cbi|income tax department|rbi|trai|court notice|arrest warrant|digital arrest)\b/i,
       /\b(customer care|support team|security team|fraud department)\b.{0,30}\b(call|contact|whatsapp)\b/i,
     ],
@@ -71,6 +77,7 @@ export const SCAM_PATTERNS: Array<{ id: string; label: string; weight: number; p
     label: "Fake delivery problem",
     weight: 10,
     patterns: [
+      /(पार्सल|कूरियर|डिलीवरी (रुकी|असफल|फेल)|पता अपडेट)/, // Hindi
       /\b(parcel|package|shipment|delivery) (is |was )?(on hold|held|pending|failed|could not be delivered|returned)\b/i,
       /\b(update|confirm) (your )?(delivery|shipping) (address|details)\b/i,
     ],

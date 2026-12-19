@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { runScan, score } from "../../supabase/functions/_shared/scan/index.ts";
+import { storeFromEnv } from "../lib/env-store.ts";
 import { recordingFetch, type Fixture } from "../../supabase/functions/_shared/scan/recording.ts";
 import type { ScanReport } from "../../supabase/functions/_shared/scan/types.ts";
 
@@ -25,6 +26,8 @@ const RECORD_DIR = arg("record", "");
 const MAX_FALSE_ALARMS = Number(arg("max-false-alarms", "0.05"));
 const CONCURRENCY = 6;
 const OUT_DIR = "eval-results";
+// The live blocklist is left out on purpose: phishing feeds and our blocklist overlap, which would flatter the results.
+const STORE = undefined;
 
 const env = {
   WEB_RISK_API_KEY: process.env.WEB_RISK_API_KEY,
@@ -94,6 +97,8 @@ interface Result {
   heuristicVerdict: ScanReport["verdict"] | "error";
   riskScore: number;
   flags: string[];
+  /** Every signal's status, used as training data for the scoring model. */
+  signals: Record<string, string>;
   error?: string;
   ms: number;
 }
@@ -102,7 +107,7 @@ async function evaluate(input: string, label: Result["label"], source: string): 
   const started = Date.now();
   const recorder = recordingFetch(fetch);
   try {
-    const report = await runScan(input, env, { fetch: recorder.fetch });
+    const report = await runScan(input, env, { fetch: recorder.fetch, store: STORE, model: null });
     const heuristic = score(report.signals.filter((s) => s.category !== "reputation"));
     if (RECORD_DIR) {
       const fixture: Fixture = { input, label, source, recordedAt: report.checkedAt, verdictAtRecording: report.verdict, responses: recorder.responses };
@@ -115,10 +120,11 @@ async function evaluate(input: string, label: Result["label"], source: string): 
       heuristicVerdict: heuristic.verdict,
       riskScore: report.riskScore,
       flags: report.signals.filter((s) => s.status === "danger" || s.status === "warning").map((s) => s.id),
+      signals: Object.fromEntries(report.signals.map((s) => [s.id, s.status])),
       ms: Date.now() - started,
     };
   } catch (error) {
-    return { input, label, source, verdict: "error", heuristicVerdict: "error", riskScore: 0, flags: [], error: (error as Error).message, ms: Date.now() - started };
+    return { input, label, source, verdict: "error", heuristicVerdict: "error", riskScore: 0, flags: [], signals: {}, error: (error as Error).message, ms: Date.now() - started };
   }
 }
 
@@ -175,6 +181,15 @@ async function main() {
     results,
   };
   writeFileSync(join(OUT_DIR, "website.json"), JSON.stringify(summary, null, 2));
+
+  // Keep labelled results as training data for the scoring model (scripts/train).
+  const db = storeFromEnv();
+  if (db) {
+    await db
+      .addEvalSamples([...P, ...B].map((r) => ({ input: r.input, label: r.label, source: r.source, verdict: r.verdict, risk_score: r.riskScore, signals: r.signals })))
+      .then(() => console.log(`Saved ${P.length + B.length} labelled results for training.`))
+      .catch((error) => console.warn("Couldn't save training data:", (error as Error).message));
+  }
 
   const md = [
     `## Website check accuracy (${summary.date.slice(0, 10)})`,

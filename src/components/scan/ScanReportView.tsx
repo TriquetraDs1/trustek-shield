@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ScanReport } from "@/lib/scan/client";
 import { ReportFeedback } from "./ReportFeedback";
+import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 
 export const VERDICT_STYLES: Record<Verdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
@@ -155,6 +156,15 @@ export function ScanReportView({ report }: { report: ScanReport }) {
             );
           })}
         </dd>
+        {report.model && (
+          <>
+            <dt className="text-muted-foreground">Model estimate</dt>
+            <dd>
+              {Math.round(report.model.phishingProbability * 100)}% chance of phishing, based on past scam sites
+              {report.model.usedForVerdict ? " (raised the verdict)" : " (for comparison only)"}.
+            </dd>
+          </>
+        )}
       </dl>
 
       {grouped.map((group) => (
@@ -178,7 +188,8 @@ export function ScanReportView({ report }: { report: ScanReport }) {
         </p>
       </div>
 
-      <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} />
+      <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} signals={report.signals} />
+      <ReportSite url={report.finalUrl ?? report.url} flagged={report.verdict === "dangerous" || report.verdict === "suspicious"} />
 
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button variant="outline" onClick={() => window.print()}>
