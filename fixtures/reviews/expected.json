@@ -1,0 +1,9 @@
+{
+  "_about": "Saved review batches and the verdict each should get. Add a .txt file and a line here for every new pattern. Run by src/test/reviews.test.ts and scripts/eval/review-eval.ts.",
+  "amazon-coordinated.txt": { "verdict": "coordinated", "productTitle": "boAt Airdopes 141 TWS Earbuds" },
+  "amazon-genuine.txt": { "verdict": "no_unusual_patterns", "productTitle": "boAt Airdopes 141 TWS Earbuds" },
+  "flipkart-incentive.txt": { "verdict": "coordinated", "productTitle": "Ponds Light Moisturiser Cream 50 ml" },
+  "hinglish-short.txt": { "verdict": "some_warning_signs" },
+  "job-scam.txt": { "verdict": "job_scam" },
+  "too-few.txt": { "verdict": "too_little" }
+}

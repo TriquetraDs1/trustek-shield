@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Trustek Review Check",
+  "version": "0.1.0",
+  "description": "Checks the reviews on the product page you're viewing for signs of copied, rewarded or coordinated reviews.",
+  "action": { "default_popup": "popup.html", "default_title": "Check these reviews" },
+  "options_page": "options.html",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://*.supabase.co/*"]
+}
