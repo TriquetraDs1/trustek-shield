@@ -39,7 +39,7 @@ const formatValue = (value: unknown): string => {
 };
 const humanize = (key: string) => key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
 
-function SignalRow({ signal }: { signal: Signal }) {
+export function SignalRow({ signal }: { signal: Signal }) {
   const status = STATUS[signal.status];
   const details = signal.details ? Object.entries(signal.details) : [];
   return (
@@ -80,8 +80,8 @@ function SignalRow({ signal }: { signal: Signal }) {
   );
 }
 
-export function VerdictBanner({ verdict, riskScore, headline, compact = false }: { verdict: Verdict; riskScore: number; headline: string; compact?: boolean }) {
-  const style = VERDICT_STYLES[verdict];
+export function VerdictBanner({ verdict, riskScore, headline, compact = false, style: custom }: { verdict: Verdict; riskScore?: number; headline: string; compact?: boolean; style?: (typeof VERDICT_STYLES)[Verdict] }) {
+  const style = custom ?? VERDICT_STYLES[verdict];
   return (
     <div className={cn("rounded-lg border p-4", style.className, compact ? "" : "md:p-6")}>
       <div className="flex items-start gap-3">
@@ -90,14 +90,18 @@ export function VerdictBanner({ verdict, riskScore, headline, compact = false }:
           <p className={cn("font-semibold", compact ? "" : "text-xl")}>{style.label}</p>
           <p className="text-sm text-foreground/80">{headline}</p>
         </div>
-        <div className="text-right">
-          <p className={cn("font-mono font-semibold", compact ? "text-lg" : "text-3xl")}>{riskScore}</p>
-          <p className="text-xs text-foreground/70">risk / 100</p>
+        {riskScore !== undefined && (
+          <div className="text-right">
+            <p className={cn("font-mono font-semibold", compact ? "text-lg" : "text-3xl")}>{riskScore}</p>
+            <p className="text-xs text-foreground/70">risk / 100</p>
+          </div>
+        )}
+      </div>
+      {riskScore !== undefined && (
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+          <div className={cn("h-full rounded-full", style.bar)} style={{ width: `${Math.max(riskScore, 2)}%` }} />
         </div>
-      </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
-        <div className={cn("h-full rounded-full", style.bar)} style={{ width: `${Math.max(riskScore, 2)}%` }} />
-      </div>
+      )}
     </div>
   );
 }

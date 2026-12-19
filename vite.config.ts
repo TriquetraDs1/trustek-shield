@@ -2,15 +2,16 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { runScan } from "./supabase/functions/_shared/scan/index.ts";
+import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
 
 /**
- * Serves POST /api/scan-url from the same scan code as the Supabase function, so the
+ * Serves POST /api/scan-url and /api/check-news from the same code as the Supabase functions, so the
  * Website check works with plain `npm run dev` (and `npm run preview`) without deploying anything.
  * API keys come from .env.local and are never sent to the browser.
  */
 function localScanApi(env: Record<string, string>): Plugin {
   const handler = async (req: import("http").IncomingMessage, res: import("http").ServerResponse, next: () => void) => {
-    if (req.url !== "/api/scan-url") return next();
+    if (req.url !== "/api/scan-url" && req.url !== "/api/check-news") return next();
     const send = (status: number, body: unknown) => {
       res.statusCode = status;
       res.setHeader("content-type", "application/json");
@@ -20,7 +21,10 @@ function localScanApi(env: Record<string, string>): Plugin {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     try {
-      const { url } = JSON.parse(raw || "{}");
+      const { url, text } = JSON.parse(raw || "{}");
+      if (req.url === "/api/check-news") {
+        return send(200, await runNewsCheck({ url, text }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY }, { fetch }));
+      }
       if (typeof url !== "string") return send(400, { error: "Missing url." });
       const report = await runScan(
         url,

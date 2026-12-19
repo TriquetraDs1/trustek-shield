@@ -6,28 +6,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { scanUrl, type ScanReport } from "@/lib/scan/client";
 import { readQrCode, type QrFinding } from "@/lib/scan/qr";
+import { readImageText } from "@/lib/scan/ocr";
 import { analyzeText, extractLinks } from "../../../supabase/functions/_shared/scan/text.ts";
 import type { Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 import { ScanReportView, VerdictBanner } from "./ScanReportView";
 import { ReportFeedback } from "./ReportFeedback";
 
 type LinkState = { url: string; status: "pending" | "done" | "error"; report?: ScanReport; error?: string };
-
-/** Read the text in an image in the browser. Nothing is uploaded for this step. */
-async function readImageText(file: Blob, onProgress: (p: number) => void): Promise<string> {
-  const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("eng", 1, {
-    logger: (m: { status: string; progress: number }) => {
-      if (m.status === "recognizing text") onProgress(m.progress);
-    },
-  });
-  try {
-    const { data } = await worker.recognize(file);
-    return data.text;
-  } finally {
-    await worker.terminate();
-  }
-}
 
 export function combineVerdict(textWeight: number, links: LinkState[]): { verdict: Verdict; riskScore: number; headline: string } {
   const reports = links.filter((l) => l.report).map((l) => l.report!);

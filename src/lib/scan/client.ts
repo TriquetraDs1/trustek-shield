@@ -1,13 +1,14 @@
 import type { ScanReport } from "../../../supabase/functions/_shared/scan/types.ts";
 
-export type { ScanReport };
+import type { NewsReport } from "../../../supabase/functions/_shared/news/types.ts";
+
+export type { ScanReport, NewsReport };
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-/** Ask the backend to scan a URL. Uses Supabase in production and the local dev API otherwise. */
-export async function scanUrl(url: string): Promise<ScanReport> {
-  const endpoint = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/scan-url` : "/api/scan-url";
+async function callFunction<T>(name: "scan-url" | "check-news", payload: unknown): Promise<T> {
+  const endpoint = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/${name}` : `/api/${name}`;
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     headers.apikey = SUPABASE_ANON_KEY;
@@ -15,7 +16,7 @@ export async function scanUrl(url: string): Promise<ScanReport> {
   }
   let response: Response;
   try {
-    response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ url }) });
+    response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(payload) });
   } catch {
     throw new Error("Couldn't reach the checking service. Check your connection and try again.");
   }
@@ -23,8 +24,14 @@ export async function scanUrl(url: string): Promise<ScanReport> {
   if (!response.ok || !body) {
     throw new Error(body?.error ?? `The checking service failed (HTTP ${response.status}).`);
   }
-  return body as ScanReport;
+  return body as T;
 }
+
+/** Ask the backend to scan a URL. Uses Supabase in production and the local dev API otherwise. */
+export const scanUrl = (url: string) => callFunction<ScanReport>("scan-url", { url });
+
+/** Ask the backend to check a news article link or pasted text. */
+export const checkNews = (input: { url?: string; text?: string }) => callFunction<NewsReport>("check-news", input);
 
 const HISTORY_KEY = "trustek_scan_history";
 

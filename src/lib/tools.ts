@@ -11,6 +11,8 @@ export interface Tool {
   checks: string;
   inputLabel: string;
   inputPlaceholder: string;
+  /** Whether the tool works yet. */
+  status: "beta" | "in_development";
   /** "url" renders a single-line URL field, "text" renders a textarea. */
   inputType: "url" | "text";
 }
@@ -18,6 +20,7 @@ export interface Tool {
 export const tools: Tool[] = [
   {
     slug: "fake-news",
+    status: "beta",
     title: "News check",
     description: "See whether a news story holds up before you share it.",
     icon: Newspaper,
@@ -30,6 +33,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "website-scanner",
+    status: "beta",
     title: "Website check",
     description: "Check a link before you log in or pay.",
     icon: Globe,
@@ -42,6 +46,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "review-analyzer",
+    status: "in_development",
     title: "Review check",
     description: "Spot reviews that were written to mislead.",
     icon: Star,

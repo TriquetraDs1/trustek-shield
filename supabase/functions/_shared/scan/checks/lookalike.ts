@@ -43,7 +43,8 @@ export function levenshtein(a: string, b: string): number {
   return previous[b.length];
 }
 
-const isOfficial = (domain: string | null) => domain !== null && OFFICIAL_DOMAINS.has(domain);
+const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
+  domain !== null && (brands === BRANDS ? OFFICIAL_DOMAINS.has(domain) : brands.some((b) => b.domains.includes(domain)));
 
 interface Match {
   brand: Brand;
@@ -51,10 +52,10 @@ interface Match {
   severity: "danger" | "warning";
 }
 
-export function findLookalike(target: ParsedTarget): Match | null {
+export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): Match | null {
   if (target.isIp || !target.domainLabel) return null;
   const onPlatform = Boolean(target.platform && target.siteLabel);
-  if (isOfficial(target.registrableDomain) && !onPlatform) return null;
+  if (isOfficial(target.registrableDomain, brands) && !onPlatform) return null;
 
   // On hosting platforms, judge the site's own name ("paypal-login" in paypal-login.vercel.app).
   const label = (onPlatform ? target.siteLabel! : target.domainLabel).toLowerCase();
@@ -70,7 +71,7 @@ export function findLookalike(target: ParsedTarget): Match | null {
     if (!best || (best.severity === "warning" && match.severity === "danger")) best = match;
   };
 
-  for (const brand of BRANDS) {
+  for (const brand of brands) {
     const keyword = brand.keyword;
 
     // Brand name in the subdomain of someone else's domain: paypal.com.secure-check.xyz

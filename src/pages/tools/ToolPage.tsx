@@ -11,6 +11,8 @@ import { getTool } from '@/lib/tools';
 import NotFound from '@/pages/NotFound';
 // Loaded only when someone opens Website check, so the landing page stays small.
 const WebsiteCheck = lazy(() => import('@/components/scan/WebsiteCheck').then((m) => ({ default: m.WebsiteCheck })));
+const NewsCheck = lazy(() => import('@/components/scan/NewsCheck').then((m) => ({ default: m.NewsCheck })));
+const WORKING_TOOLS: Record<string, React.LazyExoticComponent<() => JSX.Element>> = { 'website-scanner': WebsiteCheck, 'fake-news': NewsCheck };
 
 /**
  * Shared page for every Trustek tool. The input form is real; the analysis itself
@@ -46,7 +48,7 @@ const ToolPage = () => {
       </header>
 
       <main className="container mx-auto px-4 py-12 max-w-3xl">
-        {tool.slug === 'website-scanner' ? (
+        {WORKING_TOOLS[tool.slug] ? (
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
               <tool.icon className={`h-6 w-6 ${tool.color}`} />
@@ -54,7 +56,10 @@ const ToolPage = () => {
             </h1>
             <p className="mt-1 mb-8 text-muted-foreground">{tool.description}</p>
             <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-              <WebsiteCheck />
+              {(() => {
+                const Working = WORKING_TOOLS[tool.slug];
+                return <Working />;
+              })()}
             </Suspense>
           </div>
         ) : (

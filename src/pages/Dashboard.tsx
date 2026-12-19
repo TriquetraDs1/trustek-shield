@@ -54,8 +54,12 @@ const Dashboard = () => {
                   <h2 className="font-medium">{tool.title}</h2>
                   <p className="text-sm text-muted-foreground">{tool.description}</p>
                 </div>
-                <span className="hidden rounded-full border border-highlight/40 px-2 py-0.5 text-xs text-highlight sm:inline">
-                  In development
+                <span
+                  className={`hidden rounded-full border px-2 py-0.5 text-xs sm:inline ${
+                    tool.status === 'beta' ? 'border-primary/40 text-primary' : 'border-highlight/40 text-highlight'
+                  }`}
+                >
+                  {tool.status === 'beta' ? 'Beta' : 'In development'}
                 </span>
                 <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </Link>

@@ -117,7 +117,7 @@ const Index = () => {
             </div>
             <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
               <span className="h-2 w-2 shrink-0 rounded-full bg-highlight" aria-hidden="true" />
-              Early version: the checks below are being built now and don't return results yet.
+              Early version: Website check and News check are in beta. Review check is coming next.
             </p>
           </div>
         </section>
