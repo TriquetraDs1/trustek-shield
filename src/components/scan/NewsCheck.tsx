@@ -141,7 +141,7 @@ function NewsReportView({ report }: { report: NewsReport }) {
 
       <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
         News check shows evidence; it doesn't decide what's true. A story can be real even if nobody else has reported it yet, and an established outlet can still make mistakes.
-        Checker version {report.version}.
+        Fact-check archive includes the <a className="underline" href="https://datacommons.org/factcheck/" target="_blank" rel="noreferrer">Data Commons ClaimReview feed</a> (CC BY). Checker version {report.version}.
       </div>
 
       <ReportFeedback tool="news" subject={report.url ?? report.title} verdict={report.verdict} version={report.version} signals={report.signals} />

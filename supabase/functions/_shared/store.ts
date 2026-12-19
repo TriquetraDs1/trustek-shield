@@ -86,7 +86,7 @@ export interface Store {
   /** Labelled samples from the last N days, newest first. */
   evalSamples(days: number): Promise<EvalSample[]>;
   /** Website feedback rows from the last N days. */
-  feedback(days: number): Promise<FeedbackRow[]>;
+  feedback(days: number, tool?: FeedbackRow["tool"]): Promise<FeedbackRow[]>;
   /** Counts one hit against a shared limit; true when the caller is over it. */
   rateLimited(key: string, limit: number, windowSeconds: number): Promise<boolean>;
 }
@@ -124,8 +124,8 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     addEvalSamples: (rows) => (rows.length ? insert("eval_samples", rows).then(() => undefined) : Promise.resolve()),
     evalSamples: (days) =>
       call<EvalSample[]>(`/eval_samples?select=input,label,source,verdict,risk_score,signals,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&order=run_date.desc&limit=20000`),
-    feedback: (days) =>
-      call<FeedbackRow[]>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.website&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&limit=20000`),
+    feedback: (days, tool = "website") =>
+      call<FeedbackRow[]>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.${tool}&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&limit=20000`),
     rateLimited: (key, limit, windowSeconds) => rpc<boolean>("hit_rate_limit", { key_name: key, max_hits: limit, window_seconds: windowSeconds }),
   };
 }
@@ -193,7 +193,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     addFeedback: async (row) => void state.feedback.push(row),
     addEvalSamples: async (rows) => void state.evalSamples.push(...rows),
     evalSamples: async () => [...state.evalSamples],
-    feedback: async () => state.feedback.filter((f) => f.tool === "website"),
+    feedback: async (_days, tool = "website") => state.feedback.filter((f) => f.tool === tool),
     matchFactChecks: async (embedding, minSimilarity, count) =>
       state.factChecks
         .map(({ embedding: e, ...row }) => ({ ...row, similarity: cosine(embedding, e) }))

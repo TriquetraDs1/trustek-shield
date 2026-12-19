@@ -1,10 +1,10 @@
 import { runScan } from "../scan/index.ts";
 import { extractLinks } from "../scan/text.ts";
 import { parseTarget } from "../scan/url.ts";
-import { predict, type TrainedModel } from "../scan/model.ts";
+import { features, predict, type TrainedModel } from "../scan/model.ts";
 import type { ScanDeps, ScanEnv, Signal } from "../scan/types.ts";
 import { jobScamSignal } from "./jobscam.ts";
-import { REVIEW_MODEL } from "./model-weights.ts";
+import { REVIEW_BATCH_MODEL, REVIEW_MODEL } from "./model-weights.ts";
 import { parseReviews } from "./parse.ts";
 import { batchSignals, duplicateGroups, reviewFlags, type ReviewFlag } from "./signals.ts";
 import { words } from "./text.ts";
@@ -91,7 +91,7 @@ export function reviewFeatures(flags: ReviewFlag[], inDuplicateGroup: boolean, o
 export async function runReviewCheck(
   input: ReviewInput,
   env: ReviewEnv & ScanEnv,
-  deps: ScanDeps & { model?: TrainedModel | null; checkShop?: boolean },
+  deps: ScanDeps & { model?: TrainedModel | null; batchModel?: TrainedModel | null; checkShop?: boolean },
 ): Promise<ReviewReport> {
   const now = deps.now?.() ?? new Date();
   const productTitle = input.productTitle?.trim().slice(0, 300) || null;
@@ -261,10 +261,17 @@ export async function runReviewCheck(
       complaints: topPhrases(kept.filter((r) => r.stars != null && r.stars <= 2)),
     },
     summary: await summarize(deps.fetch, env, kept).catch(() => null),
-    model: model && probabilities.length ? { score: Number((probabilities.reduce((a, b) => a + b, 0) / probabilities.length).toFixed(3)), version: model.version } : null,
+    model: modelEstimate(model, probabilities, deps.batchModel === undefined ? REVIEW_BATCH_MODEL : deps.batchModel, signals),
     checkedAt: now.toISOString(),
     version: REVIEW_CHECKER_VERSION,
   };
+}
+
+/** Shadow-mode estimate shown in the report; never changes the verdict. */
+function modelEstimate(model: TrainedModel | null, probabilities: number[], batchModel: TrainedModel | null, signals: Signal[]): ReviewReport["model"] {
+  if (model && probabilities.length) return { score: Number((probabilities.reduce((a, b) => a + b, 0) / probabilities.length).toFixed(3)), version: model.version, kind: "reviews" };
+  if (batchModel) return { score: Number(predict(batchModel, features(signals)).toFixed(3)), version: batchModel.version, kind: "batch" };
+  return null;
 }
 
 function emptyReport(verdict: ReviewVerdict, headline: string, signals: Signal[], input: ReviewInput, platform: string | null, productTitle: string | null, now: Date): ReviewReport {

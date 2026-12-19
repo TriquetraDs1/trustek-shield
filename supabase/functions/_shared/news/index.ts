@@ -16,7 +16,7 @@ import type { NewsEnv, NewsReport, NewsVerdict } from "./types.ts";
 import { writingSignals } from "./writing.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.1.0";
+export const NEWS_CHECKER_VERSION = "1.2.0";
 
 export interface NewsInput {
   url?: string;

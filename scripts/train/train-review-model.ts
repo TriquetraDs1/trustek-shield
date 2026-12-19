@@ -2,18 +2,25 @@
  * Train the Review check per-review model from a labelled JSONL file (format in scripts/lib/review-dataset.ts).
  *
  *   npx tsx scripts/train/train-review-model.ts --data reviews.jsonl [--min-samples 500]
+ *   npx tsx scripts/train/train-review-model.ts --feedback [--days 180] [--min-answers 200]
  *
- * The model only adds a "model estimate" line to the report (shadow mode); it never changes the verdict.
- * Writes supabase/functions/_shared/reviews/model-weights.ts only when, on held-out products, it flags more fake
- * reviews than the rules without flagging more than 10% of genuine ones. Check the data's licence first.
+ * --data: per-review model from labelled reviews (your own hand labels, or data whose licence allows it).
+ * --feedback: per-batch model from users' "Was this right?" answers (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY).
+ * Either model only adds a "model estimate" line to the report (shadow mode); it never changes the verdict.
+ * Writes supabase/functions/_shared/reviews/model-weights.ts only when, on held-out data, the model flags more
+ * than the rules without flagging more than 10% of genuine reviews (or fine batches).
  */
 import { appendFileSync, writeFileSync } from "node:fs";
-import { predict, train, type TrainedModel } from "../../supabase/functions/_shared/scan/model.ts";
-import { arg } from "../lib/env-store.ts";
+import { features, predict, train, type TrainedModel } from "../../supabase/functions/_shared/scan/model.ts";
+import { REVIEW_BATCH_MODEL, REVIEW_MODEL } from "../../supabase/functions/_shared/reviews/model-weights.ts";
+import type { FeedbackRow } from "../../supabase/functions/_shared/store.ts";
+import { arg, storeFromEnv } from "../lib/env-store.ts";
 import { loadDataset, pct, rates, scoreDataset, type ScoredReview } from "../lib/review-dataset.ts";
 
 const DATA = arg("data", "");
-const MIN_SAMPLES = Number(arg("min-samples", "500"));
+const FEEDBACK = process.argv.includes("--feedback");
+const DAYS = Number(arg("days", "180"));
+const MIN_SAMPLES = Number(arg(FEEDBACK ? "min-answers" : "min-samples", FEEDBACK ? "200" : "500"));
 const OUT = "supabase/functions/_shared/reviews/model-weights.ts";
 const MAX_FALSE_ALARMS = 0.1;
 
@@ -61,20 +68,46 @@ export function fit(rows: ScoredReview[]): { model: TrainedModel; ok: boolean; r
   return { model, ok: true, reason: "better than the rules on held-out products" };
 }
 
+const flaggedVerdict = (v: string) => v === "coordinated" || v === "some_warning_signs";
+
+/** One answer per person per product. "Right" keeps the verdict's label, "wrong" flips it. */
+export function fromFeedback(rows: FeedbackRow[]): ScoredReview[] {
+  const seen = new Set<string>();
+  const out: ScoredReview[] = [];
+  for (const f of rows) {
+    const id = `${f.reporter}|${f.subject}`;
+    if (seen.has(id) || f.verdict === "too_little" || f.verdict === "job_scam") continue;
+    seen.add(id);
+    const coordinated = flaggedVerdict(f.verdict) === f.correct;
+    const signals = Object.entries(f.signals ?? {}).map(([id, status]) => ({ id, status: status as never, category: "content" as const, label: "", summary: "" }));
+    out.push({ key: id, product: f.subject ?? id, y: coordinated ? 1 : 0, ruleFlagged: flaggedVerdict(f.verdict), x: features(signals) });
+  }
+  return out;
+}
+
 async function main() {
-  if (!DATA) throw new Error("Pass --data <file.jsonl>. See scripts/lib/review-dataset.ts for the format.");
-  const { model, ok, reason } = fit(await scoreDataset(loadDataset(DATA)));
+  let rows: ScoredReview[];
+  if (FEEDBACK) {
+    const store = storeFromEnv();
+    if (!store) throw new Error("--feedback needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
+    rows = fromFeedback(await store.feedback(DAYS, "reviews"));
+  } else if (DATA) {
+    rows = await scoreDataset(loadDataset(DATA));
+  } else {
+    throw new Error("Pass --data <file.jsonl> (format in scripts/lib/review-dataset.ts) or --feedback.");
+  }
+  const { model, ok, reason } = fit(rows);
   const m = model.metrics;
   const top = model.features.map((f, i) => [f, model.weights[i]] as const).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 12);
   const md = [
-    "## Review check model training",
+    `## Review check model training (${FEEDBACK ? "batches, from users' answers" : "single reviews, from labelled data"})`,
     "",
-    `${m.samples} labelled reviews (${m.testSamples} held out). **${ok ? "New model saved" : `Not saved: ${reason}`}.**`,
+    `${m.samples} labelled ${FEEDBACK ? "answers" : "reviews"} (${m.testSamples} held out). **${ok ? "New model saved" : `Not saved: ${reason}`}.**`,
     "",
     "| On held-out products | Rules only | Rules + model |",
     "| --- | --- | --- |",
-    `| Fake reviews flagged | ${pct(m.ruleDetectionRate)} | ${pct(m.detectionRate)} |`,
-    `| Genuine reviews flagged | ${pct(m.ruleFalseAlarmRate)} | ${pct(m.falseAlarmRate)} |`,
+    `| ${FEEDBACK ? "Coordinated batches" : "Fake reviews"} flagged | ${pct(m.ruleDetectionRate)} | ${pct(m.detectionRate)} |`,
+    `| ${FEEDBACK ? "Fine batches" : "Genuine reviews"} flagged | ${pct(m.ruleFalseAlarmRate)} | ${pct(m.falseAlarmRate)} |`,
     "",
     `Threshold ${model.threshold}. Strongest features: ${top.map(([f, w]) => `\`${f}\` ${w > 0 ? "+" : ""}${w}`).join(", ")}`,
     "",
@@ -82,9 +115,23 @@ async function main() {
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   if (ok) {
+    const perReview = FEEDBACK ? REVIEW_MODEL : model;
+    const perBatch = FEEDBACK ? model : REVIEW_BATCH_MODEL;
     writeFileSync(
       OUT,
-      `// Generated by scripts/train/train-review-model.ts. Don't edit by hand.\n// ${md.split("\n")[2]}\nimport type { TrainedModel } from "../scan/model.ts";\n\nexport const REVIEW_MODEL: TrainedModel | null = ${JSON.stringify(model, null, 2)};\n`,
+      [
+        "// Generated by scripts/train/train-review-model.ts. Don't edit by hand.",
+        "// Both stay empty until trained; the check then just skips them. Neither changes the verdict.",
+        `// Last run: ${md.split("\n")[2]}`,
+        'import type { TrainedModel } from "../scan/model.ts";',
+        "",
+        "/** Per review, from labelled reviews (--data). */",
+        `export const REVIEW_MODEL: TrainedModel | null = ${JSON.stringify(perReview, null, 2)};`,
+        "",
+        '/** Per batch, from users\' "Was this right?" answers (--feedback). */',
+        `export const REVIEW_BATCH_MODEL: TrainedModel | null = ${JSON.stringify(perBatch, null, 2)};`,
+        "",
+      ].join("\n"),
     );
   }
 }

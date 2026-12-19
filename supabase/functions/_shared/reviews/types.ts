@@ -58,7 +58,8 @@ export interface ReviewReport {
   themes: { praise: string[]; complaints: string[] };
   /** Optional plain-language summary of genuine complaints (AI, when configured). */
   summary: string | null;
-  model?: { score: number; version: string } | null;
+  /** Shadow-mode model: average suspicion of each review ("reviews") or chance the batch is coordinated ("batch"). */
+  model?: { score: number; version: string; kind?: "reviews" | "batch" } | null;
   checkedAt: string;
   version: string;
 }

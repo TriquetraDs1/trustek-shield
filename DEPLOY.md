@@ -108,12 +108,23 @@ written by Gemini (default `gemini-3.5-flash-lite`; change it with the variable 
 On the free tier Google may use the text to improve its products, so reviewer names are never sent.
 Without the key the report simply has no summary.
 
-**Training:** the review model needs labelled reviews whose licence allows commercial use. Put them
-in a JSONL file (format at the top of `scripts/lib/review-dataset.ts`) and run
-`npx tsx scripts/eval/review-eval.ts --data file.jsonl` to measure, then
-`npx tsx scripts/train/train-review-model.ts --data file.jsonl` to train. It writes
-`reviews/model-weights.ts` only when the model beats the rules on held-out products, and the
-model stays in shadow mode (a line in the report, never the verdict).
+**Training** (see "Training" below): Review check learns from users' answers and from your own labels.
+
+## 8. Training (monthly, free)
+
+Run **Actions → Training → Run workflow** once with "Load the whole archive" ticked; after that it
+runs by itself on the 2nd of each month.
+
+- **News check:** downloads the Data Commons ClaimReview feed (about 100,000 fact-checks, CC BY;
+  credit "Data Commons" on your About page), tests claim matching on claims that two fact-checkers
+  checked in different words, and adds up to 30,000 recent English fact-checks to the archive
+  (about 100 MB of the 500 MB free database). The test result is in the run summary.
+- **Review check:** retrains from users' "Was this result right?" answers once there are 200, and
+  from your hand labels in `labels/reviews.jsonl`. To label a product page: paste its reviews into a
+  text file, run `npx tsx scripts/label/reviews-to-label.ts --in page.txt --product <name> >> labels/reviews.jsonl`,
+  then set each `"label"` to `"fake"` or `"genuine"` and commit. Label whole pages, and skip reviews
+  you're unsure about. A new model arrives as a pull request only when it beats the rules on held-out
+  products, and stays in shadow mode (a line in the report, never the verdict).
 
 ## Reviewing reports and lookalikes
 

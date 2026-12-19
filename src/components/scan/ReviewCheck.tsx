@@ -71,7 +71,7 @@ export function ReviewReportView({ report }: { report: ReviewReport }) {
           {report.model && (
             <>
               <dt className="text-muted-foreground">Model estimate</dt>
-              <dd>{Math.round(report.model.score * 100)}% average suspicion (for comparison only)</dd>
+              <dd>{Math.round(report.model.score * 100)}% {report.model.kind === "batch" ? "chance these reviews are coordinated" : "average suspicion"} (for comparison only)</dd>
             </>
           )}
         </dl>
