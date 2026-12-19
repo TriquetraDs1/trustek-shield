@@ -6,9 +6,9 @@ The app is a React single-page app with a landing page, a login, a dashboard and
 
 | Tool | Route | Status |
 | --- | --- | --- |
-| Fake News Detection | `/tools/fake-news` | Input form only, analysis not connected yet |
-| Website Scanner | `/tools/website-scanner` | Input form only, analysis not connected yet |
-| Review Analyzer | `/tools/review-analyzer` | Input form only, analysis not connected yet |
+| News check | `/tools/fake-news` | Input form only, analysis not connected yet |
+| Website check | `/tools/website-scanner` | Working: link scan with full evidence report, plus screenshot check |
+| Review check | `/tools/review-analyzer` | Input form only, analysis not connected yet |
 
 ## Getting started
 
@@ -39,6 +39,34 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and build on every p
 | Variable | Purpose |
 | --- | --- |
 | `VITE_FEEDBACK_ENDPOINT` | URL that receives the landing-page feedback form as a JSON POST (for example a Formspree form). If it is not set, the form tells the user feedback isn't connected instead of pretending to send it. |
+
+## Website check
+
+The scan engine lives in `supabase/functions/_shared/scan/` and runs in three places with the same code: the Supabase Edge Function `scan-url` (production), the Vite dev/preview server at `/api/scan-url` (local), and the tests.
+
+What it checks, in parallel, each with its own timeout:
+
+- **Threat lists:** Google Web Risk or Safe Browsing, and abuse.ch URLhaus (skipped with a note until keys are set)
+- **The address:** lookalike brand domains (faked letters, brand in subdomain, brand + "login/kyc/verify"), raw IPs, hidden `@` destinations, punycode, deep subdomains, risky TLDs, shorteners, http, odd ports
+- **Domain:** age and registrar via RDAP, DNS, mail setup (MX/SPF/DMARC)
+- **Connection:** redirect chain (followed hop by hop with private-network protection), HTTPS, certificate history from CT logs
+- **Page:** fake login pages for known brands, forms that send passwords/cards/OTPs to another site, scrambled code, hidden frames, in-browser redirects, scam wording
+
+Results combine into Dangerous / Suspicious / No red flags found / Couldn't fully check, with a 0-100 risk score and every piece of evidence. Reports can be printed or saved as PDF, or downloaded as JSON.
+
+**Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
+
+### Deploying the scanner (free tiers)
+
+```sh
+npm i -g supabase
+supabase login
+supabase link --project-ref <your-project-ref>
+supabase secrets set WEB_RISK_API_KEY=... URLHAUS_AUTH_KEY=...
+supabase functions deploy scan-url --no-verify-jwt
+```
+
+Then set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the frontend. Google's free Safe Browsing API is for non-commercial use only; use Web Risk (free up to 100,000 lookups a month) once Trustek earns money.
 
 ## Project layout
 

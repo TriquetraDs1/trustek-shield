@@ -1,0 +1,59 @@
+/**
+ * Shared types for the Website check. This folder has no Node- or Deno-specific code,
+ * so it runs in the Supabase Edge Function, the local dev server and the tests.
+ */
+
+export type SignalStatus = "danger" | "warning" | "ok" | "info" | "skipped" | "error";
+
+export type SignalCategory = "reputation" | "domain" | "address" | "connection" | "content";
+
+export interface Signal {
+  /** Stable id, e.g. "domain-age". */
+  id: string;
+  category: SignalCategory;
+  /** Short name of the check, e.g. "Domain age". */
+  label: string;
+  status: SignalStatus;
+  /** One plain sentence with the finding. */
+  summary: string;
+  /** Optional extra facts shown in the report. */
+  details?: Record<string, string | number | boolean | string[] | null>;
+  /** Where the evidence came from. */
+  source?: { name: string; url?: string };
+  /** How much this signal counts toward the risk score (0-100). */
+  weight?: number;
+}
+
+export type Verdict = "dangerous" | "suspicious" | "no_red_flags" | "incomplete";
+
+export interface ScanReport {
+  input: string;
+  url: string;
+  hostname: string;
+  registrableDomain: string | null;
+  finalUrl: string | null;
+  verdict: Verdict;
+  /** 0 (no risk found) to 100 (known dangerous). */
+  riskScore: number;
+  headline: string;
+  signals: Signal[];
+  checkedAt: string;
+  durationMs: number;
+  version: string;
+}
+
+export interface ScanEnv {
+  /** Google Safe Browsing v4 key. Free, but non-commercial use only. */
+  SAFE_BROWSING_API_KEY?: string;
+  /** Google Cloud Web Risk key. Free up to 100,000 lookups a month; allowed for commercial use. */
+  WEB_RISK_API_KEY?: string;
+  /** abuse.ch Auth-Key for URLhaus. Free under fair use. */
+  URLHAUS_AUTH_KEY?: string;
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface ScanDeps {
+  fetch: FetchLike;
+  now?: () => Date;
+}

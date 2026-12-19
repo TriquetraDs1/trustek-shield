@@ -1,0 +1,151 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
+import { findLookalike } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
+import { analyzeText, extractLinks } from "../../supabase/functions/_shared/scan/text.ts";
+import { isPrivateIp } from "../../supabase/functions/_shared/scan/net.ts";
+import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
+
+const NOW = new Date("2026-12-19T00:00:00Z");
+const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86400000).toISOString();
+
+type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
+
+/** A fake internet: the first matching prefix answers. Unknown URLs fail like a network error. */
+function fakeFetch(routes: Record<string, Route>) {
+  return async (url: string, init?: RequestInit) => {
+    const key = Object.keys(routes).find((prefix) => url.startsWith(prefix));
+    if (!key) throw new TypeError(`fetch failed: no route for ${url}`);
+    return routes[key](url, init);
+  };
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const html = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+const dns = (ip: string) => () =>
+  json({ Status: 0, Answer: [{ name: "x", type: 1, data: ip }] });
+
+describe("lookalike detection", () => {
+  const check = (input: string) => findLookalike(parseTarget(input))?.severity ?? "none";
+
+  it("flags faked letters, brand subdomains and scam words", () => {
+    expect(check("paypa1.com")).toBe("danger");
+    expect(check("g00gle.com")).toBe("danger");
+    expect(check("paypal.com.secure-check.xyz")).toBe("danger");
+    expect(check("hdfc-kyc-update.in")).toBe("danger");
+    expect(check("paypalsecure-login.com")).toBe("danger");
+    expect(check("netfliix.com")).toBe("danger");
+  });
+
+  it("leaves real brands and ordinary words alone", () => {
+    expect(check("paypal.com")).toBe("none");
+    expect(check("www.google.co.in")).toBe("none");
+    expect(check("stream.com")).toBe("none");
+    expect(check("applebees.com")).toBe("none");
+    expect(check("s3.amazonaws.com")).toBe("none");
+    expect(check("wikipedia.org")).toBe("none");
+  });
+});
+
+describe("text analysis", () => {
+  const sms =
+    "Dear customer, your SBI account will be blocked within 24 hours. Update your KYC now at sbi-kyc-verify.top/login or call support. Do not share OTP.";
+
+  it("finds scam patterns", () => {
+    const ids = analyzeText(sms).map((f) => f.id);
+    expect(ids).toEqual(expect.arrayContaining(["urgency", "account-threat", "credential-request"]));
+  });
+
+  it("extracts bare domains but not emails or file names", () => {
+    expect(extractLinks(`${sms} Mail help@bank.com, see report.pdf`)).toEqual(["https://sbi-kyc-verify.top/login"]);
+    expect(extractLinks("Visit https://www.example.org/a?b=1.")).toEqual(["https://www.example.org/a?b=1"]);
+  });
+
+  it("finds nothing in an ordinary message", () => {
+    expect(analyzeText("Hey, are we still meeting for lunch tomorrow at 1?")).toEqual([]);
+  });
+});
+
+describe("private network protection", () => {
+  it("recognises internal addresses", () => {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.0.10", "172.20.1.1", "169.254.169.254", "::1", "fd00::1", "::ffff:10.0.0.1"]) {
+      expect(isPrivateIp(ip), ip).toBe(true);
+    }
+    for (const ip of ["8.8.8.8", "140.82.112.3", "2606:4700::1111"]) expect(isPrivateIp(ip), ip).toBe(false);
+  });
+});
+
+describe("runScan", () => {
+  it("rates a fresh brand phishing page as dangerous", async () => {
+    const fetch = fakeFetch({
+      "https://dns.google/resolve?name=_dmarc": () => json({ Status: 3 }),
+      "https://dns.google/resolve?name=paypa1-login.xyz&type=A": dns("203.0.113.10"),
+      "https://dns.google/resolve": () => json({ Status: 0, Answer: [] }),
+      "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: daysAgo(3) }] }),
+      "https://crt.sh/": () => json([{ not_before: daysAgo(2).slice(0, 19), issuer_name: "C=US, O=Let's Encrypt, CN=R11" }]),
+      "https://safebrowsing.googleapis.com/": () => json({}),
+      "https://paypa1-login.xyz/": () =>
+        html(`<title>PayPal: Log in to your account</title>
+          <form action="https://collector.example.net/p.php"><input name="email"><input type="password" name="pw"></form>
+          <p>Your account has been suspended. Verify your account within 24 hours.</p>`),
+    });
+    const report = await runScan("paypa1-login.xyz", { SAFE_BROWSING_API_KEY: "test" }, { fetch, now: () => NOW });
+    const ids = report.signals.filter((s) => s.status === "danger").map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(["lookalike", "domain-age", "brand-login", "offsite-form"]));
+    expect(report.verdict).toBe("dangerous");
+    expect(report.riskScore).toBeGreaterThanOrEqual(75);
+  });
+
+  it("trusts a Google blocklist hit even when everything else looks fine", async () => {
+    const fetch = fakeFetch({
+      "https://dns.google/resolve": dns("203.0.113.20"),
+      "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: daysAgo(4000) }] }),
+      "https://crt.sh/": () => json([]),
+      "https://safebrowsing.googleapis.com/": () => json({ matches: [{ threatType: "MALWARE" }] }),
+      "https://old-hacked-site.com/": () => html("<title>Recipes</title>"),
+    });
+    const report = await runScan("old-hacked-site.com", { SAFE_BROWSING_API_KEY: "test" }, { fetch, now: () => NOW });
+    expect(report.verdict).toBe("dangerous");
+    expect(report.headline).toMatch(/Known dangerous/);
+  });
+
+  it("finds no red flags on an established site", async () => {
+    const fetch = fakeFetch({
+      "https://dns.google/resolve?name=_dmarc": () => json({ Status: 0, Answer: [{ name: "x", type: 16, data: "v=DMARC1; p=reject" }] }),
+      "https://dns.google/resolve?name=example-shop.com&type=MX": () => json({ Status: 0, Answer: [{ name: "x", type: 15, data: "10 mx.example-shop.com." }] }),
+      "https://dns.google/resolve?name=example-shop.com&type=TXT": () => json({ Status: 0, Answer: [{ name: "x", type: 16, data: '"v=spf1 -all"' }] }),
+      "https://dns.google/resolve": dns("203.0.113.30"),
+      "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: daysAgo(3650) }] }),
+      "https://crt.sh/": () => json([{ not_before: daysAgo(40).slice(0, 19), issuer_name: "C=US, O=DigiCert Inc, CN=x" }]),
+      "https://urlhaus-api.abuse.ch/": () => json({ query_status: "no_results" }),
+      "https://safebrowsing.googleapis.com/": () => json({}),
+      "http://example-shop.com/": () => new Response(null, { status: 301, headers: { location: "https://www.example-shop.com/" } }),
+      "https://www.example-shop.com/": () => html("<title>Example Shop</title><p>Handmade mugs.</p>"),
+    });
+    const report = await runScan("http://example-shop.com", { SAFE_BROWSING_API_KEY: "k", URLHAUS_AUTH_KEY: "k" }, { fetch, now: () => NOW });
+    expect(report.finalUrl).toBe("https://www.example-shop.com/");
+    expect(report.verdict).toBe("no_red_flags");
+    expect(report.signals.find((s) => s.id === "redirects")?.status).toBe("ok");
+  });
+
+  it("refuses to open addresses on a private network", async () => {
+    const fetch = fakeFetch({
+      "https://dns.google/resolve": dns("169.254.169.254"),
+      "https://rdap.org/domain/": () => json({}, 404),
+      "https://crt.sh/": () => json([]),
+    });
+    let opened = false;
+    const guarded = async (url: string, init?: RequestInit) => {
+      if (url.startsWith("https://internal.example.com")) opened = true;
+      return fetch(url, init);
+    };
+    const report = await runScan("internal.example.com", {}, { fetch: guarded, now: () => NOW });
+    expect(opened).toBe(false);
+    expect(report.signals.find((s) => s.id === "page")?.summary).toMatch(/private network/);
+  });
+
+  it("explains bad input in plain words", async () => {
+    await expect(runScan("ftp://example.com/file", {}, { fetch: fakeFetch({}) })).rejects.toThrow(/http and https/);
+    await expect(runScan("not a url", {}, { fetch: fakeFetch({}) })).rejects.toThrow();
+  });
+});

@@ -86,3 +86,17 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Reports: show every evidence block and drop page chrome when printing or saving as PDF. */
+@media print {
+  details::details-content {
+    content-visibility: visible;
+    display: block;
+  }
+  details > summary {
+    display: none;
+  }
+  header {
+    display: none;
+  }
+}

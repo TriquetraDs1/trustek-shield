@@ -1,0 +1,278 @@
+import { BRANDS } from "../brands.ts";
+import { assertPublicHost, fetchWithTimeout } from "../net.ts";
+import { analyzeText } from "../text.ts";
+import { redactUrl, registrableDomainOf } from "../url.ts";
+import type { FetchLike, Signal } from "../types.ts";
+
+const MAX_REDIRECTS = 10;
+const MAX_BYTES = 1_500_000;
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TrustekShieldScanner/1.0";
+
+export interface Hop {
+  url: string;
+  status: number;
+}
+
+export interface FetchedPage {
+  hops: Hop[];
+  finalUrl: string;
+  status: number;
+  contentType: string;
+  html: string | null;
+  headers: Record<string, string>;
+}
+
+async function readCapped(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < MAX_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.length;
+  }
+  await reader.cancel().catch(() => undefined);
+  const all = new Uint8Array(Math.min(total, MAX_BYTES));
+  let offset = 0;
+  for (const chunk of chunks) {
+    const slice = chunk.subarray(0, Math.min(chunk.length, all.length - offset));
+    all.set(slice, offset);
+    offset += slice.length;
+    if (offset >= all.length) break;
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(all);
+}
+
+/** Follow redirects one hop at a time, refusing private addresses at every hop. */
+export async function fetchPage(fetchFn: FetchLike, startUrl: string): Promise<FetchedPage> {
+  const hops: Hop[] = [];
+  let current = startUrl;
+  for (let i = 0; i <= MAX_REDIRECTS; i++) {
+    const url = new URL(current);
+    await assertPublicHost(fetchFn, url.hostname);
+    const response = await fetchWithTimeout(
+      fetchFn,
+      current,
+      { redirect: "manual", headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" } },
+      8000,
+    );
+    hops.push({ url: current, status: response.status });
+    const location = response.headers.get("location");
+    if (response.status >= 300 && response.status < 400 && location) {
+      await response.body?.cancel().catch(() => undefined);
+      current = new URL(location, current).toString();
+      continue;
+    }
+    const contentType = response.headers.get("content-type") ?? "";
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, key) => (headers[key] = value));
+    const html = /html|xml|text\/plain/i.test(contentType) ? await readCapped(response) : null;
+    if (html === null) await response.body?.cancel().catch(() => undefined);
+    return { hops, finalUrl: current, status: response.status, contentType, html, headers };
+  }
+  throw new Error(`Gave up after ${MAX_REDIRECTS} redirects.`);
+}
+
+const decodeEntities = (text: string) =>
+  text
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+
+export function visibleText(html: string): string {
+  return decodeEntities(
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Signals about where the link really leads and how the connection behaves. */
+export function connectionSignals(startUrl: string, page: FetchedPage): Signal[] {
+  const signals: Signal[] = [];
+  const startDomain = registrableDomainOf(startUrl);
+  const finalDomain = registrableDomainOf(page.finalUrl);
+  const redirects = page.hops.length - 1;
+
+  if (redirects > 0) {
+    const crossesDomains = startDomain !== finalDomain;
+    signals.push({
+      id: "redirects",
+      category: "connection",
+      label: "Where the link really goes",
+      status: crossesDomains ? (redirects >= 3 ? "warning" : "info") : "ok",
+      weight: crossesDomains ? (redirects >= 3 ? 15 : 5) : 0,
+      summary: crossesDomains
+        ? `Redirects ${redirects} time${redirects === 1 ? "" : "s"} and ends up on ${finalDomain}.`
+        : `Redirects ${redirects} time${redirects === 1 ? "" : "s"} within ${finalDomain}.`,
+      details: { chain: page.hops.map((hop) => `${hop.status} ${redactUrl(hop.url)}`) },
+    });
+  } else {
+    signals.push({ id: "redirects", category: "connection", label: "Where the link really goes", status: "ok", summary: "No redirects. The link goes where it says." });
+  }
+
+  const finalHttps = page.finalUrl.startsWith("https:");
+  signals.push({
+    id: "https",
+    category: "connection",
+    label: "Secure connection",
+    status: finalHttps ? "ok" : "warning",
+    weight: finalHttps ? 0 : 10,
+    summary: finalHttps
+      ? "Connected over HTTPS with a valid certificate."
+      : "The final page isn't encrypted (http). Don't type passwords or card details here.",
+    details: { hsts: Boolean(page.headers["strict-transport-security"]) },
+  });
+
+  if (page.status >= 400) {
+    signals.push({
+      id: "http-status",
+      category: "connection",
+      label: "Page status",
+      status: "info",
+      summary: `The server answered with HTTP ${page.status}${page.status === 404 ? " (not found). The page may have been taken down." : "."}`,
+    });
+  }
+  return signals;
+}
+
+/** Signals from the page's HTML and visible text. */
+export function contentSignals(page: FetchedPage): Signal[] {
+  const signals: Signal[] = [];
+  const html = page.html;
+  if (!html) {
+    signals.push({ id: "page-content", category: "content", label: "Page content", status: "info", summary: `Not a web page (${page.contentType || "unknown type"}), so its content wasn't analysed.` });
+    return signals;
+  }
+  const finalDomain = registrableDomainOf(page.finalUrl);
+  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const text = visibleText(html);
+  const textLower = `${title} ${text.slice(0, 20000)}`.toLowerCase();
+
+  const hasPassword = /<input[^>]+type\s*=\s*["']?password/i.test(html);
+  const hasCard = /autocomplete\s*=\s*["']?cc-(number|csc)|name\s*=\s*["']?(card_?number|cardnumber|cc_?num|cvv|cvc)\b/i.test(html);
+  const otpField = /name\s*=\s*["']?(otp|mpin|upi_?pin|atm_?pin)\b|autocomplete\s*=\s*["']?one-time-code/i.test(html);
+
+  // Brands the page claims to be, on a domain that isn't theirs.
+  const claimed = BRANDS.filter((brand) => {
+    if (finalDomain && brand.domains.includes(finalDomain)) return false;
+    const word = new RegExp(`\\b${brand.name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\b`, "i");
+    return word.test(title) || (brand.keyword.length >= 5 && new RegExp(`\\b${brand.keyword}\\b`, "i").test(title));
+  });
+
+  // Forms that send what you type to another site.
+  const offsiteForms = [...html.matchAll(/<form[^>]*action\s*=\s*["']?([^"'\s>]+)/gi)]
+    .map((match) => {
+      try {
+        return new URL(decodeEntities(match[1]), page.finalUrl).toString();
+      } catch {
+        return null;
+      }
+    })
+    .filter((action): action is string => Boolean(action) && /^https?:/.test(action!) && registrableDomainOf(action!) !== finalDomain);
+
+  const asksSecrets = hasPassword || hasCard || otpField;
+  const secretKinds = [hasPassword && "a password", hasCard && "card details", otpField && "an OTP or PIN"].filter(Boolean) as string[];
+
+  if (asksSecrets && claimed.length) {
+    signals.push({
+      id: "brand-login",
+      category: "content",
+      label: "Fake login page",
+      status: "danger",
+      weight: 60,
+      summary: `The page calls itself ${claimed[0].name} and asks for ${secretKinds.join(" and ")}, but it isn't on any of ${claimed[0].name}'s real domains.`,
+      details: { pageTitle: title, realDomains: claimed[0].domains },
+    });
+  } else if (claimed.length) {
+    signals.push({
+      id: "brand-mention",
+      category: "content",
+      label: "Uses another brand's name",
+      status: "warning",
+      weight: 15,
+      summary: `The page title mentions ${claimed.map((b) => b.name).join(", ")}, but the site isn't theirs.`,
+      details: { pageTitle: title },
+    });
+  }
+
+  if (asksSecrets && offsiteForms.length) {
+    signals.push({
+      id: "offsite-form",
+      category: "content",
+      label: "Sends your details elsewhere",
+      status: "danger",
+      weight: 45,
+      summary: `A form asking for ${secretKinds.join(" and ")} sends it to ${registrableDomainOf(offsiteForms[0])}, a different site.`,
+      details: { formTargets: offsiteForms.map(redactUrl).slice(0, 3) },
+    });
+  } else if (asksSecrets && !claimed.length) {
+    signals.push({
+      id: "asks-secrets",
+      category: "content",
+      label: "Asks for sensitive details",
+      status: "info",
+      summary: `The page asks for ${secretKinds.join(" and ")}. Only enter it if you opened this site yourself, not from a message.`,
+    });
+  }
+
+  const obfuscated = /eval\s*\(\s*(atob|unescape|decodeURIComponent)\s*\(|document\.write\s*\(\s*unescape\s*\(|String\.fromCharCode\((\d+,\s*){40,}/i.test(html);
+  if (obfuscated) {
+    signals.push({ id: "obfuscated-code", category: "content", label: "Hidden code", status: "warning", weight: 15, summary: "The page runs scrambled code, a trick phishing kits use to avoid detection." });
+  }
+
+  const metaRefresh = html.match(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]+content\s*=\s*["']?\d+\s*;\s*url=([^"'>]+)/i)?.[1];
+  const jsRedirect = /(window|document|top)\.location(\.href)?\s*=\s*["'`]https?:/i.test(html);
+  if (metaRefresh || jsRedirect) {
+    const target = metaRefresh ? registrableDomainOf(new URL(metaRefresh, page.finalUrl).toString()) : null;
+    signals.push({
+      id: "client-redirect",
+      category: "content",
+      label: "Redirects again in the browser",
+      status: target && target !== finalDomain ? "warning" : "info",
+      weight: target && target !== finalDomain ? 10 : 0,
+      summary: target ? `The page forwards visitors to ${target} after loading.` : "The page can forward visitors elsewhere with script, which this scan doesn't follow.",
+    });
+  }
+
+  const hiddenIframes = (html.match(/<iframe[^>]+(width\s*=\s*["']?0|height\s*=\s*["']?0|display\s*:\s*none|visibility\s*:\s*hidden)/gi) ?? []).length;
+  if (hiddenIframes) {
+    signals.push({ id: "hidden-iframe", category: "content", label: "Hidden frames", status: "warning", weight: 10, summary: `The page loads ${hiddenIframes} invisible frame${hiddenIframes === 1 ? "" : "s"}.` });
+  }
+
+  const findings = analyzeText(textLower);
+  if (findings.length) {
+    const weight = Math.min(40, findings.reduce((sum, f) => sum + f.weight, 0));
+    signals.push({
+      id: "scam-wording",
+      category: "content",
+      label: "Scam wording",
+      status: weight >= 25 ? "warning" : "info",
+      weight: Math.round(weight / 2),
+      summary: `Contains wording common in scams: ${findings.map((f) => f.label.toLowerCase()).join("; ")}.`,
+      details: { examples: findings.flatMap((f) => f.matches).slice(0, 6) },
+    });
+  }
+
+  if (!signals.length) {
+    signals.push({
+      id: "page-content",
+      category: "content",
+      label: "Page content",
+      status: "ok",
+      summary: title ? `Nothing suspicious found on the page "${title.slice(0, 80)}".` : "Nothing suspicious found on the page.",
+    });
+  }
+  return signals;
+}

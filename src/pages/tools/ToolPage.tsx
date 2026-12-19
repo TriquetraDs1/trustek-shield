@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, lazy, Suspense, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { getTool } from '@/lib/tools';
 import NotFound from '@/pages/NotFound';
+// Loaded only when someone opens Website check, so the landing page stays small.
+const WebsiteCheck = lazy(() => import('@/components/scan/WebsiteCheck').then((m) => ({ default: m.WebsiteCheck })));
 
 /**
  * Shared page for every Trustek tool. The input form is real; the analysis itself
@@ -31,7 +33,7 @@ const ToolPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card/50 backdrop-blur-sm">
+      <header className="border-b border-border print:hidden">
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <Button asChild variant="ghost" size="sm">
             <Link to="/dashboard">
@@ -43,7 +45,19 @@ const ToolPage = () => {
         </div>
       </header>
 
-      <main className="container mx-auto px-4 py-12 max-w-2xl">
+      <main className="container mx-auto px-4 py-12 max-w-3xl">
+        {tool.slug === 'website-scanner' ? (
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+              <tool.icon className={`h-6 w-6 ${tool.color}`} />
+              {tool.title}
+            </h1>
+            <p className="mt-1 mb-8 text-muted-foreground">{tool.description}</p>
+            <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+              <WebsiteCheck />
+            </Suspense>
+          </div>
+        ) : (
         <Card>
           <CardHeader>
             <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
@@ -78,6 +92,7 @@ const ToolPage = () => {
             )}
           </CardContent>
         </Card>
+        )}
       </main>
     </div>
   );
