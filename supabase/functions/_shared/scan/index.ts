@@ -1,6 +1,6 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
 import { lookalikeSignal } from "./checks/lookalike.ts";
-import { connectionSignals, contentSignals, fetchPage } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, fetchPage, phishingKitSignal } from "./checks/page.ts";
 import { googleSignal, urlhausSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
@@ -98,11 +98,32 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps): Prom
             : errorSignal("page", "connection", "Opening the page", error),
         ];
       }
-      return [...connectionSignals(target.url.toString(), page), ...contentSignals(page)];
+      const kit = phishingKitSignal(page);
+      // Drop the "nothing suspicious on the page" note if the kit check found something.
+      const content = contentSignals(page).filter((s) => !(kit && s.id === "page-content" && s.status === "ok"));
+      return [...connectionSignals(target.url.toString(), page), ...content, ...(kit ? [kit] : [])];
+    }),
+    pagePromise.then(async ({ page }) => {
+      if (!page) return [];
+      try {
+        const signal = await cloakingSignal(fetchFn, target.url.toString(), page);
+        return signal ? [signal] : [];
+      } catch {
+        return [];
+      }
     }),
   ]);
 
   const signals = groups.flat();
+  if (target.platform) {
+    // Age, DNS and mail records describe the platform, not the person who made this page.
+    for (const signal of signals) {
+      if (signal.category === "domain" && signal.status === "ok") {
+        signal.status = "info";
+        signal.summary = `${signal.summary} (This describes ${target.platform}, not the page on it.)`;
+      }
+    }
+  }
   const { verdict, riskScore, headline } = score(signals);
   const finalUrl = (await pagePromise).page?.finalUrl ?? null;
 

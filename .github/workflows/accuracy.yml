@@ -1,0 +1,47 @@
+name: Accuracy
+
+# Runs Website check against fresh phishing links and real sites every night,
+# and on demand from the Actions tab. Results appear in the run summary and as artifacts.
+on:
+  schedule:
+    - cron: "30 21 * * *" # 03:00 India time
+  workflow_dispatch:
+    inputs:
+      phish:
+        description: Phishing links to test
+        default: "40"
+      benign:
+        description: Real sites to test
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run accuracy test
+        env:
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
+          SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
+          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}
+        run: >
+          npx tsx scripts/eval/website-eval.ts
+          --phish "${{ inputs.phish || '40' }}"
+          --benign "${{ inputs.benign || '60' }}"
+          --record eval-results/fixtures
+      - name: Save results and recorded cases
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-accuracy
+          path: eval-results/
+          retention-days: 30

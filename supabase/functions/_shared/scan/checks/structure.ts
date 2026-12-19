@@ -18,6 +18,16 @@ export function structureSignals(target: ParsedTarget): Signal[] {
   const { url, hostname } = target;
   const add = (signal: Omit<Signal, "category">) => signals.push({ category: "address", ...signal });
 
+  if (target.platform) {
+    add({
+      id: "shared-hosting",
+      label: "Free hosting or form builder",
+      status: "warning",
+      weight: 15,
+      summary: `This is a page on ${target.platform}, where anyone can publish for free. Scammers use these because the platform's good reputation rubs off on them.`,
+      details: { platform: target.platform },
+    });
+  }
   if (target.isIp) {
     add({ id: "ip-address", label: "Raw IP address", status: "warning", weight: 20, summary: "The link uses a bare IP address instead of a domain name. Real businesses almost never do this." });
   }

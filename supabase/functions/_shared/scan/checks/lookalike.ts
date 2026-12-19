@@ -53,11 +53,14 @@ interface Match {
 
 export function findLookalike(target: ParsedTarget): Match | null {
   if (target.isIp || !target.domainLabel) return null;
-  if (isOfficial(target.registrableDomain)) return null;
+  const onPlatform = Boolean(target.platform && target.siteLabel);
+  if (isOfficial(target.registrableDomain) && !onPlatform) return null;
 
-  const label = target.domainLabel.toLowerCase();
+  // On hosting platforms, judge the site's own name ("paypal-login" in paypal-login.vercel.app).
+  const label = (onPlatform ? target.siteLabel! : target.domainLabel).toLowerCase();
   const labelTokens = label.split("-").filter(Boolean);
-  const subTokens = target.subdomain.toLowerCase().split(/[.-]/).filter(Boolean);
+  const subdomain = onPlatform ? target.hostname.slice(0, Math.max(0, target.hostname.length - target.platform!.length - label.length - 2)) : target.subdomain;
+  const subTokens = subdomain.toLowerCase().split(/[.-]/).filter(Boolean);
   const host = target.hostname;
   const hasDeceptiveWord = DECEPTIVE_WORDS.some((word) => host.includes(word));
   const squashed = deconfuse(label.replace(/-/g, ""));
@@ -87,7 +90,8 @@ export function findLookalike(target: ParsedTarget): Match | null {
     if (brandToken) {
       consider({
         brand,
-        severity: hasDeceptiveWord || labelTokens.length === 1 ? "danger" : "warning",
+        // Real brands do publish on platforms (e.g. microsoft.github.io), so a bare brand name there is only a warning.
+        severity: hasDeceptiveWord || (labelTokens.length === 1 && !onPlatform) ? "danger" : "warning",
         reason: hasDeceptiveWord
           ? `Uses the name "${brand.name}" together with words like login, verify or KYC, on a domain ${brand.name} doesn't use.`
           : `Uses the name "${brand.name}", but ${brand.name}'s real sites are ${brand.domains.slice(0, 3).join(", ")}.`,
@@ -122,7 +126,7 @@ export function lookalikeSignal(target: ParsedTarget): Signal {
   if (target.isIp) {
     return { ...base, status: "info", summary: "Not checked, because the address is a raw IP address." };
   }
-  if (isOfficial(target.registrableDomain)) {
+  if (isOfficial(target.registrableDomain) && !target.platform) {
     const brand = BRANDS.find((b) => b.domains.includes(target.registrableDomain!));
     return { ...base, status: "ok", summary: `${target.registrableDomain} is an official ${brand?.name ?? "brand"} domain.` };
   }

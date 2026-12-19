@@ -6,8 +6,11 @@ import type { FetchLike, Signal } from "../types.ts";
 
 const MAX_REDIRECTS = 10;
 const MAX_BYTES = 1_500_000;
-const USER_AGENT =
+export const DESKTOP_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TrustekShieldScanner/1.0";
+/** A phone browser, without our scanner tag: many phishing kits only show their page to phones. */
+export const MOBILE_UA =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 
 export interface Hop {
   url: string;
@@ -47,7 +50,7 @@ async function readCapped(response: Response): Promise<string> {
 }
 
 /** Follow redirects one hop at a time, refusing private addresses at every hop. */
-export async function fetchPage(fetchFn: FetchLike, startUrl: string): Promise<FetchedPage> {
+export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent = DESKTOP_UA): Promise<FetchedPage> {
   const hops: Hop[] = [];
   let current = startUrl;
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
@@ -56,7 +59,7 @@ export async function fetchPage(fetchFn: FetchLike, startUrl: string): Promise<F
     const response = await fetchWithTimeout(
       fetchFn,
       current,
-      { redirect: "manual", headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" } },
+      { redirect: "manual", headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" } },
       8000,
     );
     hops.push({ url: current, status: response.status });
@@ -275,4 +278,69 @@ export function contentSignals(page: FetchedPage): Signal[] {
     });
   }
   return signals;
+}
+
+const pageTitle = (html: string | null) =>
+  decodeEntities(html?.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+const hasPasswordField = (html: string | null) => Boolean(html && /<input[^>]+type\s*=\s*["']?password/i.test(html));
+
+/**
+ * Cloaking: phishing kits often show a harmless page to scanners and the real one to phones.
+ * Fetch again as a phone and compare where it ends up and what it shows.
+ */
+export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, desktop: FetchedPage): Promise<Signal | null> {
+  const mobile = await fetchPage(fetchFn, startUrl, MOBILE_UA);
+  const differences: string[] = [];
+  const desktopDomain = registrableDomainOf(desktop.finalUrl);
+  const mobileDomain = registrableDomainOf(mobile.finalUrl);
+  if (desktopDomain !== mobileDomain) differences.push(`a computer ends up on ${desktopDomain}, a phone on ${mobileDomain}`);
+  if (Math.floor(desktop.status / 100) !== Math.floor(mobile.status / 100)) differences.push(`a computer gets HTTP ${desktop.status}, a phone gets HTTP ${mobile.status}`);
+  if (hasPasswordField(desktop.html) !== hasPasswordField(mobile.html)) differences.push("only one of them is shown a password box");
+  const [dt, mt] = [pageTitle(desktop.html), pageTitle(mobile.html)];
+  if (dt && mt && dt !== mt && !dt.includes(mt) && !mt.includes(dt)) differences.push(`page titles differ ("${dt.slice(0, 40)}" vs "${mt.slice(0, 40)}")`);
+  if (!differences.length) return null;
+  const serious = desktopDomain !== mobileDomain || hasPasswordField(desktop.html) !== hasPasswordField(mobile.html);
+  return {
+    id: "cloaking",
+    category: "connection",
+    label: "Shows different pages to different visitors",
+    status: serious ? "warning" : "info",
+    weight: serious ? 40 : 5,
+    summary: `The site answers a phone differently from a computer: ${differences.join("; ")}. Scam sites do this to hide from scanners.`,
+    details: { computerEndsAt: redactUrl(desktop.finalUrl), phoneEndsAt: redactUrl(mobile.finalUrl) },
+  };
+}
+
+/** Traces left by common phishing kits: where they send stolen details, and how they hide. */
+export function phishingKitSignal(page: FetchedPage): Signal | null {
+  const html = page.html;
+  if (!html) return null;
+  const found: string[] = [];
+  let severe = false;
+  if (/api\.telegram\.org\/bot/i.test(html)) {
+    found.push("sends data to a Telegram bot");
+    severe = true;
+  }
+  if (/discord(app)?\.com\/api\/webhooks\//i.test(html)) {
+    found.push("sends data to a Discord webhook");
+    severe = true;
+  }
+  const collectsSecrets = hasPasswordField(html) || /cc-number|cvv|otp|upi_?pin/i.test(html);
+  if (collectsSecrets && /(formsubmit\.co|getform\.io|submit-form\.com|formspree\.io|emailjs\.com|script\.google\.com\/macros)/i.test(html)) {
+    found.push("passes passwords or card details to a third-party form service");
+    severe = true;
+  }
+  if (/(antibot|anti-bot|blocker\.php|bot_check|isbot\s*\()/i.test(html)) found.push("includes anti-bot code to hide from scanners");
+  if (collectsSecrets && /contextmenu[\s\S]{0,200}preventDefault|keyCode\s*==\s*123|key\s*===?\s*["']F12["']/i.test(html)) {
+    found.push("blocks right-click and developer tools on a login page");
+  }
+  if (!found.length) return null;
+  return {
+    id: "phishing-kit",
+    category: "content",
+    label: "Phishing kit traces",
+    status: severe ? "danger" : "warning",
+    weight: severe ? 60 : 20,
+    summary: `The page's code ${found.join("; ")}.`,
+  };
 }

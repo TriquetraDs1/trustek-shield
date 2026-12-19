@@ -10,7 +10,27 @@ export interface ParsedTarget {
   subdomain: string;
   publicSuffix: string | null;
   isIp: boolean;
+  /**
+   * Set when the address is a page on a platform where anyone can publish
+   * (e.g. "vercel.app" for "paypal-login.vercel.app"). The domain's age and reputation
+   * then describe the platform, not this site.
+   */
+  platform: string | null;
+  /** The site's own name on that platform, e.g. "paypal-login". */
+  siteLabel: string | null;
 }
+
+/** Free hosting and form builders, beyond the ones the Public Suffix List already marks. */
+const EXTRA_PLATFORMS = new Set([
+  "000webhostapp.com", "weebly.com", "glitch.me", "wixstudio.io", "webflow.io", "jimdosite.com",
+  "godaddysites.com", "square.site", "carrd.co", "notion.site", "ipfs.io", "dweb.link", "forms.gle",
+]);
+/** Platforms where the path, not the hostname, identifies the page. */
+const PATH_PLATFORMS: Array<[string, RegExp]> = [
+  ["Google Forms", /^docs\.google\.com\/forms\//],
+  ["Google Sites", /^sites\.google\.com\//],
+  ["Microsoft Forms", /^forms\.(office|microsoft)\.com\//],
+];
 
 /** Accept what people paste ("example.com", " https://x.y/path ") and return a parsed URL. */
 export function parseTarget(input: string): ParsedTarget {
@@ -37,9 +57,26 @@ export function parseTarget(input: string): ParsedTarget {
   if (!info.isIp && (!info.domain || !info.publicSuffix || info.isIcann === false)) {
     throw new Error("That address doesn't have a valid domain name.");
   }
+  const privateInfo = parse(hostname, { allowPrivateDomains: true });
+  let platform: string | null = null;
+  let siteLabel: string | null = null;
+  if (!info.isIp && privateInfo.isPrivate && privateInfo.publicSuffix && privateInfo.domainWithoutSuffix) {
+    platform = privateInfo.publicSuffix;
+    siteLabel = privateInfo.domainWithoutSuffix;
+  } else if (info.domain && EXTRA_PLATFORMS.has(info.domain) && info.subdomain) {
+    platform = info.domain;
+    siteLabel = info.subdomain.split(".").pop() ?? null;
+  } else {
+    const hostPath = `${hostname}${url.pathname}`;
+    const match = PATH_PLATFORMS.find(([, pattern]) => pattern.test(hostPath));
+    if (match) platform = match[0];
+  }
+
   return {
     url,
     hostname,
+    platform,
+    siteLabel,
     registrableDomain: info.isIp ? null : info.domain,
     domainLabel: info.isIp ? null : info.domainWithoutSuffix,
     subdomain: info.subdomain ?? "",

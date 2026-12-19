@@ -1,13 +1,15 @@
 import { ChangeEvent, ClipboardEvent, DragEvent, useEffect, useRef, useState } from "react";
-import { ImageUp, Loader2, ScanText } from "lucide-react";
+import { ImageUp, IndianRupee, Loader2, QrCode, ScanText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { scanUrl, type ScanReport } from "@/lib/scan/client";
+import { readQrCode, type QrFinding } from "@/lib/scan/qr";
 import { analyzeText, extractLinks } from "../../../supabase/functions/_shared/scan/text.ts";
 import type { Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 import { ScanReportView, VerdictBanner } from "./ScanReportView";
+import { ReportFeedback } from "./ReportFeedback";
 
 type LinkState = { url: string; status: "pending" | "done" | "error"; report?: ScanReport; error?: string };
 
@@ -49,13 +51,14 @@ export function ScreenshotCheck() {
   const [analyzed, setAnalyzed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openReport, setOpenReport] = useState<string | null>(null);
+  const [qr, setQr] = useState<QrFinding | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => void (image && URL.revokeObjectURL(image)), [image]);
 
-  const analyze = async (content: string) => {
+  const analyze = async (content: string, qrUrl: string | null = qr?.url ?? null) => {
     setAnalyzed(true);
-    const found = extractLinks(content);
+    const found = [...new Set([...(qrUrl ? [qrUrl] : []), ...extractLinks(content)])];
     const initial = found.map((url) => ({ url, status: "pending" as const }));
     setLinks(initial);
     await Promise.all(
@@ -85,12 +88,15 @@ export function ScreenshotCheck() {
     setText("");
     setLinks([]);
     setAnalyzed(false);
+    setQr(null);
     setReading(true);
     setProgress(0);
     try {
+      const code = await readQrCode(file).catch(() => null);
+      setQr(code);
       const extracted = (await readImageText(file, setProgress)).trim();
       setText(extracted);
-      if (extracted) await analyze(extracted);
+      if (extracted || code) await analyze(extracted, code?.url ?? null);
       else setError("Couldn't find any text in that image. Try a sharper screenshot, or paste the text below.");
     } catch {
       setError("Couldn't read the image. You can paste the message text below instead.");
@@ -112,7 +118,9 @@ export function ScreenshotCheck() {
   };
 
   const findings = analyzed ? analyzeText(text) : [];
-  const textWeight = findings.reduce((sum, f) => sum + f.weight, 0);
+  // A UPI payment QR sent alongside "you will receive money" is a classic refund/prize scam.
+  const upiScam = Boolean(qr?.upi && /(receive|refund|cashback|prize|won|reward|credit)/i.test(text));
+  const textWeight = findings.reduce((sum, f) => sum + f.weight, 0) + (upiScam ? 60 : qr?.upi ? 10 : 0);
   const done = analyzed && links.every((l) => l.status !== "pending");
   const summary = done ? combineVerdict(textWeight, links) : null;
 
@@ -167,11 +175,43 @@ export function ScreenshotCheck() {
       {analyzed && (
         <section aria-label="Screenshot report" className="space-y-6">
           {summary ? (
-            <VerdictBanner {...summary} />
+            <>
+              <VerdictBanner {...summary} />
+              <ReportFeedback tool="screenshot" subject={text.slice(0, 500)} verdict={summary.verdict} />
+            </>
           ) : (
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <Loader2 className="h-4 w-4 animate-spin" /> Checking {links.length} link{links.length === 1 ? "" : "s"}…
             </p>
+          )}
+
+          {qr && (
+            <div>
+              <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">QR code</h3>
+              {qr.upi ? (
+                <div className="flex gap-3 py-3">
+                  <IndianRupee className={cn("mt-0.5 h-5 w-5 shrink-0", upiScam ? "text-destructive dark:text-red-400" : "text-highlight")} />
+                  <div>
+                    <p className="font-medium">
+                      {upiScam ? "Payment QR code sent as a way to receive money: this is a scam" : "This QR code is a UPI payment request"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Scanning it pays {qr.upi.name ? `${qr.upi.name} (${qr.upi.payee})` : qr.upi.payee}
+                      {qr.upi.amount ? ` ₹${qr.upi.amount}` : ""}. UPI QR codes and PINs are only ever used to send money, never to receive it.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-3 py-3">
+                  <QrCode className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-medium">{qr.url ? "QR code opens a link" : "QR code found"}</p>
+                    <p className="break-all font-mono text-sm text-muted-foreground">{qr.raw.slice(0, 300)}</p>
+                    {qr.url && <p className="text-sm text-muted-foreground">The link is checked below.</p>}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           <div>

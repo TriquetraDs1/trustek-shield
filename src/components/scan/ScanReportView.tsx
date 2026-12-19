@@ -2,6 +2,7 @@ import { AlertOctagon, AlertTriangle, CheckCircle2, CircleDashed, Download, Help
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ScanReport } from "@/lib/scan/client";
+import { ReportFeedback } from "./ReportFeedback";
 import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 
 export const VERDICT_STYLES: Record<Verdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
@@ -172,6 +173,8 @@ export function ScanReportView({ report }: { report: ScanReport }) {
           open the company's site yourself instead. Scanner version {report.version}.
         </p>
       </div>
+
+      <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} />
 
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button variant="outline" onClick={() => window.print()}>
