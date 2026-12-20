@@ -1,4 +1,5 @@
 // Helpers shared by the Edge Functions (Deno only).
+import { UserError } from "./errors.ts";
 import { anonymize, restStore, type Store } from "./store.ts";
 
 // ALLOWED_ORIGIN: comma-separated list of sites (and the extension's chrome-extension:// origin) that may call
@@ -65,7 +66,52 @@ function localLimit(key: string, limit: number, windowSeconds: number): boolean 
 export async function rateLimited(store: Store | undefined, key: string, limit: number, windowSeconds = 60): Promise<boolean> {
   if (localLimit(key, limit, windowSeconds)) return true;
   if (!store) return false;
-  return store.rateLimited(key, limit, windowSeconds).catch(() => false);
+  return store.rateLimited(key, limit, windowSeconds).catch((error) => {
+    // Let the check through so a database hiccup doesn't take the site down, but leave a trace in the logs.
+    console.error(`rate limit lookup failed for ${key.split(":")[0]}:`, error instanceof Error ? error.message : error);
+    return false;
+  });
+}
+
+/**
+ * Per-caller limit plus a site-wide daily cap for one tool. The daily cap keeps a flood of requests
+ * (from many addresses at once) inside the free quotas of Google Web Risk, Fact Check and Gemini.
+ * Set DAILY_CHECK_LIMIT to change the cap (default 3000 checks per tool per day).
+ */
+export async function overLimit(store: Store | undefined, request: Request, tool: string, perMinute: number): Promise<string | null> {
+  if (await rateLimited(store, `${tool}:${await clientId(request)}`, perMinute)) return "Too many checks. Wait a minute and try again.";
+  const daily = Number(Deno.env.get("DAILY_CHECK_LIMIT")) || 3000;
+  if (await rateLimited(store, `${tool}:all`, daily, 86400)) return "Trustek has hit today's limit for free checks. Please try again tomorrow.";
+  return null;
+}
+
+/** Largest request body the functions accept. Reviews and articles are text, so 1 MB is plenty. */
+const MAX_BODY_BYTES = 1_000_000;
+
+async function readBody(request: Request): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length"));
+  if (declared > MAX_BODY_BYTES) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(all);
 }
 
 /** Wrap a POST handler with CORS, method checks and JSON parsing. */
@@ -74,18 +120,22 @@ export function servePost(handler: (body: Record<string, unknown>, request: Requ
   async function handle(request: Request): Promise<Response> {
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     if (request.method !== "POST") return json({ error: "Use POST." }, 405);
+    const raw = await readBody(request);
+    if (raw === null) return json({ error: "That's too much text for one check." }, 413);
     let body: unknown;
     try {
-      body = await request.json();
+      body = JSON.parse(raw);
     } catch {
       return json({ error: "Send a JSON body." }, 400);
     }
-    if (!body || typeof body !== "object") return json({ error: "Send a JSON object." }, 400);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Send a JSON object." }, 400);
     try {
       return await handler(body as Record<string, unknown>, request);
     } catch (error) {
+      // Only messages written for people go back word for word; anything else stays in the logs.
+      if (error instanceof UserError) return json({ error: error.message }, 400);
       console.error(error);
-      return json({ error: error instanceof Error ? error.message : "Something went wrong." }, 400);
+      return json({ error: "Something went wrong on our side. Please try again in a minute." }, 500);
     }
   }
 }
