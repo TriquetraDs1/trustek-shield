@@ -1,5 +1,5 @@
 import { FormEvent, lazy, Suspense, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,10 +13,12 @@ import NotFound from '@/pages/NotFound';
 const WebsiteCheck = lazy(() => import('@/components/scan/WebsiteCheck').then((m) => ({ default: m.WebsiteCheck })));
 const NewsCheck = lazy(() => import('@/components/scan/NewsCheck').then((m) => ({ default: m.NewsCheck })));
 const ReviewCheck = lazy(() => import('@/components/scan/ReviewCheck').then((m) => ({ default: m.ReviewCheck })));
-const WORKING_TOOLS: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
+const MessageCheck = lazy(() => import('@/components/scan/MessageCheck').then((m) => ({ default: m.MessageCheck })));
+const WORKING_TOOLS: Record<string, React.LazyExoticComponent<(props: { initialUrl?: string }) => JSX.Element>> = {
   'website-scanner': WebsiteCheck,
   'fake-news': NewsCheck,
   'review-analyzer': ReviewCheck,
+  'message-check': MessageCheck,
 };
 
 /**
@@ -26,6 +28,7 @@ const WORKING_TOOLS: Record<string, React.LazyExoticComponent<() => JSX.Element>
  */
 const ToolPage = () => {
   const { slug } = useParams();
+  const [params] = useSearchParams();
   const tool = getTool(slug);
   const [submitted, setSubmitted] = useState(false);
 
@@ -63,7 +66,7 @@ const ToolPage = () => {
             <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
               {(() => {
                 const Working = WORKING_TOOLS[tool.slug];
-                return <Working />;
+                return <Working initialUrl={tool.slug === 'website-scanner' ? params.get('url') ?? undefined : undefined} />;
               })()}
             </Suspense>
           </div>

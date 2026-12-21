@@ -1,17 +1,20 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Newspaper } from "lucide-react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { loadHistory, saveToHistory, scanUrl, type HistoryEntry, type ScanReport } from "@/lib/scan/client";
+import { loadHistory, saveActivity, saveToHistory, scanUrl, type HistoryEntry, type ScanReport } from "@/lib/scan/client";
+import { looksLikeNews } from "@/lib/scan/news-hint";
 import { ScanReportView, VERDICT_STYLES } from "./ScanReportView";
 import { ScreenshotCheck } from "./ScreenshotCheck";
 
 const STEPS = ["Checking threat lists", "Looking up the domain's registration", "Following redirects", "Reading the page"];
 
-export function WebsiteCheck() {
-  const [url, setUrl] = useState("");
+export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) {
+  const [url, setUrl] = useState(initialUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ScanReport | null>(null);
@@ -26,6 +29,7 @@ export function WebsiteCheck() {
       const result = await scanUrl(target);
       setReport(result);
       saveToHistory(result);
+      saveActivity({ tool: "website", subject: result.url, verdict: result.verdict, verdictLabel: VERDICT_STYLES[result.verdict].label, checkedAt: result.checkedAt });
       setHistory(loadHistory());
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
@@ -33,6 +37,18 @@ export function WebsiteCheck() {
       setLoading(false);
     }
   };
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (initialUrl && !started.current) {
+      started.current = true;
+      void run(initialUrl);
+    }
+    // Run once for a link that came with the page address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialUrl]);
+
+  const newsHint = report ? looksLikeNews(report.finalUrl ?? report.url) : url ? looksLikeNews(url) : false;
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -80,6 +96,18 @@ export function WebsiteCheck() {
           <p className="text-sm text-destructive dark:text-red-400" role="alert">
             {error}
           </p>
+        )}
+        {newsHint && !loading && (
+          <div className="flex items-start gap-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm print:hidden">
+            <Newspaper className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <p>
+              This looks like a news article. Website check tells you if the site is safe to open; to see whether the story itself holds up,{" "}
+              <Link className="font-medium text-primary underline" to={`/tools/fake-news?url=${encodeURIComponent(report?.url ?? url)}`}>
+                check it with News check
+              </Link>
+              .
+            </p>
+          </div>
         )}
         {report && <ScanReportView report={report} />}
 

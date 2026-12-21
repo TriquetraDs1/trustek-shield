@@ -1,0 +1,83 @@
+import { Link } from "react-router-dom";
+import { PageShell, Prose } from "@/components/layout/PageShell";
+import { COMPANY } from "@/lib/company";
+
+export default function Privacy() {
+  const contact = COMPANY.grievanceEmail || COMPANY.email;
+  return (
+    <PageShell title="Privacy policy">
+      <Prose>
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Privacy policy</h1>
+        <p>Last updated 21 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
+
+        <h2>The short version</h2>
+        <ul>
+          <li>We don't sell data, show ads or use tracking cookies.</li>
+          <li>What you check is processed to give you a result and then thrown away, except in the cases listed below.</li>
+          <li>Screenshots you upload on the website are read on your own device, not uploaded.</li>
+        </ul>
+
+        <h2>What we process and why</h2>
+        <ul>
+          <li>
+            <strong>Things you check</strong> (links, messages, emails, news, reviews, phone numbers, UPI IDs) are sent to our servers to run the check. We don't keep the
+            text. For messages we count only the type of scam found (for example "fake KYC"), with no text or link to you.
+          </li>
+          <li>
+            <strong>Your IP address</strong> is turned into a one-way scrambled code to apply rate limits and to tell reports from different people apart. The address
+            itself is never stored.
+          </li>
+          <li>
+            <strong>Reports you send</strong> (scam sites, scam numbers and UPI IDs, "was this right?" answers) are stored to warn others and to improve the checks. Phone
+            numbers and UPI IDs are stored only as scrambled codes.
+          </li>
+          <li>
+            <strong>Shared reports</strong>: when you press share, a copy of that report is stored for 90 days so the link works, then deleted.
+          </li>
+          <li>
+            <strong>Appeals and brand protection</strong>: we keep the contact details you give us to reply or send alerts, until you ask us to delete them.
+          </li>
+          <li>
+            <strong>Bots</strong>: messages and pictures you send to our Telegram or WhatsApp bot are checked like the website and not kept. Telegram or Meta also process
+            them under their own policies.
+          </li>
+          <li>
+            <strong>Account</strong>: during this early version, accounts are stored only in your own browser. We don't receive your password.
+          </li>
+          <li>
+            <strong>On your device only</strong>: your check history, watched sites, language and theme are saved in your browser's storage. You can clear them from the
+            dashboard.
+          </li>
+        </ul>
+
+        <h2>Who else sees data</h2>
+        <p>
+          To run checks we send the minimum needed to these services: the address you check to Google Web Risk, URLhaus, DNS, domain registries and certificate logs;
+          keywords and claims to GDELT and Google Fact Check Tools; and, only when that optional feature is on, text or pictures to Google Gemini. Our hosting
+          providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>.
+        </p>
+
+        <h2>Your rights</h2>
+        <p>
+          You can ask to see, correct or delete personal data we hold about you, withdraw consent, and nominate someone to act for you. Write to our grievance officer
+          {COMPANY.grievanceOfficer ? ` (${COMPANY.grievanceOfficer})` : ""}
+          {contact ? (
+            <>
+              {" "}
+              at <a href={`mailto:${contact}`}>{contact}</a>
+            </>
+          ) : null}
+          . We reply within 30 days. If you're not satisfied, you can complain to the Data Protection Board of India.
+        </p>
+
+        <h2>Children</h2>
+        <p>Trustek Shield is not meant for children under 18 to use on their own. We don't knowingly collect children's data.</p>
+
+        <h2>Security</h2>
+        <p>
+          Data is encrypted in transit, our database is closed to the public, and secret keys never reach the browser. See our <Link to="/security">security page</Link>.
+        </p>
+      </Prose>
+    </PageShell>
+  );
+}

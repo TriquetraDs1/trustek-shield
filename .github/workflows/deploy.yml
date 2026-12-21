@@ -59,9 +59,18 @@ jobs:
           SCREENSHOT_WORKER_SECRET: ${{ secrets.SCREENSHOT_WORKER_SECRET }}
           ALLOWED_ORIGIN: ${{ vars.ALLOWED_ORIGIN }}
           USE_MODEL: ${{ vars.USE_MODEL }}
+          DAILY_CHECK_LIMIT: ${{ vars.DAILY_CHECK_LIMIT }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SHARE_SECRET: ${{ secrets.SHARE_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ vars.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
+          WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
         run: |
           args=()
-          for name in WEB_RISK_API_KEY URLHAUS_AUTH_KEY FACTCHECK_API_KEY GEMINI_API_KEY GEMINI_MODEL CRON_SECRET HASH_SALT SCREENSHOT_WORKER_URL SCREENSHOT_WORKER_SECRET ALLOWED_ORIGIN USE_MODEL; do
+          for name in WEB_RISK_API_KEY URLHAUS_AUTH_KEY FACTCHECK_API_KEY GEMINI_API_KEY GEMINI_MODEL CRON_SECRET HASH_SALT SCREENSHOT_WORKER_URL SCREENSHOT_WORKER_SECRET ALLOWED_ORIGIN USE_MODEL DAILY_CHECK_LIMIT SITE_URL SHARE_SECRET TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN; do
             value="${!name}"
             [ -n "$value" ] && args+=("$name=$value")
           done
@@ -69,6 +78,19 @@ jobs:
       - name: Deploy functions
         if: steps.setup.outputs.ready == 'true'
         run: supabase functions deploy --remote="$PROJECT_REF" --yes
+      - name: Connect the Telegram bot
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then echo "Telegram bot not set up; skipping."; exit 0; fi
+          curl -sS --fail-with-body "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+            --data-urlencode "url=${SUPABASE_URL%/}/functions/v1/bots/telegram" \
+            --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message"]' > /dev/null
+          echo "Telegram webhook set."
 
   website:
     name: Website (Cloudflare Pages)
@@ -103,6 +125,18 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_FEEDBACK_ENDPOINT: ${{ vars.VITE_FEEDBACK_ENDPOINT }}
+          VITE_SITE_URL: ${{ vars.SITE_URL }}
+          VITE_OWNER_NAME: ${{ vars.OWNER_NAME }}
+          VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+          VITE_BUSINESS_ADDRESS: ${{ vars.BUSINESS_ADDRESS }}
+          VITE_UDYAM_NUMBER: ${{ vars.UDYAM_NUMBER }}
+          VITE_DPIIT_NUMBER: ${{ vars.DPIIT_NUMBER }}
+          VITE_GRIEVANCE_OFFICER: ${{ vars.GRIEVANCE_OFFICER }}
+          VITE_GRIEVANCE_EMAIL: ${{ vars.GRIEVANCE_EMAIL }}
+          VITE_TELEGRAM_BOT: ${{ vars.TELEGRAM_BOT_USERNAME }}
+          VITE_WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER }}
+          VITE_STATUS_PAGE_URL: ${{ vars.STATUS_PAGE_URL }}
+          VITE_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
         run: npm run build
       - name: Create the Pages project (first deploy only)
         if: steps.setup.outputs.ready == 'true'

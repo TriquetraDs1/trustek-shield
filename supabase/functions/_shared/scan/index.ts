@@ -1,6 +1,7 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
 import { lookalikeSignal } from "./checks/lookalike.ts";
 import { communitySignal } from "./checks/community.ts";
+import { popularitySignal } from "./checks/popularity.ts";
 import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
@@ -15,7 +16,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.1.0";
+export const SCANNER_VERSION = "1.2.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -57,13 +58,17 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
   if (dangers.length || riskScore >= 35 || warnings.length >= 3) {
     return { verdict: "suspicious", riskScore: Math.max(riskScore, 35), headline: "Suspicious. Several warning signs found." };
   }
-  if (!reputationChecked && !pageReached) {
-    return { verdict: "incomplete", riskScore, headline: "Couldn't complete the main checks. Treat this link with care." };
+  // "Couldn't fully check" only when most checks failed, not when one outside service was slow.
+  const ran = signals.filter((s) => s.status !== "skipped");
+  const failed = ran.filter((s) => s.status === "error").length;
+  if (!reputationChecked && !pageReached && (ran.length === 0 || failed / ran.length > 0.4)) {
+    return { verdict: "incomplete", riskScore, headline: "Too many checks failed to give a verdict. Treat this link with care and try again in a few minutes." };
   }
+  const note = failed ? ` ${failed} check${failed === 1 ? "" : "s"} couldn't run.` : "";
   return {
     verdict: "no_red_flags",
     riskScore,
-    headline: warnings.length ? "No major red flags, but see the notes below." : "No red flags found.",
+    headline: (warnings.length ? "No major red flags, but see the notes below." : "No red flags found.") + note,
   };
 }
 
@@ -88,6 +93,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     domain ? safely("certificate-history", "connection", "Certificate history", () => certificateHistorySignal(fetchFn, domain, now)) : Promise.resolve([]),
     safely("urlhaus", "reputation", "URLhaus malware list", () => urlhausSignal(fetchFn, env, target.hostname)),
     safely("community", "reputation", "Trustek blocklist and reports", () => communitySignal(deps.store, target.hostname, domain)),
+    safely("popularity", "reputation", "How widely used", () => popularitySignal(deps.store, domain, target.platform)),
     env.SCREENSHOT_WORKER_URL
       ? safely("visual", "content", "Looks like a known login page", async () => visualSignal(await renderPage(fetchFn, env, target.url.toString()), domain))
       : Promise.resolve([]),
@@ -159,6 +165,8 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
   const finalUrl = (await pagePromise).page?.finalUrl ?? null;
 
   return {
+    summary: summarize(verdict, signals),
+    services: serviceStatus(signals),
     input,
     url: target.url.toString(),
     hostname: target.hostname,
@@ -173,4 +181,63 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     durationMs: Date.now() - started,
     version: SCANNER_VERSION,
   };
+}
+
+/** Which outside services each check depends on, for the "sources that answered" line. */
+const SERVICES: Array<[string, string[]]> = [
+  ["Google Web Risk", ["google-threats"]],
+  ["URLhaus", ["urlhaus"]],
+  ["Trustek database", ["community", "popularity"]],
+  ["Domain registry (RDAP)", ["domain-age"]],
+  ["DNS", ["dns-resolves", "email-setup"]],
+  ["Certificate logs", ["certificate-history"]],
+  ["The website itself", ["page", "https", "http-status", "redirects", "page-content"]],
+  ["Screenshot service", ["visual"]],
+];
+
+export function serviceStatus(signals: Signal[]): NonNullable<ScanReport["services"]> {
+  const result: NonNullable<ScanReport["services"]> = [];
+  for (const [name, ids] of SERVICES) {
+    const mine = signals.filter((s) => ids.includes(s.id));
+    if (!mine.length) continue;
+    const status = mine.some((s) => s.status !== "error" && s.status !== "skipped") ? "answered" : mine.some((s) => s.status === "error") ? "failed" : "not_set_up";
+    result.push({ name, status });
+  }
+  return result;
+}
+
+/** Three plain lines for the top of the report: what we think, why, and what to do. */
+export function summarize(verdict: Verdict, signals: Signal[]): string[] {
+  const reasons = signals
+    .filter((s) => s.status === "danger" || s.status === "warning")
+    .sort((a, b) => (b.status === "danger" ? 1 : 0) - (a.status === "danger" ? 1 : 0) || (b.weight ?? 0) - (a.weight ?? 0))
+    .slice(0, 3)
+    .map((s) => s.label.toLowerCase());
+  const good = signals.filter((s) => s.status === "ok").length;
+  switch (verdict) {
+    case "dangerous":
+      return [
+        "This site is very likely a scam or is spreading malware.",
+        `Main reasons: ${reasons.join(", ") || "it is on a list of known dangerous sites"}.`,
+        "Don't open it, log in or pay. If you already entered details, change your password and call your bank. Lost money? Call 1930.",
+      ];
+    case "suspicious":
+      return [
+        "This site shows several warning signs.",
+        `Main reasons: ${reasons.join(", ")}.`,
+        "Don't enter passwords, OTPs or card details here. Open the company's official site yourself instead of using this link.",
+      ];
+    case "no_red_flags":
+      return [
+        "We didn't find signs of a scam.",
+        reasons.length ? `Worth a look: ${reasons.join(", ")}.` : `${good} checks came back clean.`,
+        "No check can prove a site is safe. If a message rushed you here, open the company's site yourself.",
+      ];
+    default:
+      return [
+        "We couldn't finish enough checks to give a verdict.",
+        "Outside services didn't answer in time.",
+        "Treat the link with care and try again in a few minutes.",
+      ];
+  }
 }

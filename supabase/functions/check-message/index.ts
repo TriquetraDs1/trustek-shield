@@ -1,0 +1,28 @@
+// Supabase Edge Function: POST { kind: "auto" | "message" | "email" | "identifier", text } -> MessageReport JSON.
+// Checks SMS and WhatsApp messages, emails, phone numbers and UPI IDs. Uses the same secrets as scan-url.
+import { getStore, hashValue, json, overLimit, servePost, signed } from "../_shared/http.ts";
+import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "../_shared/message/index.ts";
+
+const store = getStore();
+
+servePost(async (body, request) => {
+  const limited = await overLimit(store, request, "message", 15);
+  if (limited) return json({ error: limited }, 429);
+  if (typeof body.text !== "string") return json({ error: "Send text." }, 400);
+  const env = {
+    WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"),
+    URLHAUS_AUTH_KEY: Deno.env.get("URLHAUS_AUTH_KEY"),
+    SCREENSHOT_WORKER_URL: Deno.env.get("SCREENSHOT_WORKER_URL"),
+    SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET"),
+    USE_MODEL: Deno.env.get("USE_MODEL"),
+  };
+  const deps = { fetch, store, hash: hashValue };
+  const report =
+    body.kind === "email" ? await runEmailCheck(body.text, env, deps)
+    : body.kind === "identifier" ? await runIdentifierCheck(body.text, deps)
+    : body.kind === "message" ? await runMessageCheck(body.text, env, deps)
+    : await runAutoCheck(body.text, env, deps);
+  // Only the scam types are counted (for the Scam alerts page), never the message.
+  if (store && report.scamTypes.length) await store.bumpScamStats(report.scamTypes).catch((e) => console.error("scam stats:", e));
+  return json(await signed(report));
+});

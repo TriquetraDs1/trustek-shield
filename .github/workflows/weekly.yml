@@ -1,0 +1,43 @@
+name: Weekly
+
+# Mondays: refresh the Tranco top-sites list (the "widely used" note), summarise function errors
+# from Supabase's logs, and clean up expired shared reports. Opens an issue when there were server errors.
+on:
+  schedule:
+    - cron: "0 2 * * 1" # Monday 07:30 India time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Refresh popular sites (Tranco top 100,000)
+        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        continue-on-error: true
+        run: npx tsx scripts/sync/tranco.ts
+      - name: Function report and housekeeping
+        id: report
+        run: npx tsx scripts/ops/weekly-report.ts
+      - name: Open an issue for server errors
+        if: steps.report.outputs.server_errors != '' && steps.report.outputs.server_errors != '0'
+        env:
+          SERVER_ERRORS: ${{ steps.report.outputs.server_errors }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Weekly report - $SERVER_ERRORS server errors" --body-file weekly-report.md

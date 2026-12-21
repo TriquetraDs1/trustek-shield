@@ -38,7 +38,13 @@ export interface ScanReport {
   /** 0 (no risk found) to 100 (known dangerous). */
   riskScore: number;
   headline: string;
+  /** Three plain lines: what we think, why, what to do. */
+  summary?: string[];
+  /** Which outside services answered during this check. */
+  services?: Array<{ name: string; status: "answered" | "failed" | "not_set_up" }>;
   signals: Signal[];
+  /** Proof that Trustek made this report, so it can be shared without being altered. */
+  signature?: string;
   /** Estimate from the trained model, when one is available (see model.ts). */
   model?: { phishingProbability: number; version: string; usedForVerdict: boolean } | null;
   checkedAt: string;

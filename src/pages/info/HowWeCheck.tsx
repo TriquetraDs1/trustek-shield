@@ -1,0 +1,83 @@
+import { Link } from "react-router-dom";
+import { PageShell, Prose } from "@/components/layout/PageShell";
+
+const SOURCES: Array<{ name: string; url: string; used: string; licence: string }> = [
+  { name: "Google Web Risk", url: "https://cloud.google.com/web-risk", used: "Known phishing and malware addresses (Website, Message check)", licence: "Google Cloud terms; commercial use allowed" },
+  { name: "URLhaus by abuse.ch", url: "https://urlhaus.abuse.ch", used: "Addresses spreading malware", licence: "CC0 (public domain)" },
+  { name: "RDAP domain registries", url: "https://about.rdap.org", used: "When a domain was registered", licence: "Public registration data" },
+  { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves, its mail setup, ownership proofs for businesses", licence: "Free public service" },
+  { name: "crt.sh and Cert Spotter (SSLMate)", url: "https://crt.sh", used: "Certificate history and new lookalike domains", licence: "Public Certificate Transparency logs" },
+  { name: "Tranco list", url: "https://tranco-list.eu", used: "Whether a site is among the 100,000 most visited", licence: "Free for research and commercial use; Le Pochat et al., NDSS 2019" },
+  { name: "GDELT Project", url: "https://www.gdeltproject.org", used: "Whether other outlets report the same story (News check)", licence: "Free and open, with citation" },
+  { name: "Google Fact Check Tools", url: "https://toolbox.google.com/factcheck/explorer", used: "Published fact-checks of a claim", licence: "ClaimReview data published by fact-checkers" },
+  { name: "Data Commons ClaimReview feed", url: "https://datacommons.org/factcheck/", used: "Archive of past fact-checks, matched by meaning", licence: "CC BY 4.0" },
+  { name: "gte-small embeddings", url: "https://huggingface.co/Supabase/gte-small", used: "Matching reworded claims to fact-checks", licence: "MIT" },
+  { name: "Tesseract.js and jsQR", url: "https://tesseract.projectnaptha.com", used: "Reading text and QR codes in screenshots, on your device", licence: "Apache 2.0" },
+  { name: "Google Gemini (optional)", url: "https://ai.google.dev", used: "Reading screenshots sent to the bots, picking claims and a plain-words summary in News check, review summaries", licence: "Google API terms. Marked as AI wherever used" },
+  { name: "Cloudflare Browser Rendering", url: "https://developers.cloudflare.com/browser-rendering/", used: "Screenshots of pages to compare with real login pages", licence: "Cloudflare terms" },
+  { name: "Trustek community reports", url: "/alerts", used: "Sites, numbers and UPI IDs reported by users. Shown as unreviewed until checked", licence: "Our own data" },
+];
+
+export default function HowWeCheck() {
+  return (
+    <PageShell title="How we check" wide>
+      <Prose>
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">How we check</h1>
+        <p>
+          Each check looks at many separate signals, shows every one of them, and links to where the evidence came from. No single signal decides the result, except
+          being on a reviewed list of known dangerous sites.
+        </p>
+        <h2>How the verdict is worked out</h2>
+        <ul>
+          <li>
+            <strong>Dangerous:</strong> on a known-threat list, or several strong signs together (like a new lookalike domain asking for passwords).
+          </li>
+          <li>
+            <strong>Suspicious:</strong> at least one serious sign, or several smaller ones.
+          </li>
+          <li>
+            <strong>No red flags found:</strong> nothing worrying in the checks that ran. This is not a guarantee: a brand-new scam can pass every test.
+          </li>
+          <li>
+            <strong>Couldn't fully check:</strong> too many outside sources failed to answer to say anything useful.
+          </li>
+        </ul>
+        <p>
+          The weights come from testing against fresh phishing links and real sites every night. See the <Link to="/accuracy">accuracy page</Link>. Reports from
+          users never block anything on their own: they appear as a warning until someone reviews them, and site owners can <Link to="/appeal">appeal</Link>.
+        </p>
+        <h2>Every source we use</h2>
+      </Prose>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border text-muted-foreground">
+            <tr>
+              <th className="py-2 pr-4 font-medium">Source</th>
+              <th className="py-2 pr-4 font-medium">What we use it for</th>
+              <th className="py-2 font-medium">Licence or terms</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {SOURCES.map((s) => (
+              <tr key={s.name}>
+                <td className="py-2 pr-4 align-top">
+                  {s.url.startsWith("/") ? <Link className="text-primary underline" to={s.url}>{s.name}</Link> : <a className="text-primary underline" href={s.url} target="_blank" rel="noreferrer noopener">{s.name}</a>}
+                </td>
+                <td className="py-2 pr-4 align-top text-muted-foreground">{s.used}</td>
+                <td className="py-2 align-top text-muted-foreground">{s.licence}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Prose>
+        <h2>What we don't do</h2>
+        <ul>
+          <li>We never open a site on your device to check it; our servers fetch it, with protections against being tricked into internal networks.</li>
+          <li>We don't store the messages, emails or reviews you check. Only the type of scam found is counted, for the alerts page.</li>
+          <li>Where AI is used it is labelled, it only summarises evidence we collected, and it never decides the verdict.</li>
+        </ul>
+      </Prose>
+    </PageShell>
+  );
+}

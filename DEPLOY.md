@@ -138,14 +138,37 @@ Nothing is blocked for everyone until a person reviews it. In Supabase → Table
 - Set `status` to `confirmed` to block it (every scan then says "Known dangerous"), or `rejected`
   if it's fine. Fill `reviewed_by` and `reviewed_at`.
 
+Site owners' appeals are in the `appeals` table (`status = open`): look at the site, then set the
+blocklist entry to `rejected` if they're right, and the appeal to `accepted` or `rejected`.
+Reported phone numbers and UPI IDs are in `identifier_reports` (only scrambled codes, never the number).
+
 Wrong results that users flag are in the `feedback` table (`correct = false`), with their comments.
 Add debunked images by hand with
 `npx tsx scripts/sync/image-hashes.ts --add <image url> --label "…" --source <fact-check url>`.
+
+## 9. Optional extras (each one switches on when its setting exists)
+
+Add these in GitHub → Settings → Secrets and variables → Actions, then run Actions → Deploy.
+
+| What | Where | Name | Notes |
+|---|---|---|---|
+| Site address for share links | Variable | `SITE_URL` | e.g. `https://trustek-shield.pages.dev` (or your own domain) |
+| Business details on About/footer | Variables | `OWNER_NAME`, `CONTACT_EMAIL`, `BUSINESS_ADDRESS`, `UDYAM_NUMBER`, `DPIIT_NUMBER`, `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Empty ones are hidden |
+| News check v2, screenshot reading in bots | Secret | `GEMINI_API_KEY` | Free key from aistudio.google.com |
+| Telegram bot | Secrets | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Token from @BotFather; webhook secret = any long random string. Deploy connects the webhook. Variable `TELEGRAM_BOT_USERNAME` shows the button on the site |
+| WhatsApp bot | Secrets `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; variables `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER` | Meta for Developers → WhatsApp → API setup. Webhook URL: `<SUPABASE_URL>/functions/v1/bots/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to `messages` |
+| Brand-protection emails | Secret `RESEND_API_KEY`, variable `ALERT_FROM_EMAIL` | Resend free plan (3,000 emails/month); needs your own domain verified there |
+| Daily cap per tool | Variable | `DAILY_CHECK_LIMIT` | Default 3000 |
+| Visit counts without cookies | Variable | `CF_ANALYTICS_TOKEN` | Cloudflare → Web Analytics → add site |
+| Status page link | Variable | `STATUS_PAGE_URL` | e.g. a free UptimeRobot status page |
+
+The `Health check` workflow (every 6 hours) and `Weekly` workflow (Mondays) need nothing extra.
+Weekly loads the Tranco top-sites list and summarises function errors from Supabase's logs.
 
 ## Before a public launch
 
 - **Login**: the sign-in is still the temporary one that keeps accounts in the browser
   (kept on purpose for now). Replace it with Supabase Auth before inviting real users.
-- Fill in the real contact, privacy policy and terms pages; the reports collect page addresses
-  and optional notes, and India's DPDP Act applies.
+- Fill in the business details (step 9) so the About, Privacy and Security pages show a real
+  contact and grievance officer; India's DPDP Act and IT Rules expect one.
 - Check the first week of Accuracy runs. If real sites are wrongly flagged, fix that first.

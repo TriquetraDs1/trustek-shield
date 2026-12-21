@@ -109,10 +109,21 @@ export async function dnsSignals(fetchFn: FetchLike, hostname: string, domain: s
 /** First certificate seen in public Certificate Transparency logs. */
 export async function certificateHistorySignal(fetchFn: FetchLike, domain: string, now: Date): Promise<Signal> {
   const base = { id: "certificate-history", category: "connection" as const, label: "Certificate history" };
-  const source = { name: "Certificate Transparency logs (crt.sh)", url: `https://crt.sh/?q=${domain}` };
-  const response = await fetchWithTimeout(fetchFn, `https://crt.sh/?q=${encodeURIComponent(domain)}&output=json&exclude=expired`, {}, 8000);
-  if (!response.ok) throw new Error(`crt.sh returned HTTP ${response.status}`);
-  const entries = (await response.json()) as Array<{ not_before: string; issuer_name: string }>;
+  let entries: Array<{ not_before: string; issuer_name: string }>;
+  let source = { name: "Certificate Transparency logs (crt.sh)", url: `https://crt.sh/?q=${domain}` };
+  try {
+    const response = await fetchWithTimeout(fetchFn, `https://crt.sh/?q=${encodeURIComponent(domain)}&output=json&exclude=expired`, {}, 8000);
+    if (!response.ok) throw new Error(`crt.sh returned HTTP ${response.status}`);
+    entries = (await response.json()) as Array<{ not_before: string; issuer_name: string }>;
+  } catch (crtError) {
+    // crt.sh is often overloaded. Cert Spotter reads the same public logs and has a free, keyless API.
+    try {
+      entries = await certSpotter(fetchFn, domain, now);
+      source = { name: "Certificate Transparency logs (Cert Spotter)", url: `https://sslmate.com/ct_search_api/` };
+    } catch {
+      throw crtError;
+    }
+  }
   if (entries.length === 0) {
     return { ...base, source, status: "info", summary: "No current certificates found in public logs." };
   }
@@ -127,4 +138,19 @@ export async function certificateHistorySignal(fetchFn: FetchLike, domain: strin
     weight: days < 7 ? 10 : 0,
     summary: days < 7 ? `Its oldest current certificate was issued ${days} day${days === 1 ? "" : "s"} ago.` : `Has current certificates from ${issuers.join(", ")}.`,
   };
+}
+
+/** Current certificates for a domain from Cert Spotter (SSLMate), in the same shape as crt.sh. */
+async function certSpotter(fetchFn: FetchLike, domain: string, now: Date): Promise<Array<{ not_before: string; issuer_name: string }>> {
+  const response = await fetchWithTimeout(
+    fetchFn,
+    `https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=issuer`,
+    {},
+    8000,
+  );
+  if (!response.ok) throw new Error(`Cert Spotter returned HTTP ${response.status}`);
+  const rows = (await response.json()) as Array<{ not_before: string; not_after: string; issuer?: { friendly_name?: string; name?: string } }>;
+  return rows
+    .filter((r) => new Date(r.not_after) > now)
+    .map((r) => ({ not_before: r.not_before.replace(/Z$/, "").replace(/\.\d+$/, ""), issuer_name: `O=${r.issuer?.friendly_name ?? r.issuer?.name ?? "unknown"}` }));
 }

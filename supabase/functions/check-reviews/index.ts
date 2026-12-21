@@ -1,7 +1,7 @@
 // Supabase Edge Function: POST { text } (pasted reviews) or { reviews: [...] } (browser extension),
 // optional productTitle and pageUrl -> ReviewReport JSON.
 // Optional secrets: GEMINI_API_KEY (short summary of real complaints), GEMINI_MODEL.
-import { getStore, json, overLimit, servePost } from "../_shared/http.ts";
+import { getStore, json, overLimit, servePost, signed } from "../_shared/http.ts";
 import { runReviewCheck } from "../_shared/reviews/index.ts";
 
 const store = getStore();
@@ -21,5 +21,5 @@ servePost(async (body, request) => {
     },
     { fetch, store, checkShop: true },
   );
-  return json(report);
+  return json(await signed(report));
 });

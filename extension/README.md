@@ -1,4 +1,11 @@
-# Trustek Review Check (browser extension)
+# Trustek Shield (browser extension)
+
+**Live site warnings** (off by default): turn them on in Settings. When you open a site, only its domain
+is sent to Trustek's `site` function (`quick` action), which checks the blocklist, lookalike spellings and
+Google Web Risk. Known scam sites get a red bar at the top of the page and a "!" on the icon. Answers are
+cached for 12 hours. Chrome asks for permission to see the sites you visit when you turn this on.
+
+**Review check**:
 
 Reads the reviews already loaded on the product page you're viewing and sends them to Trustek's
 `check-reviews` function. Amazon reviews are read field by field (stars, date, verified purchase,

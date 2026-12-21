@@ -2,8 +2,12 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
-import { Shield } from 'lucide-react';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import { Link } from 'react-router-dom';
+import { MessageCircle, Send } from 'lucide-react';
+import { SiteHeader } from '@/components/layout/SiteHeader';
+import { SiteFooter } from '@/components/layout/SiteFooter';
+import { COMPANY } from '@/lib/company';
+import { useLanguage } from '@/lib/i18n';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
@@ -15,6 +19,7 @@ const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT;
 const Index = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useLanguage();
 
   const [isSending, setIsSending] = useState(false);
 
@@ -64,60 +69,27 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border">
-        <nav className="container mx-auto flex items-center justify-between px-4 py-4">
-          <a href="/" className="flex items-center gap-2 font-semibold">
-            <Shield className="h-5 w-5 text-primary" />
-            Trustek Shield
-          </a>
-          <div className="flex items-center gap-2">
-            <a href="#tools" className="hidden px-3 text-sm text-muted-foreground hover:text-foreground sm:inline">
-              Tools
-            </a>
-            <a href="#feedback" className="hidden px-3 text-sm text-muted-foreground hover:text-foreground sm:inline">
-              Feedback
-            </a>
-            <ThemeToggle />
-            {user ? (
-              <Button size="sm" onClick={() => navigate('/dashboard')}>
-                Dashboard
-              </Button>
-            ) : (
-              <>
-                <Button size="sm" variant="ghost" onClick={() => navigate('/auth')}>
-                  Log in
-                </Button>
-                <Button size="sm" onClick={() => navigate('/auth', { state: { tab: 'signup' } })}>
-                  Sign up
-                </Button>
-              </>
-            )}
-          </div>
-        </nav>
-      </header>
+      <SiteHeader />
 
       <main>
         <section className="container mx-auto px-4 pb-20 pt-16 md:pt-24">
           <div className="max-w-3xl">
             <h1 className="mb-6 text-4xl font-bold leading-tight tracking-tight md:text-5xl">
-              Check a link, a news story or a review{' '}
-              <span className="text-highlight">before you trust it.</span>
+              {t('hero.title')}{' '}
+              <span className="text-highlight">{t('hero.highlight')}</span>
             </h1>
-            <p className="mb-8 max-w-2xl text-lg text-muted-foreground">
-              Trustek Shield runs plain, explainable checks on the things people get fooled by online. Each check
-              shows you what it found and where, so you can make the call yourself.
-            </p>
+            <p className="mb-8 max-w-2xl text-lg text-muted-foreground">{t('hero.body')}</p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" onClick={() => navigate(user ? '/dashboard' : '/auth', { state: { tab: 'signup' } })}>
-                {user ? 'Open dashboard' : 'Create an account'}
+              <Button size="lg" asChild>
+                <Link to="/simple">{t('hero.simple')}</Link>
               </Button>
-              <Button size="lg" variant="outline" asChild>
-                <a href="#tools">See the tools</a>
+              <Button size="lg" variant="outline" onClick={() => navigate(user ? '/dashboard' : '/auth', { state: { tab: 'signup' } })}>
+                {user ? t('hero.dashboard') : t('hero.account')}
               </Button>
             </div>
             <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
               <span className="h-2 w-2 shrink-0 rounded-full bg-highlight" aria-hidden="true" />
-              Early version: all three checks are in beta.
+              {t('hero.beta')}
             </p>
           </div>
         </section>
@@ -143,6 +115,35 @@ const Index = () => {
           </div>
         </section>
 
+        {(COMPANY.telegramBot || COMPANY.whatsappNumber) && (
+          <section className="border-t border-border">
+            <div className="container mx-auto grid gap-6 px-4 py-16 md:grid-cols-[16rem_1fr] md:gap-12">
+              <h2 className="text-2xl font-semibold tracking-tight">Check from your chat app</h2>
+              <div className="max-w-2xl space-y-4">
+                <p className="text-muted-foreground">
+                  Forward any suspicious message, link, number or screenshot to Trustek and get an answer in seconds. Works in Hindi and English.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {COMPANY.whatsappNumber && (
+                    <Button asChild>
+                      <a href={`https://wa.me/${COMPANY.whatsappNumber}?text=Hi`} target="_blank" rel="noreferrer noopener">
+                        <MessageCircle className="mr-2 h-4 w-4" /> Check on WhatsApp
+                      </a>
+                    </Button>
+                  )}
+                  {COMPANY.telegramBot && (
+                    <Button asChild variant="outline">
+                      <a href={`https://t.me/${COMPANY.telegramBot}`} target="_blank" rel="noreferrer noopener">
+                        <Send className="mr-2 h-4 w-4" /> Check on Telegram
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
         <section className="border-t border-border">
           <div className="container mx-auto grid gap-6 px-4 py-16 md:grid-cols-[16rem_1fr] md:gap-12">
             <h2 className="text-2xl font-semibold tracking-tight">Why evidence, not verdicts</h2>
@@ -153,7 +154,8 @@ const Index = () => {
               </p>
               <p>
                 So every Trustek check lists the signals it looked at and links to the sources. When it can't tell,
-                it says so.
+                it says so. See <Link to="/how-we-check" className="text-primary underline">how we check</Link> and our{' '}
+                <Link to="/accuracy" className="text-primary underline">measured accuracy</Link>.
               </p>
             </div>
           </div>
@@ -190,12 +192,7 @@ const Index = () => {
         </section>
       </main>
 
-      <footer className="border-t border-border">
-        <div className="container mx-auto flex flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} Trustek Shield</p>
-          <a href="#feedback" className="hover:text-foreground">Contact</a>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 };

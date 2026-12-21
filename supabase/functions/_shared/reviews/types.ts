@@ -40,6 +40,8 @@ export interface FlaggedReview {
 }
 
 export interface ReviewReport {
+  /** Proof that Trustek made this report (see sign.ts). */
+  signature?: string;
   verdict: ReviewVerdict;
   headline: string;
   source: ReviewInput["source"] | null;

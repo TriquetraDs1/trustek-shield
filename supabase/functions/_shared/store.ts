@@ -70,6 +70,58 @@ export interface EvalSample {
   run_date?: string;
 }
 
+export interface SharedReport {
+  id: string;
+  tool: "website" | "news" | "reviews" | "message";
+  report: unknown;
+  created_at?: string;
+}
+
+export interface IdentifierReport {
+  kind: "phone" | "upi" | "email";
+  value_hash: string;
+  category: string | null;
+  note: string | null;
+  reporter: string;
+}
+
+export interface IdentifierStats {
+  reporters: number;
+  last_report: string | null;
+  categories: string[] | null;
+}
+
+export interface Appeal {
+  domain: string;
+  url: string;
+  contact: string;
+  note: string | null;
+  reporter: string;
+}
+
+export interface ScamStat {
+  day: string;
+  category: string;
+  hits: number;
+}
+
+export interface BrandWatch {
+  domain: string;
+  label: string;
+  contact: string;
+  token: string;
+  verified: boolean;
+}
+
+export interface BrandAlert {
+  id?: number;
+  brand: string;
+  lookalike: string;
+  reason: string | null;
+  notified?: boolean;
+  created_at?: string;
+}
+
 export interface Store {
   /** Blocklist entries for any of these domains. */
   blocklist(domains: string[]): Promise<BlockEntry[]>;
@@ -89,6 +141,29 @@ export interface Store {
   feedback(days: number, tool?: FeedbackRow["tool"]): Promise<FeedbackRow[]>;
   /** Counts one hit against a shared limit; true when the caller is over it. */
   rateLimited(key: string, limit: number, windowSeconds: number): Promise<boolean>;
+  /** Rank in the Tranco top-sites list, or null when the domain isn't in the top 100,000. */
+  popularity(domain: string): Promise<number | null>;
+  savePopular(rows: Array<{ domain: string; rank: number }>): Promise<void>;
+  saveShared(row: SharedReport): Promise<void>;
+  /** A shared report that hasn't expired, or null. */
+  getShared(id: string): Promise<SharedReport | null>;
+  addIdentifierReport(row: IdentifierReport): Promise<void>;
+  /** How many different people reported this phone number, UPI ID or email in the last 180 days. */
+  identifierStats(valueHash: string): Promise<IdentifierStats>;
+  addAppeal(row: Appeal): Promise<void>;
+  /** Adds one to today's count for each scam type. */
+  bumpScamStats(categories: string[]): Promise<void>;
+  scamStats(days: number): Promise<ScamStat[]>;
+  /** Blocklist entries first seen in the last N days (confirmed ones, and lookalikes from the certificate watch). */
+  recentBlocklist(days: number): Promise<BlockEntry[]>;
+  getBrand(domain: string): Promise<BrandWatch | null>;
+  /** Registers a brand, or replaces an unverified registration. */
+  saveBrand(row: BrandWatch): Promise<void>;
+  verifiedBrands(): Promise<BrandWatch[]>;
+  /** Records a lookalike for a brand. True when it is new. */
+  addBrandAlert(row: BrandAlert): Promise<boolean>;
+  unnotifiedBrandAlerts(): Promise<BrandAlert[]>;
+  markBrandAlertsNotified(ids: number[]): Promise<void>;
 }
 
 /** Store backed by Supabase REST. Use the service-role key only on the server. */
@@ -128,6 +203,50 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     feedback: (days, tool = "website") =>
       call<FeedbackRow[]>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.${tool}&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&limit=20000`),
     rateLimited: (key, limit, windowSeconds) => rpc<boolean>("hit_rate_limit", { key_name: key, max_hits: limit, window_seconds: windowSeconds }),
+    popularity: async (domain) => {
+      const rows = await call<Array<{ rank: number }>>(`/popular_domains?domain=eq.${encodeURIComponent(domain)}&select=rank`);
+      return rows[0]?.rank ?? null;
+    },
+    savePopular: async (rows) => {
+      for (let i = 0; i < rows.length; i += 5000) {
+        const now = new Date().toISOString();
+        await insert("popular_domains?on_conflict=domain", rows.slice(i, i + 5000).map((r) => ({ ...r, updated_at: now })), "merge");
+      }
+    },
+    saveShared: (row) => insert("shared_reports", row).then(() => undefined),
+    getShared: async (id) => {
+      const rows = await call<SharedReport[]>(`/shared_reports?id=eq.${encodeURIComponent(id)}&expires_at=gt.${new Date().toISOString()}&select=id,tool,report,created_at`);
+      return rows[0] ?? null;
+    },
+    addIdentifierReport: (row) => insert("identifier_reports", row).then(() => undefined),
+    identifierStats: async (valueHash) => {
+      const rows = await rpc<IdentifierStats[]>("identifier_report_count", { hash: valueHash });
+      return rows[0] ?? { reporters: 0, last_report: null, categories: null };
+    },
+    addAppeal: (row) => insert("appeals", row).then(() => undefined),
+    bumpScamStats: (categories) => (categories.length ? rpc<null>("bump_scam_stats", { categories }).then(() => undefined) : Promise.resolve()),
+    scamStats: (days) => call<ScamStat[]>(`/scam_stats?day=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&select=day,category,hits&order=day.desc&limit=2000`),
+    recentBlocklist: (days) =>
+      call<BlockEntry[]>(`/blocklist_view?first_seen=gte.${new Date(Date.now() - days * 864e5).toISOString()}&or=(status.eq.confirmed,source.eq.ct_log)&select=*&order=first_seen.desc&limit=100`),
+    getBrand: async (domain) => (await call<BrandWatch[]>(`/brand_watch?domain=eq.${encodeURIComponent(domain)}&select=domain,label,contact,token,verified`))[0] ?? null,
+    saveBrand: (row) =>
+      call<null>(`/brand_watch?on_conflict=domain`, {
+        method: "POST",
+        body: JSON.stringify({ ...row, verified_at: row.verified ? new Date().toISOString() : null }),
+        headers: { prefer: "resolution=merge-duplicates,return=minimal" },
+      }).then(() => undefined),
+    verifiedBrands: () => call<BrandWatch[]>(`/brand_watch?verified=is.true&select=domain,label,contact,token,verified`),
+    addBrandAlert: async (row) => {
+      const created = await call<BrandAlert[]>(`/brand_alerts?on_conflict=brand,lookalike`, {
+        method: "POST",
+        body: JSON.stringify(row),
+        headers: { prefer: "resolution=ignore-duplicates,return=representation" },
+      });
+      return Array.isArray(created) && created.length > 0;
+    },
+    unnotifiedBrandAlerts: () => call<BrandAlert[]>(`/brand_alerts?notified=is.false&select=id,brand,lookalike,reason,created_at&order=created_at&limit=500`),
+    markBrandAlertsNotified: (ids) =>
+      ids.length ? call<null>(`/brand_alerts?id=in.(${ids.map(Number).join(",")})`, { method: "PATCH", body: JSON.stringify({ notified: true }) }).then(() => undefined) : Promise.resolve(),
   };
 }
 
@@ -158,7 +277,7 @@ export async function anonymize(value: string, salt: string): Promise<string> {
 }
 
 /** In-memory store for tests and local development without a database. */
-export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks: Array<StoredFactCheck & { embedding: number[] }>; images: ImageMatch[] }> = {}) {
+export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks: Array<StoredFactCheck & { embedding: number[] }>; images: ImageMatch[]; popular: Record<string, number> }> = {}) {
   const state = {
     blocklist: [...(seed.blocklist ?? [])],
     reports: [] as CommunityReport[],
@@ -167,6 +286,13 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     images: [...(seed.images ?? [])],
     hits: new Map<string, number[]>(),
     evalSamples: [] as EvalSample[],
+    popular: new Map<string, number>(Object.entries(seed.popular ?? {})),
+    shared: new Map<string, SharedReport>(),
+    identifierReports: [] as Array<IdentifierReport & { created_at: string }>,
+    appeals: [] as Appeal[],
+    scamStats: new Map<string, number>(),
+    brands: new Map<string, BrandWatch>(),
+    brandAlerts: [] as BrandAlert[],
   };
   const cosine = (a: number[], b: number[]) => {
     let dot = 0, na = 0, nb = 0;
@@ -220,6 +346,39 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
       state.hits.set(key, hits);
       return hits.length > limit;
     },
+    popularity: async (domain) => state.popular.get(domain) ?? null,
+    savePopular: async (rows) => rows.forEach((r) => state.popular.set(r.domain, r.rank)),
+    saveShared: async (row) => {
+      if (state.shared.has(row.id)) throw new Error("duplicate id");
+      state.shared.set(row.id, { ...row, created_at: new Date().toISOString() });
+    },
+    getShared: async (id) => state.shared.get(id) ?? null,
+    addIdentifierReport: async (row) => void state.identifierReports.push({ ...row, created_at: new Date().toISOString() }),
+    identifierStats: async (valueHash) => {
+      const rows = state.identifierReports.filter((r) => r.value_hash === valueHash);
+      return {
+        reporters: new Set(rows.map((r) => r.reporter)).size,
+        last_report: rows.at(-1)?.created_at ?? null,
+        categories: [...new Set(rows.map((r) => r.category).filter((c): c is string => Boolean(c)))],
+      };
+    },
+    addAppeal: async (row) => void state.appeals.push(row),
+    bumpScamStats: async (categories) => {
+      const day = new Date().toISOString().slice(0, 10);
+      for (const c of categories) state.scamStats.set(`${day}|${c}`, (state.scamStats.get(`${day}|${c}`) ?? 0) + 1);
+    },
+    scamStats: async () => [...state.scamStats].map(([key, hits]) => ({ day: key.split("|")[0], category: key.split("|")[1], hits })),
+    recentBlocklist: async () => state.blocklist.filter((e) => e.status === "confirmed" || e.source === "ct_log"),
+    getBrand: async (domain) => state.brands.get(domain) ?? null,
+    saveBrand: async (row) => void state.brands.set(row.domain, row),
+    verifiedBrands: async () => [...state.brands.values()].filter((b) => b.verified),
+    addBrandAlert: async (row) => {
+      if (state.brandAlerts.some((a) => a.brand === row.brand && a.lookalike === row.lookalike)) return false;
+      state.brandAlerts.push({ ...row, id: state.brandAlerts.length + 1, notified: false, created_at: new Date().toISOString() });
+      return true;
+    },
+    unnotifiedBrandAlerts: async () => state.brandAlerts.filter((a) => !a.notified),
+    markBrandAlertsNotified: async (ids) => state.brandAlerts.forEach((a) => ids.includes(a.id ?? -1) && (a.notified = true)),
   };
   return { store, state };
 }
