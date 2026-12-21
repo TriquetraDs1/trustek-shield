@@ -9,6 +9,7 @@ import { parseReviews } from "./parse.ts";
 import { batchSignals, duplicateGroups, reviewFlags, type ReviewFlag } from "./signals.ts";
 import { words } from "./text.ts";
 import type { FlaggedReview, Review, ReviewEnv, ReviewInput, ReviewReport, ReviewVerdict } from "./types.ts";
+import { UserError } from "../errors.ts";
 
 export type { Review, ReviewInput, ReviewReport } from "./types.ts";
 export const REVIEW_CHECKER_VERSION = "1.0.0";
@@ -104,7 +105,7 @@ export async function runReviewCheck(
     reviews = parsed.reviews.slice(0, MAX_REVIEWS);
     platform = parsed.platform;
   } else {
-    throw new Error("Paste some reviews first.");
+    throw new UserError("Paste some reviews first.");
   }
   if (input.pageUrl) {
     try {

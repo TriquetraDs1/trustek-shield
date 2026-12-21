@@ -1,5 +1,6 @@
 import type { ParsedTarget } from "../url.ts";
 import type { Signal } from "../types.ts";
+import { isPrivateIp } from "../net.ts";
 
 /** TLDs with unusually high abuse rates in public phishing and spam reports. */
 const RISKY_TLDS = new Set([
@@ -30,6 +31,15 @@ export function structureSignals(target: ParsedTarget): Signal[] {
   }
   if (target.isIp) {
     add({ id: "ip-address", label: "Raw IP address", status: "warning", weight: 20, summary: "The link uses a bare IP address instead of a domain name. Real businesses almost never do this." });
+  }
+  if (target.isIp && isPrivateIp(hostname.replace(/^\[|\]$/g, ""))) {
+    add({
+      id: "private-address",
+      label: "Private or internal address",
+      status: "danger",
+      weight: 40,
+      summary: "This link points to a private, internal or reserved network address. A real public website never uses one, and links like this are used to probe home routers and company networks.",
+    });
   }
   if (url.username || url.password || url.href.includes("@")) {
     const atIndex = url.href.indexOf("@");

@@ -14,6 +14,7 @@ import { checkWorthyClaims, isDevanagari, keywords, sentences } from "./text.ts"
 import type { ImageMatch } from "../store.ts";
 import type { NewsEnv, NewsReport, NewsVerdict } from "./types.ts";
 import { writingSignals } from "./writing.ts";
+import { UserError } from "../errors.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
 export const NEWS_CHECKER_VERSION = "1.2.0";
@@ -53,13 +54,13 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     const target = parseTarget(input.url);
     domain = target.registrableDomain;
     const page = await fetchPage(fetchFn, target.url.toString()).catch((error) => {
-      throw new Error(`Couldn't open that article: ${error instanceof Error ? error.message : "unknown error"}`);
+      throw new UserError(`Couldn't open that article: ${error instanceof Error ? error.message : "unknown error"}`);
     });
-    if (!page.html || page.status >= 400) throw new Error(`Couldn't read that article (HTTP ${page.status}). Paste its text instead.`);
+    if (!page.html || page.status >= 400) throw new UserError(`Couldn't read that article (HTTP ${page.status}). Paste its text instead.`);
     pageUrl = page.finalUrl;
     domain = parseTarget(page.finalUrl).registrableDomain;
     article = extractArticle(page.html, page.finalUrl);
-    if (!article.title && article.body.length < 100) throw new Error("Couldn't find an article on that page. Paste its text instead.");
+    if (!article.title && article.body.length < 100) throw new UserError("Couldn't find an article on that page. Paste its text instead.");
 
     // Who published it?
     const outlet = establishedOutlet(domain);
@@ -105,7 +106,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   } else if (input.imageHash) {
     article = { title: "", description: null, siteName: null, author: null, published: null, modified: null, body: "", externalLinks: 0 };
   } else {
-    throw new Error("Paste an article link or its text.");
+    throw new UserError("Paste an article link or its text.");
   }
 
   const language = isDevanagari(`${article.title} ${article.body}`) ? "hi" : "en";
