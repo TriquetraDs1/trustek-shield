@@ -5,6 +5,8 @@ import { findLookalike } from "../../supabase/functions/_shared/scan/checks/look
 import { analyzeText, extractLinks } from "../../supabase/functions/_shared/scan/text.ts";
 import { isPrivateIp } from "../../supabase/functions/_shared/scan/net.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
+import { structureSignals } from "../../supabase/functions/_shared/scan/checks/structure.ts";
+import { UserError } from "../../supabase/functions/_shared/errors.ts";
 import { recordingFetch, replayFetch } from "../../supabase/functions/_shared/scan/recording.ts";
 
 const NOW = new Date("2026-12-19T00:00:00Z");
@@ -83,6 +85,19 @@ describe("private network protection", () => {
       expect(isPrivateIp(ip), ip).toBe(true);
     }
     for (const ip of ["8.8.8.8", "140.82.112.3", "2606:4700::1111"]) expect(isPrivateIp(ip), ip).toBe(false);
+  });
+
+  it("flags links to internal addresses as danger, however they're written", () => {
+    for (const input of ["http://169.254.169.254/latest/meta-data/", "http://127.0.0.1:8080/", "http://0x7f.1/", "http://[::1]/", "http://192.168.1.1/"]) {
+      const ids = structureSignals(parseTarget(input)).filter((s) => s.status === "danger").map((s) => s.id);
+      expect(ids, input).toContain("private-address");
+    }
+    expect(structureSignals(parseTarget("http://8.8.8.8/")).map((s) => s.id)).not.toContain("private-address");
+  });
+
+  it("marks bad input as an error safe to show people", () => {
+    expect(() => parseTarget("")).toThrow(UserError);
+    expect(() => parseTarget("ftp://example.com")).toThrow(UserError);
   });
 });
 

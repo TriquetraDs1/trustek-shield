@@ -1,4 +1,5 @@
 import { parse } from "tldts";
+import { UserError } from "../errors.ts";
 
 export interface ParsedTarget {
   url: URL;
@@ -35,18 +36,18 @@ const PATH_PLATFORMS: Array<[string, RegExp]> = [
 /** Accept what people paste ("example.com", " https://x.y/path ") and return a parsed URL. */
 export function parseTarget(input: string): ParsedTarget {
   let raw = input.trim();
-  if (!raw) throw new Error("Enter a website address.");
-  if (raw.length > 2048) throw new Error("That address is too long.");
+  if (!raw) throw new UserError("Enter a website address.");
+  if (raw.length > 2048) throw new UserError("That address is too long.");
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = `https://${raw}`;
 
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error("That doesn't look like a website address.");
+    throw new UserError("That doesn't look like a website address.");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("Only http and https addresses can be checked.");
+    throw new UserError("Only http and https addresses can be checked.");
   }
   if (url.username || url.password) {
     // Keep them for the structure check, but never send credentials anywhere.
@@ -55,7 +56,7 @@ export function parseTarget(input: string): ParsedTarget {
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   const info = parse(hostname, { allowPrivateDomains: false });
   if (!info.isIp && (!info.domain || !info.publicSuffix || info.isIcann === false)) {
-    throw new Error("That address doesn't have a valid domain name.");
+    throw new UserError("That address doesn't have a valid domain name.");
   }
   const privateInfo = parse(hostname, { allowPrivateDomains: true });
   let platform: string | null = null;
