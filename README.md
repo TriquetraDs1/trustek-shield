@@ -2,13 +2,13 @@
 
 Trustek Shield helps people spot digital deception: fake news, fraudulent websites and fake reviews.
 
-The app is a React single-page app with a landing page, a login, a dashboard and one page per tool:
+The app is a React single-page app with a landing page, a dashboard and one page per tool:
 
 | Tool | Route | Status |
 | --- | --- | --- |
-| News check | `/tools/fake-news` | Input form only, analysis not connected yet |
+| News check | `/tools/fake-news` | Beta: published fact-checks, outlet and coverage evidence |
 | Website check | `/tools/website-scanner` | Working: link scan with full evidence report, plus screenshot check |
-| Review check | `/tools/review-analyzer` | Input form only, analysis not connected yet |
+| Review check | `/tools/review-analyzer` | Beta: finds copied, timed and rewarded reviews |
 
 ## Getting started
 
@@ -79,20 +79,19 @@ See [DEPLOY.md](DEPLOY.md). Everything runs on free plans (Cloudflare Pages, Sup
 ```
 src/
   App.tsx                 Routes
-  components/             ProtectedRoute, theme provider and toggle
+  components/             Theme provider and toggle
   components/ui/          shadcn/ui components (add more with the shadcn CLI)
-  contexts/AuthContext    Temporary login (see below)
   lib/tools.ts            The list of tools shown on the landing page and dashboard
-  pages/                  Landing, Auth, Dashboard, NotFound
+  pages/                  Landing, Dashboard, NotFound
   pages/tools/ToolPage    Shared page for every tool
   test/                   Tests
 ```
 
 To add a tool, add an entry to `src/lib/tools.ts`. To connect a tool to real analysis, replace the body of `handleSubmit` in `src/pages/tools/ToolPage.tsx` with a call to its backend.
 
-## Known limitation: temporary login
+## No accounts
 
-Login is a placeholder that runs entirely in the browser. Accounts are stored in `localStorage`, **passwords are stored unhashed**, and accounts don't carry over between browsers or devices. It must be replaced with a real auth provider (for example Supabase Auth, Firebase Auth or Clerk) before the site handles real users.
+Every check works without signing in, and Trustek never asks for a password. An earlier version had a placeholder login that kept unhashed passwords in `localStorage`; `src/main.tsx` deletes that data on the next visit. If a feature needs accounts later, use a real provider such as Supabase Auth.
 
 ## Built with
 

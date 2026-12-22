@@ -1,11 +1,11 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
-import { lookalikeSignal } from "./checks/lookalike.ts";
+import { destinationLookalikeSignal, lookalikeSignal } from "./checks/lookalike.ts";
 import { communitySignal } from "./checks/community.ts";
 import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
-import { cloakingSignal, connectionSignals, contentSignals, fetchPage, phishingKitSignal } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal } from "./checks/page.ts";
 import { googleSignal, urlhausSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
@@ -110,7 +110,9 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
       const kit = phishingKitSignal(page);
       // Drop the "nothing suspicious on the page" note if the kit check found something.
       const content = contentSignals(page).filter((s) => !(kit && s.id === "page-content" && s.status === "ok"));
-      return [...connectionSignals(target.url.toString(), page), ...content, ...(kit ? [kit] : [])];
+      const blocked = hostWarningSignal(page);
+      const destination = destinationLookalikeSignal(target, page.finalUrl);
+      return [...connectionSignals(target.url.toString(), page), ...content, ...[kit, blocked, destination].filter((s): s is Signal => s !== null)];
     }),
     pagePromise.then(async ({ page }) => {
       if (!page?.html) return [];

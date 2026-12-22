@@ -144,8 +144,8 @@ Add debunked images by hand with
 
 ## Before a public launch
 
-- **Login**: the sign-in is still the temporary one that keeps accounts in the browser
-  (kept on purpose for now). Replace it with Supabase Auth before inviting real users.
+- **Accounts**: there are none, and every check works without one. If a feature needs them later, use
+  Supabase Auth.
 - Fill in the real contact, privacy policy and terms pages; the reports collect page addresses
   and optional notes, and India's DPDP Act applies.
 - Check the first week of Accuracy runs. If real sites are wrongly flagged, fix that first.

@@ -1,4 +1,4 @@
-import { BRANDS } from "../brands.ts";
+import { BRANDS, type Brand } from "../brands.ts";
 import { assertPublicHost, fetchWithTimeout } from "../net.ts";
 import { analyzeText } from "../text.ts";
 import { redactUrl, registrableDomainOf } from "../url.ts";
@@ -150,10 +150,33 @@ export function connectionSignals(startUrl: string, page: FetchedPage): Signal[]
   return signals;
 }
 
+/** Cloudflare's block page, shown in place of a site it has found to be phishing. */
+export const isHostWarning = (page: FetchedPage) =>
+  page.status === 403 && /<title>\s*Suspected (Phishing|Malware)[^<]*Cloudflare/i.test(page.html ?? "") && /cloudflare/i.test(page.headers["server"] ?? "");
+
+/** The company hosting the site has already blocked it as phishing. As strong as a blocklist hit. */
+export function hostWarningSignal(page: FetchedPage): Signal | null {
+  if (!isHostWarning(page)) return null;
+  return {
+    id: "host-warning",
+    category: "reputation",
+    label: "Blocked by its own host",
+    status: "danger",
+    weight: 90,
+    summary: "Cloudflare, which serves this site, has replaced it with a phishing warning.",
+    source: { name: "Cloudflare" },
+  };
+}
+
 /** Signals from the page's HTML and visible text. */
 export function contentSignals(page: FetchedPage): Signal[] {
   const signals: Signal[] = [];
   const html = page.html;
+  if (isHostWarning(page)) {
+    // What we can see is the host's warning, not the site, so there's nothing to call clean.
+    signals.push({ id: "page-content", category: "content", label: "Page content", status: "info", summary: "The page itself couldn't be read, because its host shows a warning instead." });
+    return signals;
+  }
   if (!html) {
     signals.push({ id: "page-content", category: "content", label: "Page content", status: "info", summary: `Not a web page (${page.contentType || "unknown type"}), so its content wasn't analysed.` });
     return signals;
@@ -171,7 +194,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
   const claimed = BRANDS.filter((brand) => {
     if (finalDomain && brand.domains.includes(finalDomain)) return false;
     const word = new RegExp(`\\b${brand.name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\b`, "i");
-    return word.test(title) || (brand.keyword.length >= 5 && new RegExp(`\\b${brand.keyword}\\b`, "i").test(title));
+    return word.test(title) || (!brand.commonWord && brand.keyword.length >= 5 && new RegExp(`\\b${brand.keyword}\\b`, "i").test(title));
   });
 
   // Forms that send what you type to another site.
@@ -204,7 +227,8 @@ export function contentSignals(page: FetchedPage): Signal[] {
       category: "content",
       label: "Uses another brand's name",
       status: "warning",
-      weight: 15,
+      // "Netflix login" on someone else's site says more than an article that mentions Netflix.
+      weight: /\b(log ?in|sign ?in|verif\w+|wallet|account|kyc|unlock)\b/i.test(title) ? 25 : 15,
       summary: `The page title mentions ${claimed.map((b) => b.name).join(", ")}, but the site isn't theirs.`,
       details: { pageTitle: title },
     });
@@ -280,6 +304,10 @@ export function contentSignals(page: FetchedPage): Signal[] {
   return signals;
 }
 
+/** The brand that owns both domains, e.g. sbi.co.in and sbi.bank.in. */
+const sameBrand = (a: string | null, b: string | null): Brand | undefined =>
+  BRANDS.find((brand) => a !== null && b !== null && brand.domains.includes(a) && brand.domains.includes(b));
+
 const pageTitle = (html: string | null) =>
   decodeEntities(html?.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const hasPasswordField = (html: string | null) => Boolean(html && /<input[^>]+type\s*=\s*["']?password/i.test(html));
@@ -299,6 +327,18 @@ export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, deskt
   const [dt, mt] = [pageTitle(desktop.html), pageTitle(mobile.html)];
   if (dt && mt && dt !== mt && !dt.includes(mt) && !mt.includes(dt)) differences.push(`page titles differ ("${dt.slice(0, 40)}" vs "${mt.slice(0, 40)}")`);
   if (!differences.length) return null;
+  // Many real companies send phones to a separate mobile site they also own.
+  const owner = sameBrand(desktopDomain, mobileDomain);
+  if (owner) {
+    return {
+      id: "cloaking",
+      category: "connection",
+      label: "Separate phone and computer sites",
+      status: "info",
+      weight: 0,
+      summary: `Phones and computers get different pages, but both are on ${owner.name}'s real domains.`,
+    };
+  }
   const serious = desktopDomain !== mobileDomain || hasPasswordField(desktop.html) !== hasPasswordField(mobile.html);
   return {
     id: "cloaking",
@@ -330,7 +370,8 @@ export function phishingKitSignal(page: FetchedPage): Signal | null {
     found.push("passes passwords or card details to a third-party form service");
     severe = true;
   }
-  if (/(antibot|anti-bot|blocker\.php|bot_check|isbot\s*\()/i.test(html)) found.push("includes anti-bot code to hide from scanners");
+  // Ordinary sites use bot detection too, so it only counts on a page that asks for secrets.
+  if (collectsSecrets && /(antibot|anti-bot|blocker\.php|bot_check|isbot\s*\()/i.test(html)) found.push("includes anti-bot code to hide from scanners");
   if (collectsSecrets && /contextmenu[\s\S]{0,200}preventDefault|keyCode\s*==\s*123|key\s*===?\s*["']F12["']/i.test(html)) {
     found.push("blocks right-click and developer tools on a login page");
   }

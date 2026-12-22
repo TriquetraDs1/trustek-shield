@@ -1,5 +1,4 @@
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { Shield } from 'lucide-react';
@@ -13,9 +12,6 @@ import { tools } from '@/lib/tools';
 const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT;
 
 const Index = () => {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-
   const [isSending, setIsSending] = useState(false);
 
   const handleFeedback = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -78,20 +74,9 @@ const Index = () => {
               Feedback
             </a>
             <ThemeToggle />
-            {user ? (
-              <Button size="sm" onClick={() => navigate('/dashboard')}>
-                Dashboard
-              </Button>
-            ) : (
-              <>
-                <Button size="sm" variant="ghost" onClick={() => navigate('/auth')}>
-                  Log in
-                </Button>
-                <Button size="sm" onClick={() => navigate('/auth', { state: { tab: 'signup' } })}>
-                  Sign up
-                </Button>
-              </>
-            )}
+            <Button size="sm" asChild>
+              <Link to="/dashboard">Open the tools</Link>
+            </Button>
           </div>
         </nav>
       </header>
@@ -108,11 +93,11 @@ const Index = () => {
               shows you what it found and where, so you can make the call yourself.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" onClick={() => navigate(user ? '/dashboard' : '/auth', { state: { tab: 'signup' } })}>
-                {user ? 'Open dashboard' : 'Create an account'}
+              <Button size="lg" asChild>
+                <Link to="/dashboard">Start a check</Link>
               </Button>
               <Button size="lg" variant="outline" asChild>
-                <a href="#tools">See the tools</a>
+                <a href="#tools">How it works</a>
               </Button>
             </div>
             <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">

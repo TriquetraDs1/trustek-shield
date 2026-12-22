@@ -1,0 +1,77 @@
+/**
+ * Registry servers for common domain endings, from IANA's list (https://data.iana.org/rdap/dns.json).
+ * Asking the registry directly matters: the shared rdap.org redirector rate-limits and blocks
+ * cloud servers, which silently switched off the domain-age check. Other endings still use rdap.org.
+ */
+export const RDAP_SERVERS: Record<string, string> = {
+  com: "https://rdap.verisign.com/com/v1/",
+  net: "https://rdap.verisign.com/net/v1/",
+  org: "https://rdap.publicinterestregistry.org/rdap/",
+  info: "https://rdap.identitydigital.services/rdap/",
+  biz: "https://rdap.nic.biz/",
+  in: "https://rdap.nixiregistry.in/rdap/",
+  dev: "https://pubapi.registry.google/rdap/",
+  app: "https://pubapi.registry.google/rdap/",
+  page: "https://pubapi.registry.google/rdap/",
+  xyz: "https://rdap.centralnic.com/xyz/",
+  top: "https://rdap.zdnsgtld.com/top/",
+  shop: "https://rdap.gmoregistry.net/rdap/",
+  store: "https://rdap.radix.host/rdap/",
+  online: "https://rdap.radix.host/rdap/",
+  site: "https://rdap.radix.host/rdap/",
+  website: "https://rdap.radix.host/rdap/",
+  space: "https://rdap.radix.host/rdap/",
+  fun: "https://rdap.radix.host/rdap/",
+  icu: "https://rdap.centralnic.com/icu/",
+  click: "https://rdap.registry.click/rdap/",
+  link: "https://rdap.uniregistry.net/rdap/",
+  live: "https://rdap.identitydigital.services/rdap/",
+  sbs: "https://rdap.centralnic.com/sbs/",
+  cfd: "https://rdap.centralnic.com/cfd/",
+  cyou: "https://rdap.centralnic.com/cyou/",
+  bond: "https://rdap.centralnic.com/bond/",
+  lol: "https://rdap.centralnic.com/lol/",
+  quest: "https://rdap.centralnic.com/quest/",
+  buzz: "https://rdap.nic.buzz/",
+  rest: "https://rdap.registry.bar/rdap/",
+  monster: "https://rdap.centralnic.com/monster/",
+  support: "https://rdap.identitydigital.services/rdap/",
+  work: "https://rdap.nic.work/",
+  help: "https://rdap.centralnic.com/help/",
+  center: "https://rdap.identitydigital.services/rdap/",
+  services: "https://rdap.identitydigital.services/rdap/",
+  digital: "https://rdap.identitydigital.services/rdap/",
+  cloud: "https://rdap.registry.cloud/rdap/",
+  tech: "https://rdap.radix.host/rdap/",
+  pro: "https://rdap.identitydigital.services/rdap/",
+  club: "https://rdap.nic.club/",
+  vip: "https://rdap.nic.vip/",
+  life: "https://rdap.identitydigital.services/rdap/",
+  today: "https://rdap.identitydigital.services/rdap/",
+  world: "https://rdap.identitydigital.services/rdap/",
+  agency: "https://rdap.identitydigital.services/rdap/",
+  email: "https://rdap.identitydigital.services/rdap/",
+  network: "https://rdap.identitydigital.services/rdap/",
+  solutions: "https://rdap.identitydigital.services/rdap/",
+  finance: "https://rdap.identitydigital.services/rdap/",
+  bank: "https://rdap.nic.bank/",
+  uk: "https://rdap.nominet.uk/uk/",
+  fr: "https://rdap.nic.fr/",
+  nl: "https://rdap.sidn.nl/",
+  cc: "https://tld-rdap.verisign.com/cc/v1/",
+  tv: "https://rdap.nic.tv/",
+  ai: "https://rdap.identitydigital.services/rdap/",
+  br: "https://rdap.registro.br/",
+  au: "https://rdap.cctld.au/rdap/",
+  pl: "https://rdap.dns.pl/",
+  cz: "https://rdap.nic.cz/",
+  fi: "https://rdap.fi/rdap/rdap/",
+  no: "https://rdap.norid.no/",
+};
+
+/** Where to look a domain up, best source first. */
+export function rdapUrls(domain: string): string[] {
+  const path = `domain/${encodeURIComponent(domain)}`;
+  const server = RDAP_SERVERS[domain.split(".").pop() ?? ""];
+  return [...(server ? [`${server}${path}`] : []), `https://rdap.org/${path}`];
+}

@@ -1,24 +1,9 @@
-import { startTransition } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
-import { Button } from '@/components/ui/button';
-import { Shield, LogOut, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Shield, ArrowRight } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { tools } from '@/lib/tools';
 
 const Dashboard = () => {
-  const navigate = useNavigate();
-  const { user, logout } = useAuth();
-
-  const handleLogout = () => {
-    // Log out and leave in the same update; otherwise the dashboard's login guard
-    // sees the logged-out user first and redirects to /auth instead of home.
-    startTransition(() => {
-      logout();
-      navigate('/');
-    });
-  };
-
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border">
@@ -27,20 +12,13 @@ const Dashboard = () => {
             <Shield className="h-5 w-5 text-primary" />
             Trustek Shield
           </Link>
-          <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-muted-foreground sm:inline">{user?.email}</span>
-            <ThemeToggle />
-            <Button variant="ghost" size="sm" onClick={handleLogout}>
-              <LogOut className="mr-2 h-4 w-4" />
-              Log out
-            </Button>
-          </div>
+          <ThemeToggle />
         </div>
       </header>
 
       <main className="container mx-auto max-w-4xl px-4 py-12">
-        <h1 className="text-3xl font-semibold tracking-tight">Hi {user?.name}</h1>
-        <p className="mt-2 text-muted-foreground">Pick a check to run.</p>
+        <h1 className="text-3xl font-semibold tracking-tight">What do you want to check?</h1>
+        <p className="mt-2 text-muted-foreground">No account needed.</p>
 
         <ul className="mt-10 divide-y divide-border rounded-lg border border-border bg-card">
           {tools.map((tool) => (
