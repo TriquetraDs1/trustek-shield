@@ -46,8 +46,8 @@ export function levenshtein(a: string, b: string): number {
 export const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
   domain !== null && (brands === BRANDS ? OFFICIAL_DOMAINS.has(domain) : brands.some((b) => b.domains.includes(domain)));
 
-/** Endings that only checked organisations can register: Indian banks (RBI rule) and government. */
-const RESTRICTED_SUFFIXES = new Set(["bank.in", "gov.in"]);
+/** Endings that only checked organisations can register: Indian banks (RBI rule), government, and brands' own endings. */
+const RESTRICTED_SUFFIXES = new Set(["bank.in", "gov.in", "microsoft", "google", "apple", "amazon", "sbi"]);
 
 interface Match {
   brand: Brand;

@@ -7,10 +7,12 @@
  *
  * Writes supabase/functions/_shared/scan/model-weights.ts only when the model, used the way the
  * scanner uses it (it can only raise a verdict), catches more phishing than the rules alone without
- * pushing false alarms over 5% on held-out data. Otherwise it reports why and leaves the old model.
+ * pushing false alarms over 5% on held-out data. It must also beat the model already in use, if any.
+ * Otherwise it reports why and leaves the old model.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { features, predict, train, type Sample, type TrainedModel } from "../../supabase/functions/_shared/scan/model.ts";
+import { MODEL } from "../../supabase/functions/_shared/scan/model-weights.ts";
 import type { EvalSample, FeedbackRow } from "../../supabase/functions/_shared/store.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
 
@@ -68,7 +70,7 @@ function rates(rows: Row[], flag: (r: Row) => boolean) {
   };
 }
 
-export function fit(rows: Row[]): { model: TrainedModel; ok: boolean; reason: string } {
+export function fit(rows: Row[], current: TrainedModel | null = MODEL): { model: TrainedModel; ok: boolean; reason: string } {
   const trainRows = rows.filter((r) => !isTest(r.key));
   const testRows = rows.filter((r) => isTest(r.key));
   const fitted = train(trainRows.map(toSample));
@@ -106,6 +108,10 @@ export function fit(rows: Row[]): { model: TrainedModel; ok: boolean; reason: st
   if (rows.length < MIN_SAMPLES) return { model, ok: false, reason: `only ${rows.length} labelled samples; need ${MIN_SAMPLES}` };
   if (combined.falseAlarmRate > MAX_FALSE_ALARMS) return { model, ok: false, reason: `false alarms would be ${(combined.falseAlarmRate * 100).toFixed(1)}%` };
   if (combined.detectionRate <= rule.detectionRate) return { model, ok: false, reason: "doesn't catch more than the rules alone" };
+  if (current) {
+    const inUse = rates(testRows, (r) => r.ruleFlagged || predict(current, toSample(r).x) >= current.threshold);
+    if (combined.detectionRate <= inUse.detectionRate || combined.falseAlarmRate > inUse.falseAlarmRate) return { model, ok: false, reason: "isn't better than the model already in use" };
+  }
   return { model, ok: true, reason: "better than the rules on held-out data" };
 }
 

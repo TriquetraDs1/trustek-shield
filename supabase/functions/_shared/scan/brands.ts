@@ -17,11 +17,11 @@ const onEndings = (name: string, endings: string) => endings.split(" ").map((end
 
 export const BRANDS: Brand[] = [
   { name: "PayPal", keyword: "paypal", domains: ["paypal.com", "paypal.me"] },
-  { name: "Google", keyword: "google", domains: ["google.com", "google.co.in", "gmail.com", "youtube.com", "goo.gl", "g.co",
+  { name: "Google", keyword: "google", domains: ["google.com", "google.co.in", "gmail.com", "youtube.com", "goo.gl", "g.co", "withgoogle.com",
     ...onEndings("google", "de fr it es nl be ch at pl pt se no dk fi ie gr cz hu ro ru ca cl co.uk co.jp co.kr co.id co.th co.za co.nz co.il com.au com.br com.mx com.ar com.co com.tr com.sg com.my com.ph com.vn com.hk com.tw com.pk com.bd com.ua com.sa com.eg ae lk com.np com.bh com.kw com.qa com.om jo com.lb iq dz co.ma tn com.ly com.ng com.gh co.ke co.tz co.ug com.et co.zw co.zm com.na co.bw rw sn ci cm com.pe com.ec com.bo com.py com.uy co.ve com.gt com.sv hn com.ni co.cr com.pa com.do com.cu com.pr com.jm tt bg rs hr si sk lt lv ee is lu com.mt com.cy al ba mk me md ge am az kz com.uz kg com.kh la com.mm mn mv bt com.af com.bn com.fj")] },
   { name: "Apple", keyword: "apple", domains: ["apple.com", "icloud.com", "apple.co", "apple.com.cn"] },
   { name: "iCloud", keyword: "icloud", domains: ["icloud.com", "apple.com"] },
-  { name: "Microsoft", keyword: "microsoft", domains: ["microsoft.com", "live.com", "office.com", "microsoftonline.com", "outlook.com"] },
+  { name: "Microsoft", keyword: "microsoft", domains: ["microsoft.com", "live.com", "office.com", "microsoftonline.com", "outlook.com", "cloud.microsoft", "microsoft365.com", "sharepoint.com"] },
   { name: "Outlook", keyword: "outlook", domains: ["outlook.com", "live.com", "microsoft.com", "office.com"] },
   { name: "Office 365", keyword: "office365", domains: ["office.com", "microsoft.com"] },
   { name: "Amazon", keyword: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amzn.to", "aws.amazon.com",
