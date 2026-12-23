@@ -80,14 +80,14 @@ See [DEPLOY.md](DEPLOY.md). Everything runs on free plans (Cloudflare Pages, Sup
 src/
   App.tsx                 Routes
   components/             Theme provider and toggle
-  components/ui/          shadcn/ui components (add more with the shadcn CLI)
+  components/ui/          Button, inputs, labels, tabs and the progress line
   lib/tools.ts            The list of tools shown on the landing page and dashboard
   pages/                  Landing, Dashboard, NotFound
   pages/tools/ToolPage    Shared page for every tool
   test/                   Tests
 ```
 
-To add a tool, add an entry to `src/lib/tools.ts`. To connect a tool to real analysis, replace the body of `handleSubmit` in `src/pages/tools/ToolPage.tsx` with a call to its backend.
+To add a tool, add an entry to `src/lib/tools.ts`. Then add its component to `CHECKS` in `src/pages/tools/ToolPage.tsx`. The home page leads with links and messages; give anything else `extra: true`.
 
 ## No accounts
 
@@ -95,4 +95,4 @@ Every check works without signing in, and Trustek never asks for a password. An 
 
 ## Built with
 
-Vite, React, TypeScript, React Router, Tailwind CSS and shadcn/ui. The project was started in [Lovable](https://lovable.dev/projects/ae1e1a8d-f320-489e-891f-fd6af5b60121), and changes pushed here sync back to it.
+Vite, React, TypeScript, React Router, Tailwind CSS and Radix UI (labels and tabs). Type is set in Mukta and Anek Latin by Ek Type. Results use words, not icons, so they don't depend on colour or a symbol being understood. The project was started in [Lovable](https://lovable.dev/projects/ae1e1a8d-f320-489e-891f-fd6af5b60121), and changes pushed here sync back to it.
