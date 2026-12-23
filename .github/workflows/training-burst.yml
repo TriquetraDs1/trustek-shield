@@ -7,9 +7,12 @@ name: Training burst
 # Nothing here touches the database or the live site. Everything lands in the "training-run"
 # artifact; after go-live, load it with: npx tsx scripts/agent/import.ts <unzipped folder>
 # Better models are committed to the branch that started the run, for review in its pull request.
+#
+# A branch named training/retrain-* skips collecting and retrains on the run whose id is in
+# scripts/agent/reuse-run.txt (artifacts last 90 days).
 on:
   push:
-    branches: ["training/burst-*"]
+    branches: ["training/burst-*", "training/retrain-*"]
   workflow_dispatch:
     inputs:
       scams:
@@ -20,6 +23,7 @@ on:
         default: "150"
 
 permissions:
+  actions: read # to reuse another run's results
   contents: write
 
 concurrency:
@@ -30,6 +34,7 @@ env:
 
 jobs:
   collect:
+    if: ${{ !startsWith(github.ref_name, 'training/retrain-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
@@ -58,7 +63,7 @@ jobs:
 
   train:
     needs: collect
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -68,10 +73,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - id: reuse
+        run: |
+          if [[ "$GITHUB_REF_NAME" == training/retrain-* ]]; then
+            echo "run=$(tr -d '[:space:]' < scripts/agent/reuse-run.txt)" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
         with:
           pattern: shard-*
           path: run
+          run-id: ${{ steps.reuse.outputs.run }}
+          github-token: ${{ github.token }}
       - name: Combine the slices
         run: |
           npx tsx scripts/agent/import.ts run --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
@@ -94,7 +108,8 @@ jobs:
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Retrain the scoring model
-        run: npx tsx scripts/train/train-website-model.ts --from run/all-samples.json
+        # Leave out signals that describe how links were collected, not the site (see the script).
+        run: npx tsx scripts/train/train-website-model.ts --from run/all-samples.json --ignore no-https,http-status
       - name: Retrain the address model
         continue-on-error: true
         env:

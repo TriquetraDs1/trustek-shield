@@ -4,6 +4,12 @@
  *  - "Was this result right?" answers from users (feedback table)
  *
  *   npx tsx scripts/train/train-website-model.ts [--days 90] [--min-samples 200] [--from eval-results/website.json]
+ *     [--ignore no-https,http-status]
+ *
+ * --ignore leaves signals out of the model when they describe how the data was collected rather
+ * than the site. In the training agent's data, scam links come from feeds as typed (often http://)
+ * while real sites are typed bare (so https), and many listed scam pages answer 404 after being
+ * taken down. A model allowed to see those learns the lists, not scams.
  *
  * Writes supabase/functions/_shared/scan/model-weights.ts only when the model, used the way the
  * scanner uses it (it can only raise a verdict), catches more phishing than the rules alone without
@@ -19,6 +25,7 @@ import { arg, storeFromEnv } from "../lib/env-store.ts";
 const DAYS = Number(arg("days", "90"));
 const MIN_SAMPLES = Number(arg("min-samples", "200"));
 const FROM = arg("from", "");
+const IGNORE = new Set(arg("ignore", "").split(",").filter(Boolean));
 const OUT = "supabase/functions/_shared/scan/model-weights.ts";
 const MAX_FALSE_ALARMS = 0.05;
 
@@ -59,7 +66,7 @@ const isTest = (key: string) => {
   return (h >>> 0) % 5 === 0;
 };
 
-const toSample = (r: Row): Sample => ({ x: features(Object.entries(r.signals).map(([id, status]) => ({ id, status: status as never, category: "content", label: "", summary: "" })), Number.isNaN(r.riskScore) ? undefined : r.riskScore), y: r.y });
+const toSample = (r: Row): Sample => ({ x: features(Object.entries(r.signals).filter(([id]) => !IGNORE.has(id)).map(([id, status]) => ({ id, status: status as never, category: "content", label: "", summary: "" })), Number.isNaN(r.riskScore) ? undefined : r.riskScore), y: r.y });
 
 function rates(rows: Row[], flag: (r: Row) => boolean) {
   const pos = rows.filter((r) => r.y === 1);
