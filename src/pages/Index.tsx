@@ -86,7 +86,7 @@ export default function Index() {
           </div>
         </section>
 
-        <DemoVideo title={t("home.demo")} />
+        <DemoVideo title={t("home.demo")} note={t("home.demoNote")} />
 
         <section id="tools" className="container px-4 pt-14 sm:px-6">
           <h2 className="text-3xl font-bold">{t("home.tools")}</h2>
