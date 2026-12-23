@@ -2,8 +2,8 @@ import { SCAM_TYPES } from "../../../supabase/functions/_shared/message/scamtype
 import { KINDS, type Evidence, type Finding, type Kind, type Objection, type Status } from "./types.ts";
 
 /**
- * The rules half of the devil's advocate. The model argues against each finding in words, but these
- * rules alone decide what is believed, so no wording in an article can talk its way into "confirmed".
+ * The devil's advocate. These rules alone decide what is believed, so no wording in an article, and
+ * nothing the model says, can talk its way into "confirmed".
  */
 const MONTH = 30 * 864e5;
 const titleWords = (title: string) => new Set(title.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
@@ -52,7 +52,7 @@ export function judge(kind: Kind, evidence: Evidence[], lures: LureResult, argue
     status,
     summary: newest[0]?.how ?? "",
     evidence: newest,
-    // The model's arguments are kept for a person to read, and never change the status.
+    // Written arguments are kept for a person to read, and never change the status.
     objections: [...objections, ...argued.map((o) => ({ ...o, severity: "note" as const }))],
     publishers,
     official,

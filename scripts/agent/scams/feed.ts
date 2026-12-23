@@ -68,8 +68,8 @@ export async function feed(store: Store, handovers: unknown[]): Promise<{ saved:
         else dropped++;
       }
       if (isKind(finding?.kind) && Array.isArray(finding.objections)) {
-        const model = finding.objections.filter((o) => /^(model|research)-[a-z-]+$/.test(String(o?.id))).map((o): Objection => ({ id: String(o.id), severity: "note", text: clean(o.text, 400) }));
-        if (model.length && !argued.has(finding.kind)) argued.set(finding.kind, model.slice(0, 4));
+        const written = finding.objections.filter((o) => /^research-[a-z-]+$/.test(String(o?.id))).map((o): Objection => ({ id: String(o.id), severity: "note", text: clean(o.text, 400) }));
+        if (written.length && !argued.has(finding.kind)) argued.set(finding.kind, written.slice(0, 4));
       }
     }
   }
@@ -84,7 +84,7 @@ export async function feed(store: Store, handovers: unknown[]): Promise<{ saved:
     for (const raw of [...((before?.evidence ?? []) as unknown[]).map(checkedEvidence), ...fresh]) if (raw) byUrl.set(raw.url, raw);
     const all = [...byUrl.values()].sort((a, b) => (b.published ?? "").localeCompare(a.published ?? "")).slice(0, MAX_EVIDENCE);
     const lures = [...new Set(all.flatMap((e) => e.lures))];
-    const earlier = ((before?.objections ?? []) as Objection[]).filter((o) => /^(model|research)-/.test(o.id));
+    const earlier = ((before?.objections ?? []) as Objection[]).filter((o) => /^research-/.test(o.id));
     const finding = judge(kind, all, await tryLures(lures), argued.get(kind) ?? earlier);
     if (finding.status === "rejected") continue;
     // The first description stays: the starter file's were written by hand, later ones by a small model.

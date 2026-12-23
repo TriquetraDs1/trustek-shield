@@ -63,7 +63,7 @@ export const KIND_WORDS: Record<Kind, RegExp> = {
   "gas-bill": /\b(png|lpg|gas (connection|bill|agency|supply|cylinder))\b/i,
   parcel: /\b(parcel|courier|package|india post|delivery)\b/i,
   "digital-arrest": /\b(digital(ly)? arrest\w*|fake (police|cbi|ed|customs))\b/i,
-  "job-task": /\b(task|part-time|work from home|job)\b/i,
+  "job-task": /\b((prepaid|online|simple|completed?|each|rating|review) tasks?|tasks? (scam|fraud)|part[- ]time|work[- ]from[- ]home|(online|remote|telegram|whatsapp) jobs?)\b/i,
   investment: /\b(trading|invest\w*|stock|ipo|crypto\w*|forex)\b/i,
   loan: /\bloans?\b/i,
   "prize-refund": /\b(prize|lottery|cashback|refund|reward|lucky draw|gift)\b/i,
@@ -75,16 +75,18 @@ export const KIND_WORDS: Record<Kind, RegExp> = {
   "customer-care": /\b(customer (care|support|service)|helpline|screen[- ]shar\w*|anydesk)\b/i,
   "call-forwarding": /\b(call[- ]forward\w*|ussd)\b/i,
   "whatsapp-takeover": /\b(ghostpairing|pairing code|linked devices?|whatsapp (account )?(hijack\w*|takeover|hack\w*))\b/i,
-  "sim-block": /\b(sim|esim|trai)\b/i,
+  "sim-block": /\b(e-?sim|trai|sim[- ]?(swap\w*|block\w*|upgrade|deactivat\w*)|sim (card )?(will be |is |being )?(block|deactivat|disconnect)\w*)\b/i,
   "govt-scheme": /\b(scheme|subsidy|yojana|pension|pay commission|government (benefit|bonus))\b/i,
   "voter-id": /\b(voter|electoral roll|booth level|epic)\b/i,
   "boss-scam": /\b(boss|ceo|managing director|impersonat\w* (senior|executive))\b/i,
   "voice-clone": /\b(voice|deepfakes?|clon(ed|ing))\b/i,
-  "fake-shop": /\b(shopping|e-?commerce|online store|sale|discount)\b/i,
+  "fake-shop": /\b(shopping|shoppers?|e-?commerce|online store|festive (sale|deal|offer)s?)\b/i,
   "travel-booking": /\b(hotel|booking|travel|yatra|pilgrim\w*|ticket|helicopter)\b/i,
-  "mule-account": /\b(mules?|bank accounts?)\b/i,
+  "mule-account": /\b(mules?|(rent\w*|sold|selling|sell|lend\w*)( out)?( \w+){0,2} (bank )?accounts?)\b/i,
   romance: /\b(matrimon\w*|dating|romance|friendship)\b/i,
 };
+
+export const kindsIn = (text: string) => (Object.keys(KIND_WORDS) as Kind[]).filter((kind) => KIND_WORDS[kind].test(text));
 
 export interface Lead {
   url: string;
@@ -94,7 +96,10 @@ export interface Lead {
   published?: string | null;
 }
 
-const SCAM_TITLE = /\b(scams?|fraud\w*|cyber\w*|dup(ed|es|ing)|cheat\w*|fake|phish\w*|apk|digital arrest|sextortion|mules?|impersonat\w*|swindl\w*|conned|fraudsters?)\b/i;
+const SCAM_TITLE = /\b(scams?|fraud\w*|cyber[- ]?(crim\w*|crooks?|cheat\w*|cons?)|dup(ed|es|ing)|cheat\w*|fake|phish\w*|apk|digital arrest|sextortion|mules?|impersonat\w*|swindl\w*|conned|fraudsters?)\b/i;
+
+/** Company, tax and court cases, and hacking news: frauds, but not ones that reach people's phones. */
+const NOT_ON_THE_PUBLIC = /\b(bank (loan )?fraud|i?gst|enforcement directorate|ED (raids?|attach\w*|arrests?|files?)|money laundering|cyber[- ]?(attacks?|defen[cs]e|security)|ransomware|data breach|cheque|AI (agents?|labs?|models?)|scholarship scam|recruitment scam|land scam|own (firm|company)|fake (degrees?|certificates?|currency|notes?|passports?|liquor|medicines?|encounter))\b/i;
 
 const GDELT_QUERIES = [
   `("cyber fraud" OR "online fraud" OR "cyber criminals" OR scam) sourcecountry:IN sourcelang:english`,
@@ -114,17 +119,12 @@ const FEEDS = [
   "https://feeds.feedburner.com/ndtvnews-cities-news",
   "https://www.hindustantimes.com/feeds/rss/cities/rssfeed.xml",
   "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
-  "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
-  "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
   "https://www.indiatoday.in/rss/1206514",
   "https://www.deccanherald.com/stories.rss",
   "https://www.freepressjournal.in/stories.rss",
-  "https://www.tribuneindia.com/rss/feed?catId=11",
   "https://www.business-standard.com/rss/finance/personal-finance-10313.rss",
   "https://www.livemint.com/rss/money",
-  "https://www.outlookmoney.com/feed",
   "https://theprint.in/category/india/feed/",
-  "https://www.thestatesman.com/feed",
   "https://telanganatoday.com/feed",
   "https://www.greaterkashmir.com/feed/",
   "https://www.newsx.com/feed/",
@@ -194,15 +194,15 @@ export function chooseLeads(leads: Lead[], max: number): Lead[] {
   const seenTitles = new Set<string>();
   const usable = leads.filter((lead) => {
     const key = lead.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 60);
-    if (!SCAM_TITLE.test(lead.title) || !publisherOf(lead.url) || seenTitles.has(key)) return false;
+    if (!SCAM_TITLE.test(lead.title) || NOT_ON_THE_PUBLIC.test(lead.title) || !publisherOf(lead.url) || seenTitles.has(key)) return false;
     seenTitles.add(key);
     return true;
   });
   const used: Record<string, number> = {};
   const order = usable.map((lead) => {
-    const kind = (Object.keys(KIND_WORDS) as Kind[]).find((k) => KIND_WORDS[k].test(lead.title)) ?? "other";
+    const kind = kindsIn(lead.title).at(0) ?? "other";
     const publisher = publisherOf(lead.url)!.publisher;
-    const rank = (used[kind] = (used[kind] ?? 0) + 1) + (used[publisher] = (used[publisher] ?? 0) + 1) / 2;
+    const rank = (used[kind] = (used[kind] ?? 0) + 1) + (used[publisher] = (used[publisher] ?? 0) + 1) / 2 + (kind === "other" ? 1 : 0);
     return { lead, rank };
   });
   return order.sort((a, b) => a.rank - b.rank).slice(0, max).map((o) => o.lead);
