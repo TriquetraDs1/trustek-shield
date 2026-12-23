@@ -26,13 +26,16 @@ const BETTING = /\b(rummy|satta|matka|casino|bett?ing|lottery|jackpot|teen ?patt
 /** Signs that a site may really be a scam, whatever else it says. */
 const SERIOUS = ["brand-login", "offsite-form", "lookalike", "obfuscated-code"];
 
+/** Cutting text can split an emoji in half, which Python refuses to read. */
+const wellFormed = (text: string) => Buffer.from(text).toString();
+
 async function readPage(host: string): Promise<{ host: string; title: string; text: string } | null> {
   const response = await fetch(`https://${host}/`, { headers: { "user-agent": DESKTOP_UA, accept: "text/html" }, signal: AbortSignal.timeout(12000) });
   if (response.status !== 200 || !/html/i.test(response.headers.get("content-type") ?? "")) return null;
   const html = (await response.text()).slice(0, 1_500_000);
   const title = visibleText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
   const text = visibleText(html).slice(0, 6000);
-  return BETTING.test(`${host.replace(/[^a-z0-9]/g, " ")} ${title} ${text.slice(0, 1500)}`) ? null : { host, title, text };
+  return BETTING.test(`${host.replace(/[^a-z0-9]/g, " ")} ${title} ${text.slice(0, 1500)}`) ? null : { host, title: wellFormed(title), text: wellFormed(text) };
 }
 
 async function main() {
