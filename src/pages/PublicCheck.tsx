@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Working } from "@/components/ui/working";
 import { PageShell } from "@/components/layout/PageShell";
 
 const WebsiteCheck = lazy(() => import("@/components/scan/WebsiteCheck").then((m) => ({ default: m.WebsiteCheck })));
@@ -11,11 +11,11 @@ export default function PublicCheck() {
   const url = params.get("url") ?? "";
   return (
     <PageShell title="Website check">
-      <h1 className="text-2xl font-semibold tracking-tight">Website check</h1>
-      <p className="mb-8 mt-1 text-muted-foreground">
+      <h1>Website check</h1>
+      <p className="mb-8 mt-2">
         {url ? "A fresh check, run just now. A badge on a website only means you can verify it here; it is not a promise that the site is safe." : "Check a link before you log in or pay."}
       </p>
-      <Suspense fallback={<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}>
+      <Suspense fallback={<Working />}>
         <WebsiteCheck initialUrl={url} />
       </Suspense>
     </PageShell>

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { PageShell, Prose } from "@/components/layout/PageShell";
 import { COMPANY } from "@/lib/company";
 
@@ -5,7 +6,7 @@ export default function Security() {
   return (
     <PageShell title="Security">
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Security</h1>
+        <h1>Security</h1>
         <h2>Report a vulnerability</h2>
         <p>
           Found a security problem? Please tell us privately
@@ -15,7 +16,10 @@ export default function Security() {
               at <a href={`mailto:${COMPANY.email}?subject=Security%20report`}>{COMPANY.email}</a>
             </>
           ) : (
-            " through the contact form on the home page"
+            <>
+              {" "}
+              through the <Link to="/appeal">appeal form</Link>
+            </>
           )}{" "}
           with steps to reproduce it. We'll reply within 3 working days, keep you updated, and credit you here if you'd like. Please don't access other people's data,
           disrupt the service or publish the problem before it's fixed. Good-faith research under these rules is welcome and we won't take action against it.

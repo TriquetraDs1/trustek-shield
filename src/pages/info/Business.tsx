@@ -1,6 +1,5 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2 } from "lucide-react";
 import { PageShell, Prose } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,7 +45,7 @@ export default function Business() {
   return (
     <PageShell title="For businesses">
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Protect your brand from lookalike sites</h1>
+        <h1>Protect your brand from lookalike sites</h1>
         <p>
           Scammers copy shops, banks and service companies with lookalike domains like <code>yourshop-offer.in</code> or <code>yourrshop.com</code>. Every new HTTPS site
           appears in public certificate logs, usually before it's shared with victims. Register your domain and we'll watch those logs for lookalikes of your name and
@@ -58,7 +57,7 @@ export default function Business() {
         </p>
       </Prose>
       {verified ? (
-        <p className="mt-8 rounded-lg border border-emerald-600/40 bg-emerald-600/10 p-5">
+        <p className="mt-8 border-l-4 border-ok pl-4">
           <strong>{domain}</strong> is verified and protected. Alerts will go to {contact || "the address you gave"}.
         </p>
       ) : !record ? (
@@ -72,7 +71,7 @@ export default function Business() {
             <Input id="b-contact" type="email" value={contact} onChange={(e) => setContact(e.target.value)} required />
           </div>
           <Button type="submit" disabled={busy}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Continue
+            {busy ? "Please wait…" : "Continue"}
           </Button>
         </form>
       ) : (
@@ -81,9 +80,9 @@ export default function Business() {
             Add this <strong>TXT record</strong> to <strong>{domain}</strong> in your domain provider's DNS settings (GoDaddy, Hostinger, Cloudflare…). Leave the
             name/host as <code>@</code>.
           </p>
-          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-sm">{record}</pre>
+          <pre className="overflow-x-auto rounded bg-muted p-3 text-sm">{record}</pre>
           <Button onClick={() => void verify()} disabled={busy}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} I've added it, verify
+            {busy ? "Looking for it…" : "I've added it, verify"}
           </Button>
         </div>
       )}

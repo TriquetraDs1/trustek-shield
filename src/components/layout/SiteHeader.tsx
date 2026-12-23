@@ -1,32 +1,37 @@
-import { Link } from "react-router-dom";
-import { Shield } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { LanguageToggle, useLanguage } from "@/lib/i18n";
+import { Link, NavLink } from "react-router-dom";
+import { LanguageToggle, useLanguage, type StringKey } from "@/lib/i18n";
+
+const LINKS: Array<[string, StringKey]> = [
+  ["/tools/message-check", "nav.message"],
+  ["/tools/website-scanner", "nav.website"],
+  ["/alerts", "nav.alerts"],
+  ["/tools/fake-news", "nav.news"],
+  ["/tools/review-analyzer", "nav.reviews"],
+];
 
 export function SiteHeader() {
   const { t } = useLanguage();
   return (
     <header className="border-b border-border print:hidden">
-      <nav className="container mx-auto flex items-center justify-between gap-2 px-4 py-4">
-        <Link to="/" className="flex items-center gap-2 font-semibold">
-          <Shield className="h-5 w-5 text-primary" />
+      <div className="container flex flex-wrap items-center gap-x-8 px-4 sm:px-6">
+        <Link to="/" className="py-3 font-display text-2xl font-extrabold text-primary">
           Trustek Shield
         </Link>
-        <div className="flex items-center gap-1 sm:gap-2">
-          <Link to="/simple" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground md:inline">
-            {t("nav.simple")}
-          </Link>
-          <Link to="/alerts" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground md:inline">
-            {t("nav.alerts")}
-          </Link>
+        <div className="ml-auto md:order-last">
           <LanguageToggle />
-          <ThemeToggle />
-          <Button size="sm" asChild>
-            <Link to="/dashboard">{t("nav.dashboard")}</Link>
-          </Button>
         </div>
-      </nav>
+        <nav className="-mx-2 flex w-full flex-wrap md:w-auto" aria-label={t("nav.checks")}>
+          {LINKS.map(([to, key]) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) => `border-b-4 px-2 pb-1.5 pt-2 md:pb-3 md:pt-4 ${isActive ? "border-marigold font-semibold" : "border-transparent hover:border-border"}`}
+            >
+              {t(key)}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
     </header>
   );
 }

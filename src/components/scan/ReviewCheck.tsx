@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, FileQuestion, Loader2, MessageSquareWarning, Printer, Puzzle, ShieldAlert, Star, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,27 +12,23 @@ import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
 import { readImageText } from "@/lib/scan/ocr";
 import type { ReviewVerdict } from "../../../supabase/functions/_shared/reviews/types.ts";
 import { ReportFeedback } from "./ReportFeedback";
+import { SectionTitle } from "@/components/report/SectionTitle";
+import { Working } from "@/components/ui/working";
+import { fullLabel, type VerdictStyle } from "@/lib/report/verdict";
 import { SignalRow } from "./ScanReportView";
 
-const REVIEW_VERDICTS: Record<ReviewVerdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
-  coordinated: { label: "Signs of coordinated reviews", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: Users },
-  some_warning_signs: { label: "Some warning signs", className: "border-highlight/50 bg-highlight/10 text-highlight", bar: "bg-highlight", icon: AlertTriangle },
-  no_unusual_patterns: { label: "No unusual patterns", className: "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400", bar: "bg-emerald-600", icon: CheckCircle2 },
-  too_little: { label: "Too little to judge", className: "border-border bg-muted text-muted-foreground", bar: "bg-muted-foreground", icon: FileQuestion },
-  job_scam: { label: "Job scam", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: MessageSquareWarning },
+const REVIEW_VERDICTS: Record<ReviewVerdict, VerdictStyle> = {
+  coordinated: { label: "Signs of coordinated reviews", tone: "danger" },
+  some_warning_signs: { label: "Some warning signs", tone: "warn" },
+  no_unusual_patterns: { label: "No unusual patterns", caveat: "This is not a guarantee that the reviews are real.", tone: "clear" },
+  too_little: { label: "Too little to judge", tone: "unknown" },
+  job_scam: { label: "Job scam", tone: "danger" },
 };
-
-const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-  <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
-);
 
 function Stars({ value }: { value: number | null }) {
   if (value === null) return <span className="text-muted-foreground">no stars</span>;
   return (
-    <span className="inline-flex items-center gap-0.5 text-highlight" aria-label={`${value} out of 5 stars`}>
-      {value}
-      <Star className="h-3.5 w-3.5 fill-current" />
-    </span>
+    <span>{value} out of 5 stars</span>
   );
 }
 
@@ -55,14 +50,13 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
           {report.productTitle && (
             <>
               <dt className="text-muted-foreground">Product</dt>
-              <dd className="font-medium">{report.productTitle}</dd>
+              <dd className="font-semibold">{report.productTitle}</dd>
             </>
           )}
           <dt className="text-muted-foreground">Reviews checked</dt>
           <dd>
             {report.counts.reviews}
-            {report.platform ? ` from ${report.platform === "amazon" ? "Amazon" : report.platform === "flipkart" ? "Flipkart" : report.platform}` : ""} · {report.counts.withStars} with stars ·{" "}
-            {report.counts.withDates} with dates
+            {report.platform ? ` from ${report.platform === "amazon" ? "Amazon" : report.platform === "flipkart" ? "Flipkart" : report.platform}` : ""}, {report.counts.withStars} with stars, {report.counts.withDates} with dates
           </dd>
           <dt className="text-muted-foreground">Rating</dt>
           <dd>
@@ -70,7 +64,7 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
             {report.rating.adjusted !== null && report.rating.adjusted !== report.rating.average && (
               <>
                 {" "}
-                → <strong>{report.rating.adjusted}</strong> without the {report.counts.flagged} suspicious review{report.counts.flagged === 1 ? "" : "s"}
+                (<strong>{report.rating.adjusted}</strong> without the {report.counts.flagged} suspicious review{report.counts.flagged === 1 ? "" : "s"})
               </>
             )}
           </dd>
@@ -84,8 +78,8 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
       )}
 
       {report.summary && (
-        <div className="rounded-md border border-border p-4 text-sm">
-          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">What genuine-looking reviews say (AI summary)</p>
+        <div className="border-l-4 border-border pl-4">
+          <p className="mb-1 font-semibold">What genuine-looking reviews say (AI summary)</p>
           <p>{report.summary}</p>
         </div>
       )}
@@ -96,9 +90,9 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
             <SectionTitle>Star breakdown</SectionTitle>
             {(["5", "4", "3", "2", "1"] as const).map((s) => (
               <div key={s} className="flex items-center gap-2 text-sm">
-                <span className="w-6 text-right">{s}★</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-highlight" style={{ width: `${(report.stars[s] / totalStars) * 100}%` }} />
+                <span className="w-14 shrink-0">{s} {s === "1" ? "star" : "stars"}</span>
+                <div className="h-4 flex-1 bg-muted">
+                  <div className="h-full bg-marigold" style={{ width: `${(report.stars[s] / totalStars) * 100}%` }} />
                 </div>
                 <span className="w-8 text-right tabular-nums text-muted-foreground">{report.stars[s]}</span>
               </div>
@@ -112,12 +106,12 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
                   <div
                     key={d.date}
                     title={`${d.date}: ${d.count} reviews, ${d.fiveStar} five-star`}
-                    className={cn("min-w-[3px] flex-1 rounded-t", burstDays.has(d.date) ? "bg-destructive" : "bg-primary/60")}
+                    className={cn("min-w-[3px] flex-1", burstDays.has(d.date) ? "bg-destructive" : "bg-primary")}
                     style={{ height: `${(d.count / maxDay) * 100}%` }}
                   />
                 ))}
               </div>
-              <p className="flex justify-between text-xs text-muted-foreground">
+              <p className="flex justify-between text-sm text-muted-foreground">
                 <span>{report.timeline[0].date}</span>
                 <span>{report.timeline[report.timeline.length - 1].date}</span>
               </p>
@@ -139,8 +133,8 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
         <div className="space-y-2">
           <SectionTitle>Copied wording</SectionTitle>
           {report.duplicateGroups.map((g) => (
-            <p key={g.indexes.join("-")} className="rounded-md bg-muted/50 p-3 text-sm">
-              <span className="font-medium">{g.indexes.length} reviews</span> (#{g.indexes.map((i) => i + 1).join(", #")}) say almost the same: “{g.sample}”
+            <p key={g.indexes.join("-")} className="border-l-4 border-border pl-4">
+              <span className="font-semibold">{g.indexes.length} reviews</span> (#{g.indexes.map((i) => i + 1).join(", #")}) say almost the same: “{g.sample}”
             </p>
           ))}
         </div>
@@ -152,11 +146,11 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
           <ul className="divide-y divide-border">
             {report.flagged.slice(0, 20).map((f) => (
               <li key={f.index} className="space-y-1 py-3 text-sm">
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                  #{f.index + 1} · <Stars value={f.stars} />
+                <p className="text-muted-foreground">
+                  Review {f.index + 1}, <Stars value={f.stars} />
                 </p>
                 <p>“{f.excerpt}”</p>
-                <p className="text-xs text-muted-foreground">{f.reasons.join(" · ")}</p>
+                <p className="text-sm text-muted-foreground">{f.reasons.join(", ")}</p>
               </li>
             ))}
           </ul>
@@ -176,19 +170,19 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
         </div>
       )}
 
-      <p className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         These are patterns, not proof: a small brand's genuine launch can look like a burst, and a careful fake can pass every check. Trustek doesn't accuse
         any seller. Checker version {report.version}.
       </p>
 
       {!shared && (
         <>
-          <ShareBar tool="reviews" report={report} verdictLabel={style.label} subject={report.productTitle ?? report.platform ?? "reviews"} headline={report.headline} />
+          <ShareBar tool="reviews" report={report} verdictLabel={fullLabel(style)} subject={report.productTitle ?? report.platform ?? "reviews"} headline={report.headline} />
           <ReportFeedback tool="reviews" subject={report.productTitle ?? report.platform ?? "pasted reviews"} verdict={report.verdict} version={report.version} signals={report.signals} />
         </>
       )}
       <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
-        <Printer className="mr-2 h-4 w-4" /> Print or save as PDF
+        Print or save as PDF
       </Button>
     </section>
   );
@@ -210,7 +204,7 @@ export function ReviewCheck() {
     try {
       const result = await checkReviews({ ...input, productTitle: productTitle.trim() || undefined, pageUrl: pageUrl.trim() || undefined });
       setReport(result);
-      saveActivity({ tool: "reviews", subject: result.productTitle ?? result.platform ?? "pasted reviews", verdict: result.verdict, verdictLabel: REVIEW_VERDICTS[result.verdict].label, checkedAt: new Date().toISOString() });
+      saveActivity({ tool: "reviews", subject: result.productTitle ?? result.platform ?? "pasted reviews", verdict: result.verdict, verdictLabel: fullLabel(REVIEW_VERDICTS[result.verdict]), checkedAt: new Date().toISOString() });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -270,29 +264,27 @@ export function ReviewCheck() {
               onChange={(e) => setText(e.target.value)}
               placeholder="Select the reviews on Amazon, Flipkart or any site, copy, and paste them here. Include the stars and dates if you can. You can also paste a message offering money for reviews."
             />
-            <p className="text-xs text-muted-foreground">Works best with 10 or more reviews, including the most recent ones, not just the top-rated.</p>
+            <p className="text-sm text-muted-foreground">Works best with 10 or more reviews, including the most recent ones, not just the top-rated.</p>
           </div>
           {details}
           <Button onClick={() => void run({ text, source: "paste" })} disabled={loading || text.trim().length < 20}>
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Users className="mr-2 h-4 w-4" />} Check reviews
+            {loading ? "Checking…" : "Check reviews"}
           </Button>
         </TabsContent>
         <TabsContent value="images" className="mt-6 space-y-4">
           <div className="space-y-1">
             <Label htmlFor="reviews-images">Screenshots of reviews (up to 10)</Label>
             <Input id="reviews-images" type="file" accept="image/*" multiple onChange={(e) => void onImages(e.target.files)} />
-            <p className="text-xs text-muted-foreground">The text is read on your device (English and Hindi). Only the text is sent for checking.</p>
+            <p className="text-sm text-muted-foreground">The text is read on your device (English and Hindi). Only the text is sent for checking.</p>
           </div>
           {details}
           {ocr && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-              <Loader2 className="h-4 w-4 animate-spin" /> Reading screenshot {ocr.done + 1} of {ocr.total}… {Math.round(ocr.progress * 100)}%
-            </p>
+            <Working>Reading screenshot {ocr.done + 1} of {ocr.total}… {Math.round(ocr.progress * 100)}%</Working>
           )}
         </TabsContent>
         <TabsContent value="extension" className="mt-6 space-y-3 text-sm">
-          <p className="flex items-center gap-2 font-medium">
-            <Puzzle className="h-4 w-4 text-primary" /> Check the reviews on the page you're viewing
+          <p className="font-semibold">
+            Check the reviews on the page you're viewing
           </p>
           <p className="text-muted-foreground">
             The Trustek extension reads the reviews already loaded on an Amazon or Flipkart product page (including verified-purchase badges) and checks them
@@ -306,11 +298,9 @@ export function ReviewCheck() {
       </Tabs>
 
       {loading && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" /> Comparing the reviews…
-        </p>
+        <Working>Comparing the reviews…</Working>
       )}
-      {error && <p className="text-sm text-destructive dark:text-red-400" role="alert">{error}</p>}
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {report && <ReviewReportView report={report} />}
     </div>
   );

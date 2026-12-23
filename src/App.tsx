@@ -1,5 +1,3 @@
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
@@ -28,8 +26,6 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-        <Toaster />
         <BrowserRouter>
           <Suspense fallback={null}>
           <Routes>
@@ -57,7 +53,6 @@ const App = () => (
           </Routes>
           </Suspense>
         </BrowserRouter>
-    </TooltipProvider>
   </QueryClientProvider>
 );
 

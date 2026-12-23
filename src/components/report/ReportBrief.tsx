@@ -1,46 +1,29 @@
 import { useId, useState, type ReactNode } from "react";
-import { AlertOctagon, AlertTriangle, Check, CheckCircle2, Copy, Info, type LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { briefText, type Finding, type ReportBrief as Brief } from "@/lib/report/brief";
-import { AdvisoryLine } from "./ReportExtras";
+import { fullLabel, TONE_BAND, type VerdictStyle } from "@/lib/report/verdict";
 import { cn } from "@/lib/utils";
-
-export interface VerdictStyle {
-  label: string;
-  className: string;
-  bar: string;
-  icon: LucideIcon;
-}
-
-const FINDING_ICON: Partial<Record<Finding["status"], { icon: LucideIcon; className: string; label: string }>> = {
-  danger: { icon: AlertOctagon, className: "text-destructive dark:text-red-400", label: "Serious" },
-  warning: { icon: AlertTriangle, className: "text-highlight", label: "Warning" },
-  ok: { icon: CheckCircle2, className: "text-emerald-600 dark:text-emerald-400", label: "Good sign" },
-};
-const NOTE_ICON = { icon: Info, className: "text-primary", label: "Note" };
+import { AdvisoryLine } from "./ReportExtras";
+import { StatusWord } from "./StatusWord";
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="break-inside-avoid">
-    <h3 className="mb-2 font-semibold">{title}</h3>
+    <h3 className="mb-1.5 text-xl font-bold">{title}</h3>
     {children}
   </div>
 );
 
 function Findings({ items }: { items: Finding[] }) {
   return (
-    <ul className="space-y-3 text-sm">
-      {items.map((f, i) => {
-        const mark = FINDING_ICON[f.status] ?? NOTE_ICON;
-        return (
-          <li key={`${f.label}-${i}`} className="flex gap-3">
-            <mark.icon className={cn("mt-0.5 h-4 w-4 shrink-0", mark.className)} aria-label={mark.label} />
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <span className="font-medium">{f.label}.</span> <span className="text-muted-foreground">{f.text}</span>
-              <AdvisoryLine advisory={f.advisory} />
-            </div>
-          </li>
-        );
-      })}
+    <ul className="divide-y divide-border border-y border-border">
+      {items.map((f, i) => (
+        <li key={`${f.label}-${i}`} className="gap-4 py-2.5 sm:grid sm:grid-cols-[6rem_1fr]">
+          <StatusWord status={f.status} />
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="font-semibold">{f.label}.</span> {f.text}
+            <AdvisoryLine advisory={f.advisory} />
+          </div>
+        </li>
+      ))}
     </ul>
   );
 }
@@ -55,7 +38,7 @@ export function ReportBrief({ brief, style, riskScore, children }: { brief: Brie
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(briefText(brief, style.label));
+      await navigator.clipboard.writeText(briefText(brief, fullLabel(style)));
       setCopied("yes");
     } catch {
       setCopied("failed");
@@ -64,37 +47,30 @@ export function ReportBrief({ brief, style, riskScore, children }: { brief: Brie
   };
 
   return (
-    <article aria-labelledby={heading} className="overflow-hidden rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4 md:px-6">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">
-            {brief.title} · {new Date(brief.checkedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
-          </p>
-          <h2 id={heading} className="text-lg font-semibold [overflow-wrap:anywhere]">
+    <article aria-labelledby={heading}>
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id={heading} className="text-2xl font-bold [overflow-wrap:anywhere]">
             {brief.subject}
           </h2>
+          <p className="text-muted-foreground">
+            {brief.title}, {new Date(brief.checkedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+          </p>
         </div>
-        <Button variant="outline" size="sm" className="print:hidden" onClick={() => void copy()}>
-          {copied === "yes" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+        <button type="button" className="text-primary underline underline-offset-4 hover:no-underline print:hidden" onClick={() => void copy()}>
           <span role="status">{copied === "yes" ? "Copied" : copied === "failed" ? "Couldn't copy" : "Copy summary"}</span>
-        </Button>
+        </button>
       </header>
 
-      <div className={cn("flex items-start gap-3 border-b p-4 md:p-6", style.className)}>
-        <style.icon className="h-7 w-7 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <p className="text-xl font-semibold">{style.label}</p>
-          <p className="text-foreground/90">{brief.answer}</p>
-        </div>
-        {riskScore !== undefined && (
-          <div className="shrink-0 text-right">
-            <p className="font-mono text-3xl font-semibold">{riskScore}</p>
-            <p className="text-xs text-foreground/70">risk / 100</p>
-          </div>
-        )}
+      <div className={cn("rounded p-5 print:border print:border-foreground sm:p-6", TONE_BAND[style.tone])}>
+        <p className="font-display text-3xl font-extrabold leading-tight">{style.label}</p>
+        {style.caveat && <p className="mt-1 text-lg font-bold">{style.caveat}</p>}
+        <p className="mt-1.5 text-lg">{brief.answer}</p>
+        {/* A low number next to a clean result would read as "0% risk", so only warnings get one. */}
+        {riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && <p className="mt-2">Risk score: {riskScore} out of 100</p>}
       </div>
 
-      <div className="space-y-6 p-4 md:p-6">
+      <div className="mt-6 space-y-7">
         <Part title="Summary">
           <p className="[overflow-wrap:anywhere]">{brief.summary}</p>
           {children}
@@ -110,15 +86,15 @@ export function ReportBrief({ brief, style, riskScore, children }: { brief: Brie
           </Part>
         )}
         <Part title="What to do">
-          <ol className="list-decimal space-y-1 pl-5 text-sm marker:text-muted-foreground">
+          <ol className="list-decimal space-y-1 pl-5">
             {brief.actions.map((a) => (
               <li key={a}>{a}</li>
             ))}
           </ol>
         </Part>
         {brief.notChecked.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Not checked:</span> {brief.notChecked.join(", ")}. These gave no answer, so the result leaves them out.
+          <p>
+            <span className="font-semibold">Not checked:</span> {brief.notChecked.join(", ")}. These gave no answer, so the result leaves them out.
           </p>
         )}
       </div>
@@ -127,4 +103,4 @@ export function ReportBrief({ brief, style, riskScore, children }: { brief: Brie
 }
 
 /** Heading that separates the short report from the evidence under it. */
-export const EvidenceHeading = () => <h2 className="pt-2 text-lg font-semibold">Full evidence</h2>;
+export const EvidenceHeading = () => <h2 className="pt-6 text-2xl font-bold">Full evidence</h2>;

@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/layout/PageShell";
+import { Working } from "@/components/ui/working";
 import { getSharedReport, type MessageReport, type NewsReport, type ReviewReport, type ScanReport, type SharedReport as Shared } from "@/lib/scan/client";
 
 const ScanReportView = lazy(() => import("@/components/scan/ScanReportView").then((m) => ({ default: m.ScanReportView })));
@@ -22,8 +22,7 @@ export default function SharedReport() {
 
   return (
     <PageShell title="Shared report">
-      <p className="mb-6 flex items-start gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground print:hidden">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <p className="mb-8 text-muted-foreground print:hidden">
         <span>
           Someone shared this Trustek Shield report with you. It's an exact copy of the result
           {data?.createdAt ? ` from ${new Date(data.createdAt).toLocaleString()}` : ""}; things may have changed since. You can{" "}
@@ -34,8 +33,8 @@ export default function SharedReport() {
         </span>
       </p>
       {error && <p className="text-destructive" role="alert">{error}</p>}
-      {!data && !error && <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}
-      <Suspense fallback={<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}>
+      {!data && !error && <Working />}
+      <Suspense fallback={<Working />}>
         {data?.tool === "website" && <ScanReportView report={data.report as ScanReport} shared />}
         {data?.tool === "news" && <NewsReportView report={data.report as NewsReport} shared />}
         {data?.tool === "reviews" && <ReviewReportView report={data.report as ReviewReport} shared />}

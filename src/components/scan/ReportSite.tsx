@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Flag, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { reportSite } from "@/lib/scan/client";
@@ -37,13 +36,12 @@ export function ReportSite({ url, flagged }: { url: string; flagged: boolean }) 
   return (
     <div className="space-y-2 print:hidden">
       {!open ? (
-        <Button variant="ghost" size="sm" className="px-0 text-muted-foreground hover:bg-transparent hover:text-foreground" onClick={() => setOpen(true)}>
-          {kind === "scam" ? <Flag className="mr-2 h-4 w-4" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+        <button type="button" className="text-primary underline hover:no-underline" onClick={() => setOpen(true)}>
           {kind === "scam" ? "Report this site as a scam" : "I know this site is genuine"}
-        </Button>
+        </button>
       ) : (
-        <div className="space-y-2 rounded-md border border-border p-4">
-          <label htmlFor="report-note" className="text-sm font-medium">
+        <div className="space-y-2">
+          <label htmlFor="report-note" className="text-sm font-semibold">
             {kind === "scam" ? "What happened? (optional)" : "How do you know it's genuine? (optional)"}
           </label>
           <Textarea
@@ -54,7 +52,7 @@ export function ReportSite({ url, flagged }: { url: string; flagged: boolean }) 
             onChange={(e) => setNote(e.target.value)}
             placeholder={kind === "scam" ? "For example: got an SMS saying my KYC expired, and this page asked for my card PIN." : "For example: this is my bank's real login page."}
           />
-          <p className="text-xs text-muted-foreground">Don't include passwords, card numbers or other personal details.</p>
+          <p className="text-sm text-muted-foreground">Don't include passwords, card numbers or other personal details.</p>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => void send()} disabled={status === "sending"}>
               {status === "sending" ? "Sending…" : "Send report"}

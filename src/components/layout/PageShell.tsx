@@ -7,13 +7,15 @@ export function PageShell({ title, children, wide = false }: { title: string; ch
   useEffect(() => {
     document.title = `${title} | Trustek Shield`;
     return () => {
-      document.title = "Trustek Shield | Spot fake news, websites and reviews";
+      document.title = "Trustek Shield: check links and messages for scams";
     };
   }, [title]);
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <SiteHeader />
-      <main className={`container mx-auto flex-1 px-4 py-12 ${wide ? "max-w-5xl" : "max-w-3xl"}`}>{children}</main>
+      <main className={"container flex-1 px-4 py-8 sm:px-6 sm:py-12"}>
+        <div className={wide ? "" : "max-w-3xl"}>{children}</div>
+      </main>
       <SiteFooter />
     </div>
   );
@@ -21,5 +23,5 @@ export function PageShell({ title, children, wide = false }: { title: string; ch
 
 /** Long-form text styling for the information pages. */
 export function Prose({ children }: { children: ReactNode }) {
-  return <div className="space-y-4 text-muted-foreground [&_a]:text-primary [&_a]:underline [&_h2]:mt-10 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:font-semibold [&_h3]:text-foreground [&_li]:ml-5 [&_ol]:list-decimal [&_strong]:text-foreground [&_ul]:list-disc">{children}</div>;
+  return <div className="max-w-2xl space-y-4 [&_a]:text-primary [&_a]:underline [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-bold [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc [&_ul]:space-y-1">{children}</div>;
 }
