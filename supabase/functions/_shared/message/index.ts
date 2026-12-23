@@ -33,7 +33,7 @@ export function scoreMessage(signals: Signal[], links: LinkResult[]): { verdict:
 const HEADLINES: Record<Verdict, string> = {
   dangerous: "Very likely a scam. Don't reply, click, call back or pay.",
   suspicious: "Suspicious. This has warning signs of a scam.",
-  no_red_flags: "No red flags found.",
+  no_red_flags: "No red flags found. This is not a guarantee.",
   incomplete: "Couldn't check this.",
 };
 
