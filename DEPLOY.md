@@ -10,7 +10,7 @@ exist, so you can set things up one step at a time.
 | Website | Cloudflare Pages | 500 deploys a month; static traffic isn't metered |
 | Backend functions and database | Supabase | 500,000 function calls a month, 500 MB database. Free projects pause after about a week with no activity; the Background jobs workflow keeps it active |
 | Screenshot worker | Cloudflare Workers + Browser Run | 10 browser-minutes a day (roughly 100–200 page renders). When used up, that one check shows "couldn't check" |
-| Scheduled jobs | GitHub Actions | This repo is private, so 2,000 Actions minutes a month. Daily agent (~25 min), nightly accuracy, background jobs every 12 hours, health checks and CI use about 1,600 |
+| Scheduled jobs | GitHub Actions | This repo is private, so 2,000 Actions minutes a month. Daily agent (~25 min), nightly accuracy, background jobs every 12 hours, health checks and CI use about 1,600, and scam research about 120 more |
 | Google Safe Browsing | Google | Free, for non-commercial use only. Google sets a default daily quota, shown in the Google Cloud console |
 | Google Web Risk (instead of Safe Browsing) | Google Cloud | Needed if Trustek ever earns money. 100,000 lookups a month free. Needs a billing account on file, but isn't charged under that |
 | Fact Check Tools API, GDELT, crt.sh, RDAP | Google / public | Free |
@@ -90,6 +90,10 @@ This key can read and write everything: keep it only in GitHub secrets.
   To stay inside the free 500 MB database it keeps at most 300,000 addresses, drops ones no list
   has shown for 30 days, and deletes agent training samples after 30 days. For more, run
   **Training burst** (about 21,000 pages in 15 minutes, roughly 100 of the 2,000 free minutes).
+- **Scam research** (Thursday 03:40 India time, about 25 min a week): reads the week's reports of
+  scams in India, argues against each one, and saves what survives in the `scam_findings` table with
+  its sources. It uses a free model that runs on the runner, so it needs no key. Scam addresses named
+  in reports join `blocklist` as `pending` and change nothing until you confirm them.
 - **Background jobs** (every 12 hours): pulls new fact-checks from Indian and international
   fact-checkers into the archive (with meaning-based matching), fingerprints their images, and
   queues new lookalike domains found in certificate logs.

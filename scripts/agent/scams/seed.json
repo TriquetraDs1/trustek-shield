@@ -538,9 +538,7 @@
       "take complete control of WhatsApp accounts without needing password or SIM swaps"
      ],
      "authority": "CERT-In",
-     "lures": [
-      "Hi, check this photo"
-     ],
+     "lures": [],
      "domains": []
     }
    ],
@@ -676,9 +674,7 @@
       "Otherwise, the use of your account may be adversely affected."
      ],
      "authority": "I4C",
-     "lures": [
-      "This is a notification from the Reserve Bank of India (RBI)"
-     ],
+     "lures": [],
      "domains": []
     }
    ],
