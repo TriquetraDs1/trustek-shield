@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from "../net.ts";
+import { fetchWithTimeout, googleError } from "../net.ts";
 import type { Advisory, FetchLike, ScanEnv, Signal } from "../types.ts";
 
 /** Google's own explanation of each threat, which its terms ask warnings to link to. */
@@ -17,14 +17,22 @@ interface Lookup {
   expiresAt: number | null;
 }
 
-/** Google threat lists, through Web Risk (commercial) or Safe Browsing (non-commercial). */
+/**
+ * Google threat lists, through Web Risk (commercial) or Safe Browsing (non-commercial).
+ * With both keys set, Safe Browsing steps in when Web Risk refuses or fails.
+ */
 export async function googleSignal(fetchFn: FetchLike, env: ScanEnv, urls: string[]): Promise<Signal> {
   if (env.WEB_RISK_API_KEY) {
-    return toSignal(
-      await webRiskLookup(fetchFn, env.WEB_RISK_API_KEY, urls),
-      { name: "Google Web Risk", url: "https://cloud.google.com/web-risk" },
-      "https://docs.cloud.google.com/web-risk/docs/advisory",
-    );
+    try {
+      return toSignal(
+        await webRiskLookup(fetchFn, env.WEB_RISK_API_KEY, urls),
+        { name: "Google Web Risk", url: "https://cloud.google.com/web-risk" },
+        "https://docs.cloud.google.com/web-risk/docs/advisory",
+      );
+    } catch (error) {
+      if (!env.SAFE_BROWSING_API_KEY) throw error;
+      console.error("Web Risk failed, using Safe Browsing:", error instanceof Error ? error.message : error);
+    }
   }
   if (env.SAFE_BROWSING_API_KEY) {
     return toSignal(
@@ -43,7 +51,7 @@ async function webRiskLookup(fetchFn: FetchLike, key: string, urls: string[]): P
     const query = new URLSearchParams({ uri: url, key });
     for (const type of ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"]) query.append("threatTypes", type);
     const response = await fetchWithTimeout(fetchFn, `https://webrisk.googleapis.com/v1/uris:search?${query}`);
-    if (!response.ok) throw new Error(`Web Risk returned HTTP ${response.status}`);
+    if (!response.ok) throw await googleError("Web Risk", response);
     const body = (await response.json()) as { threat?: { threatTypes?: string[]; expireTime?: string } };
     types.push(...(body.threat?.threatTypes ?? []));
     const expires = Date.parse(body.threat?.expireTime ?? "");
@@ -71,7 +79,7 @@ async function safeBrowsingLookup(fetchFn: FetchLike, key: string, urls: string[
   const query = new URLSearchParams({ alt: "json", key });
   for (const url of urls) query.append("urls", url);
   const response = await fetchWithTimeout(fetchFn, `https://safebrowsing.googleapis.com/v5/urls:search?${query}`);
-  if (!response.ok) throw new Error(`Safe Browsing returned HTTP ${response.status}`);
+  if (!response.ok) throw await googleError("Safe Browsing", response);
   const body = (await response.json()) as { threats?: Array<{ url?: string; threatTypes?: string[] }>; cacheDuration?: string };
   const seconds = Number.parseFloat(body.cacheDuration ?? "") || 0;
   const lookup = {
