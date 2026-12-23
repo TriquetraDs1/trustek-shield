@@ -1,30 +1,15 @@
 import { useState } from "react";
-import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, CircleDashed, Download, Eye, EyeOff, HelpCircle, Info, Printer, ShieldAlert, ShieldCheck, ShieldQuestion, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isWatched, toggleWatch, type ScanReport } from "@/lib/scan/client";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
 import { AdvisoryLine, HelpBox, ServicesLine, ShareBar } from "@/components/report/ReportExtras";
+import { StatusWord } from "@/components/report/StatusWord";
 import { websiteBrief } from "@/lib/report/brief";
+import { fullLabel, TONE_BAND, VERDICT_STYLES } from "@/lib/report/verdict";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
-
-export const VERDICT_STYLES: Record<Verdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
-  dangerous: { label: "Likely dangerous", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: ShieldAlert },
-  suspicious: { label: "Suspicious", className: "border-highlight/50 bg-highlight/10 text-highlight", bar: "bg-highlight", icon: AlertTriangle },
-  no_red_flags: { label: "No red flags found", className: "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400", bar: "bg-emerald-600", icon: ShieldCheck },
-  incomplete: { label: "Couldn't fully check", className: "border-border bg-muted text-muted-foreground", bar: "bg-muted-foreground", icon: ShieldQuestion },
-};
-
-const STATUS: Record<SignalStatus, { icon: typeof Info; className: string; label: string }> = {
-  danger: { icon: AlertOctagon, className: "text-destructive dark:text-red-400", label: "Danger" },
-  warning: { icon: AlertTriangle, className: "text-highlight", label: "Warning" },
-  info: { icon: Info, className: "text-primary", label: "Note" },
-  ok: { icon: CheckCircle2, className: "text-emerald-600 dark:text-emerald-400", label: "OK" },
-  skipped: { icon: CircleDashed, className: "text-muted-foreground", label: "Not set up" },
-  error: { icon: XCircle, className: "text-muted-foreground", label: "Couldn't check" },
-};
 
 const CATEGORY_LABELS: Record<Signal["category"], string> = {
   reputation: "Threat lists",
@@ -45,37 +30,34 @@ const formatValue = (value: unknown): string => {
 const humanize = (key: string) => key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
 
 export function SignalRow({ signal }: { signal: Signal }) {
-  const status = STATUS[signal.status];
   const details = signal.details ? Object.entries(signal.details) : [];
   return (
-    <li className="flex gap-3 py-4">
-      <status.icon className={cn("mt-0.5 h-5 w-5 shrink-0", status.className)} aria-label={status.label} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <h4 className="font-medium">{signal.label}</h4>
-          {signal.source && (
-            <span className="text-xs text-muted-foreground">
-              Source:{" "}
-              {signal.source.url ? (
-                <a href={signal.source.url} target="_blank" rel="noreferrer noopener" className="underline hover:text-foreground">
-                  {signal.source.name}
-                </a>
-              ) : (
-                signal.source.name
-              )}
-            </span>
-          )}
-        </div>
-        <p className="mt-0.5 text-sm text-muted-foreground">{signal.summary}</p>
+    <li className="gap-4 py-3 sm:grid sm:grid-cols-[6rem_1fr]">
+      <StatusWord status={signal.status} />
+      <div className="min-w-0">
+        <h4 className="font-semibold">{signal.label}</h4>
+        <p className="[overflow-wrap:anywhere]">{signal.summary}</p>
+        {signal.source && (
+          <p className="text-sm text-muted-foreground">
+            Source:{" "}
+            {signal.source.url ? (
+              <a href={signal.source.url} target="_blank" rel="noreferrer noopener" className="underline hover:no-underline">
+                {signal.source.name}
+              </a>
+            ) : (
+              signal.source.name
+            )}
+          </p>
+        )}
         <AdvisoryLine advisory={signal.advisory} />
         {details.length > 0 && (
-          <details className="mt-2 text-sm">
-            <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Evidence</summary>
-            <dl className="mt-2 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1 rounded-md bg-muted/50 p-3 text-xs">
+          <details className="mt-1 text-sm">
+            <summary className="text-muted-foreground hover:text-foreground">Details</summary>
+            <dl className="mt-2 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1 rounded bg-muted p-3">
               {details.map(([key, value]) => (
                 <div key={key} className="contents">
                   <dt className="text-muted-foreground">{humanize(key)}</dt>
-                  <dd className="break-all font-mono">{formatValue(value)}</dd>
+                  <dd className="break-all">{formatValue(value)}</dd>
                 </div>
               ))}
             </dl>
@@ -86,28 +68,14 @@ export function SignalRow({ signal }: { signal: Signal }) {
   );
 }
 
-export function VerdictBanner({ verdict, riskScore, headline, compact = false, style: custom }: { verdict: Verdict; riskScore?: number; headline: string; compact?: boolean; style?: (typeof VERDICT_STYLES)[Verdict] }) {
-  const style = custom ?? VERDICT_STYLES[verdict];
+export function VerdictBanner({ verdict, riskScore, headline, compact = false }: { verdict: Verdict; riskScore: number; headline: string; compact?: boolean }) {
+  const style = VERDICT_STYLES[verdict];
   return (
-    <div className={cn("rounded-lg border p-4", style.className, compact ? "" : "md:p-6")}>
-      <div className="flex items-start gap-3">
-        <style.icon className={cn("shrink-0", compact ? "h-5 w-5" : "h-7 w-7")} />
-        <div className="flex-1">
-          <p className={cn("font-semibold", compact ? "" : "text-xl")}>{style.label}</p>
-          <p className="text-sm text-foreground/80">{headline}</p>
-        </div>
-        {riskScore !== undefined && (
-          <div className="text-right">
-            <p className={cn("font-mono font-semibold", compact ? "text-lg" : "text-3xl")}>{riskScore}</p>
-            <p className="text-xs text-foreground/70">risk / 100</p>
-          </div>
-        )}
-      </div>
-      {riskScore !== undefined && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
-          <div className={cn("h-full rounded-full", style.bar)} style={{ width: `${Math.max(riskScore, 2)}%` }} />
-        </div>
-      )}
+    <div className={cn("rounded", TONE_BAND[style.tone], compact ? "px-4 py-3" : "p-5 sm:p-6")}>
+      <p className={cn("font-display font-extrabold", compact ? "text-xl" : "text-3xl")}>{style.label}</p>
+      {style.caveat && <p className="font-bold">{style.caveat}</p>}
+      <p>{headline}</p>
+      {(style.tone === "danger" || style.tone === "warn") && <p>Risk score: {riskScore} out of 100</p>}
     </div>
   );
 }
@@ -149,7 +117,7 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         <dd className="font-mono">{report.registrableDomain ?? report.hostname}</dd>
         <dt className="text-muted-foreground">When</dt>
         <dd>
-          {new Date(report.checkedAt).toLocaleString()} · {(report.durationMs / 1000).toFixed(1)} s · {report.signals.length} checks
+          {new Date(report.checkedAt).toLocaleString()}, {report.signals.length} checks in {(report.durationMs / 1000).toFixed(1)} seconds
         </dd>
         {report.model && (
           <>
@@ -169,12 +137,11 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         const total = `${group.signals.length} ${group.signals.length === 1 ? "check" : "checks"}`;
         return (
           // Groups with nothing to worry about start closed, so the problems are easy to find.
-          <details key={group.category} open={problems > 0} className="report-group group">
-            <summary className="flex cursor-pointer items-baseline gap-2 border-b border-border pb-2 text-sm">
-              <ChevronRight className="h-4 w-4 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90 print:hidden" aria-hidden="true" />
-              <h3 className="flex-1 font-semibold uppercase tracking-wide text-muted-foreground">{CATEGORY_LABELS[group.category]}</h3>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {total}, {problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns"}
+          <details key={group.category} open={problems > 0} className="report-group">
+            <summary className="border-b-2 border-foreground pb-1">
+              <h3 className="inline text-lg font-bold">{CATEGORY_LABELS[group.category]}</h3>{" "}
+              <span className="text-muted-foreground">
+                ({total}, {problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns"})
               </span>
             </summary>
             <ul className="divide-y divide-border">
@@ -186,17 +153,13 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         );
       })}
 
-      <div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
-        <HelpCircle className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>
-          Automated checks can't prove a site is safe: a brand-new scam can pass every test. If a message pushed you to this link,
-          open the company's site yourself instead. Scanner version {report.version}.
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        No check can prove a site is safe. If a message sent you to this link, open the company's site yourself instead. Scanner version {report.version}.
+      </p>
 
       {!shared && (
         <>
-          <ShareBar tool="website" report={report} verdictLabel={VERDICT_STYLES[report.verdict].label} subject={report.registrableDomain ?? report.hostname} headline={report.headline} />
+          <ShareBar tool="website" report={report} verdictLabel={fullLabel(VERDICT_STYLES[report.verdict])} subject={report.registrableDomain ?? report.hostname} headline={report.headline} />
           <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} signals={report.signals} />
           <ReportSite url={report.finalUrl ?? report.url} flagged={report.verdict === "dangerous" || report.verdict === "suspicious"} />
         </>
@@ -205,15 +168,14 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
       <div className="flex flex-wrap gap-2 print:hidden">
         {!shared && (
           <Button variant="outline" onClick={() => setWatched(toggleWatch(report))}>
-            {watched ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
             {watched ? "Stop watching" : "Watch this site"}
           </Button>
         )}
         <Button variant="outline" onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" /> Print or save as PDF
+          Print or save as PDF
         </Button>
         <Button variant="outline" onClick={download}>
-          <Download className="mr-2 h-4 w-4" /> Download data (JSON)
+          Download data (JSON)
         </Button>
       </div>
     </section>

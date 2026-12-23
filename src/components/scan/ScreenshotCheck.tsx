@@ -1,5 +1,4 @@
 import { ChangeEvent, ClipboardEvent, DragEvent, useEffect, useRef, useState } from "react";
-import { ImageUp, IndianRupee, Loader2, QrCode, ScanText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,6 +8,8 @@ import { readQrCode, type QrFinding } from "@/lib/scan/qr";
 import { readImageText } from "@/lib/scan/ocr";
 import { analyzeText, extractLinks } from "../../../supabase/functions/_shared/scan/text.ts";
 import type { Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
+import { SectionTitle } from "@/components/report/SectionTitle";
+import { Working } from "@/components/ui/working";
 import { ScanReportView, VerdictBanner } from "./ScanReportView";
 import { ReportFeedback } from "./ReportFeedback";
 
@@ -24,7 +25,7 @@ export function combineVerdict(textWeight: number, links: LinkState[]): { verdic
   if (reports.some((r) => r.verdict === "suspicious") || riskScore >= 35) {
     return { verdict: "suspicious", riskScore: Math.max(riskScore, 35), headline: "Several warning signs. Verify with the company directly before doing anything." };
   }
-  return { verdict: "no_red_flags", riskScore, headline: links.length ? "No red flags in the text or links." : "No red flags in the text. No links were found to check." };
+  return { verdict: "no_red_flags", riskScore, headline: links.length ? "Nothing in the text or links looks like a scam we know. New scams often pass, so don't act on this alone." : "Nothing in the text looks like a scam we know, and there were no links to check. That tells you little, so stay careful." };
 }
 
 export function ScreenshotCheck() {
@@ -114,36 +115,28 @@ export function ScreenshotCheck() {
       <div
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDrop}
-        className="flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border p-8 text-center"
+        className="flex flex-col items-start gap-3 rounded border border-dashed border-input p-5 sm:p-6"
       >
-        {image ? (
-          <img src={image} alt="Your screenshot" className="max-h-72 rounded-md border border-border object-contain" />
-        ) : (
-          <ImageUp className="h-8 w-8 text-muted-foreground" />
-        )}
-        <p className="text-sm text-muted-foreground">
-          Drop a screenshot of a message, email or web page here, paste it with Ctrl+V, or
-        </p>
+        {image && <img src={image} alt="Your screenshot" className="max-h-72 border border-border object-contain" />}
+        <p>Drop a screenshot of a message, email or web page here, or paste it with Ctrl+V.</p>
         <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={reading}>
           Choose an image
         </Button>
         <input ref={inputRef} type="file" accept="image/*" className="sr-only" onChange={(e: ChangeEvent<HTMLInputElement>) => void handleFile(e.target.files?.[0])} />
-        <p className="text-xs text-muted-foreground">The text is read on your device. Only the links found are sent for checking.</p>
+        <p className="text-sm text-muted-foreground">The text is read on your device. Only the links found are sent for checking.</p>
       </div>
 
       {reading && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" /> Reading the text in your screenshot… {Math.round(progress * 100)}%
-        </p>
+        <Working>Reading the text in your screenshot… {Math.round(progress * 100)}%</Working>
       )}
-      {error && <p className="text-sm text-destructive dark:text-red-400" role="alert">{error}</p>}
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
 
       {(image || text) && !reading && (
         <div className="space-y-2">
           <Label htmlFor="screenshot-text">Text found (fix any mistakes, then check again)</Label>
-          <Textarea id="screenshot-text" rows={6} value={text} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
+          <Textarea id="screenshot-text" rows={6} value={text} onChange={(e) => setText(e.target.value)} className="font-mono text-sm" />
           <Button type="button" variant="outline" size="sm" onClick={() => void analyze(text)} disabled={!text.trim()}>
-            <ScanText className="mr-2 h-4 w-4" /> Check this text
+            Check this text
           </Button>
         </div>
       )}
@@ -165,47 +158,39 @@ export function ScreenshotCheck() {
               <ReportFeedback tool="screenshot" subject={text.slice(0, 500)} verdict={summary.verdict} />
             </>
           ) : (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-              <Loader2 className="h-4 w-4 animate-spin" /> Checking {links.length} link{links.length === 1 ? "" : "s"}…
-            </p>
+            <Working>Checking {links.length} link{links.length === 1 ? "" : "s"}…</Working>
           )}
 
           {qr && (
             <div>
-              <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">QR code</h3>
+              <SectionTitle>QR code</SectionTitle>
               {qr.upi ? (
-                <div className="flex gap-3 py-3">
-                  <IndianRupee className={cn("mt-0.5 h-5 w-5 shrink-0", upiScam ? "text-destructive dark:text-red-400" : "text-highlight")} />
-                  <div>
-                    <p className="font-medium">
+                <div className="py-3">
+                    <p className={upiScam ? "font-semibold text-destructive" : "font-semibold"}>
                       {upiScam ? "Payment QR code sent as a way to receive money: this is a scam" : "This QR code is a UPI payment request"}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       Scanning it pays {qr.upi.name ? `${qr.upi.name} (${qr.upi.payee})` : qr.upi.payee}
                       {qr.upi.amount ? ` ₹${qr.upi.amount}` : ""}. UPI QR codes and PINs are only ever used to send money, never to receive it.
                     </p>
-                  </div>
                 </div>
               ) : (
-                <div className="flex gap-3 py-3">
-                  <QrCode className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                  <div>
-                    <p className="font-medium">{qr.url ? "QR code opens a link" : "QR code found"}</p>
+                <div className="py-3">
+                    <p className="font-semibold">{qr.url ? "QR code opens a link" : "QR code found"}</p>
                     <p className="break-all font-mono text-sm text-muted-foreground">{qr.raw.slice(0, 300)}</p>
                     {qr.url && <p className="text-sm text-muted-foreground">The link is checked below.</p>}
-                  </div>
                 </div>
               )}
             </div>
           )}
 
           <div>
-            <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Wording</h3>
+            <SectionTitle>Wording</SectionTitle>
             {findings.length ? (
               <ul className="divide-y divide-border">
                 {findings.map((f) => (
                   <li key={f.id} className="py-3">
-                    <p className="font-medium">{f.label}</p>
+                    <p className="font-semibold">{f.label}</p>
                     <p className="text-sm text-muted-foreground">Found: {f.matches.map((m) => `"${m}"`).join(", ")}</p>
                   </li>
                 ))}
@@ -216,17 +201,17 @@ export function ScreenshotCheck() {
           </div>
 
           <div>
-            <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Links</h3>
+            <SectionTitle>Links</SectionTitle>
             {links.length === 0 && <p className="py-3 text-sm text-muted-foreground">No web addresses found in the text.</p>}
             <ul className="divide-y divide-border">
               {links.map((link) => (
                 <li key={link.url} className="py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="break-all font-mono text-sm">{link.url}</span>
-                    {link.status === "pending" && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                    {link.status === "pending" && <span className="text-muted-foreground">Checking…</span>}
                     {link.status === "error" && <span className="text-sm text-muted-foreground">{link.error}</span>}
                     {link.report && (
-                      <Button variant="ghost" size="sm" onClick={() => setOpenReport(openReport === link.url ? null : link.url)}>
+                      <Button variant="outline" size="sm" onClick={() => setOpenReport(openReport === link.url ? null : link.url)}>
                         {openReport === link.url ? "Hide report" : "Full report"}
                       </Button>
                     )}
