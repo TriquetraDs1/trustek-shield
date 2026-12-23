@@ -1,0 +1,17 @@
+name: Rate limit test
+on:
+  push:
+    branches: ["test/rate-limit"]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 30 calls from one address
+        run: |
+          U=https://gdobvqjarplmsfiehuok.supabase.co/functions/v1/scan-url
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null -w "%{http_code} " -X POST $U -H "content-type: application/json" -H "origin: https://trustek-shield.pages.dev" -d '{"url":"not a url"}'
+          done
+          echo
