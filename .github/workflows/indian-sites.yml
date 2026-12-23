@@ -6,7 +6,8 @@ name: Indian sites
 # start this workflow from the Actions tab with that run's id.
 on:
   push:
-    branches-ignore: [main]
+    # Only branches made for a scan. Otherwise any branch that merges main would start one.
+    branches: ["scan/indian-sites*"]
     paths: [scripts/agent/india/run.env]
   workflow_dispatch:
     inputs:
