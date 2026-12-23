@@ -4,6 +4,8 @@ import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck, score
 import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, parsePhone } from "../../supabase/functions/_shared/message/identifiers.ts";
 import { scamTypes } from "../../supabase/functions/_shared/message/scamtypes.ts";
 import { emailHeaderSignals, parseEmail } from "../../supabase/functions/_shared/message/email.ts";
+import { readFacts } from "../../supabase/functions/_shared/message/facts.ts";
+import { evaluate, readCases } from "../../scripts/eval/message-eval.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 
 // No network in these tests: every fetch fails, like an offline machine.
@@ -111,5 +113,57 @@ describe("one-box check", () => {
   it("flags a refund UPI ID as suspicious", async () => {
     const report = await runAutoCheck("refund.desk@ybl", {}, deps);
     expect(report.signals.map((s) => s.id)).toContain("upi-official-name");
+  });
+});
+
+describe("common Indian scams", () => {
+  it("catches every scam message in the test set, with the right type", async () => {
+    const results = await evaluate(readCases("scams"));
+    expect(results.length).toBeGreaterThan(100);
+    expect(results.filter((r) => r.verdict !== "dangerous" || !r.found.includes(r.type)).map((r) => r.text)).toEqual([]);
+  });
+
+  it("warns about scam messages quoted in the news, even when the link or number is left out", async () => {
+    const results = await evaluate(readCases("quoted"));
+    expect(results.length).toBeGreaterThan(5);
+    expect(results.filter((r) => !r.flagged || !r.found.includes(r.type)).map((r) => r.text)).toEqual([]);
+  });
+
+  it("doesn't warn about genuine messages that use the same words", async () => {
+    const results = await evaluate(readCases("genuine"));
+    expect(results.length).toBeGreaterThan(100);
+    expect(results.filter((r) => r.flagged).map((r) => r.text)).toEqual([]);
+  });
+
+  const verdict = async (text: string) => (await runMessageCheck(text, {}, deps)).verdict;
+
+  it("sees through spelling tricks and added safety advice", async () => {
+    expect(await verdict("Dear customer your K.Y.C is pending, a/c will be blocked today. Share 0TP with our officer 9876543210")).toBe("dangerous");
+    expect(await verdict("Your K\u200BYC expired and account is blocked. Click http://sbi-help.top. Never share your OTP with anyone.")).toBe("dangerous");
+  });
+
+  it("tells a real link from a fake one in the same message", async () => {
+    const bill = (link: string) => `Mahadiscom: your bill is overdue. Pay today at ${link} to avoid disconnection.`;
+    expect(await verdict(bill("https://www.mahadiscom.in"))).toBe("no_red_flags");
+    expect(await verdict(bill("https://mahadiscom-pay.top"))).toBe("dangerous");
+    expect(readFacts("see https://www.onlinesbi.sbi and https://wa.me/919876543210")).toMatchObject({ unknownLinks: [], chatLink: true });
+  });
+
+  it("doesn't read a delivery code at the door as a request for an OTP", () => {
+    expect(readFacts("Share OTP 5521 with the delivery agent only after receiving the package.").asksSecret).toBe(false);
+    expect(readFacts("Share the OTP with our agent now").asksSecret).toBe(true);
+  });
+
+  it("explains what the message wants and what happens next", async () => {
+    const report = await runMessageCheck("Aaj raat 9:30 baje aapki bijli kaat di jayegi. Turant sampark kare 9876543217", {}, deps);
+    const type = report.signals.find((s) => s.id === "type-electricity-bill");
+    expect(type?.details?.why).toMatch(/threatens to cut your electricity.*personal mobile number/);
+    expect(report.summary[2]).toMatch(/disconnection warnings from personal numbers/);
+  });
+
+  it("warns about call forwarding codes", async () => {
+    const report = await runMessageCheck("To get your delivery today dial *401*9876543210#", {}, deps);
+    expect(report.signals.map((s) => s.id)).toContain("call-forwarding");
+    expect(report.verdict).toBe("dangerous");
   });
 });
