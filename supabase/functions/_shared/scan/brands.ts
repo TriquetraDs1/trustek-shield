@@ -71,6 +71,9 @@ export const BRANDS: Brand[] = [
   { name: "IRCTC", keyword: "irctc", domains: ["irctc.co.in"] },
   { name: "Income Tax India", keyword: "incometax", domains: ["incometax.gov.in", "incometaxindia.gov.in"] },
   { name: "India Post", keyword: "indiapost", domains: ["indiapost.gov.in"] },
+  { name: "Blue Dart", keyword: "bluedart", domains: ["bluedart.com"] },
+  { name: "Delhivery", keyword: "delhivery", domains: ["delhivery.com"] },
+  { name: "Mahadiscom (MSEDCL)", keyword: "mahadiscom", domains: ["mahadiscom.in"] },
   { name: "Aadhaar / UIDAI", keyword: "uidai", domains: ["uidai.gov.in"] },
 ];
 
