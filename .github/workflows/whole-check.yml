@@ -35,7 +35,14 @@ jobs:
           run-id: 51364245310
           github-token: ${{ github.token }}
           path: real
+      - name: Compare with the version on main
+        run: |
+          git fetch --depth 1 origin main
+          git worktree add ../before FETCH_HEAD
+          ln -s "$PWD/node_modules" ../before/node_modules
+          npx tsx scripts/eval/compare-versions.ts ../before real/indian-sites.json
       - name: Measure
+        if: github.event_name == 'workflow_dispatch'
         env:
           WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}

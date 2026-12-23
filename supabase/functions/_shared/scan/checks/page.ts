@@ -383,6 +383,8 @@ export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, deskt
   const mobile = await fetchPage(fetchFn, startUrl, MOBILE_UA);
   // A server that turned away the second visit (too many requests, a robot check) shows nothing about the site.
   if (mobile.status === 429 || mobile.status === 403 || mobile.status >= 500 || /^https:\/\/(www\.)?google\.[a-z.]+\/sorry\//.test(mobile.finalUrl)) return null;
+  // Company portals send some visitors straight to their staff sign-in. A phone that ends on the real one is safe there.
+  if (/^https:\/\/(login\.microsoftonline\.com|accounts\.google\.com)\//.test(mobile.finalUrl)) return null;
   const differences: string[] = [];
   const desktopDomain = registrableDomainOf(desktop.finalUrl);
   const mobileDomain = registrableDomainOf(mobile.finalUrl);

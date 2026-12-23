@@ -75,6 +75,12 @@ describe("phone and computer versions", () => {
     expect(signal).toMatchObject({ status: "info", weight: 0 });
   });
 
+  it("allows a company portal that sends phones to the real Microsoft or Google sign-in", async () => {
+    const portal = page("https://company.service-now.com/");
+    expect(await cloakingSignal(phoneGoesTo("https://login.microsoftonline.com/common/oauth2"), "https://start.example.com/", portal)).toBeNull();
+    expect((await cloakingSignal(phoneGoesTo("https://login.microsoftonline.com.example.net/"), "https://start.example.com/", portal))?.status).toBe("warning");
+  });
+
   it("still warns when they belong to different owners", async () => {
     const signal = await cloakingSignal(phoneGoesTo("https://other.example.net/"), "https://start.example.com/", page("https://sbi.bank.in/"));
     expect(signal).toMatchObject({ status: "warning", weight: 40 });
