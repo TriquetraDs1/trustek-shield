@@ -18,7 +18,7 @@ describe("recorded real-world cases", () => {
   for (const file of files) {
     const fixture = JSON.parse(readFileSync(join(DIR, file), "utf8")) as Fixture;
     it(`${fixture.label}: ${fixture.input}`, async () => {
-      const report = await runScan(fixture.input, { WEB_RISK_API_KEY: "replay", URLHAUS_AUTH_KEY: "replay" }, {
+      const report = await runScan(fixture.input, { WEB_RISK_API_KEY: "replay" }, {
         fetch: replayFetch(fixture.responses),
         now: () => new Date(fixture.recordedAt),
       });

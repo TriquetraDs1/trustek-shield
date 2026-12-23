@@ -25,7 +25,7 @@ function localScanApi(env: Record<string, string>): Plugin {
   const secret = env.SHARE_SECRET || "local-dev-secret";
   const sign = <T extends object>(report: T) => signReport(report, secret);
   const hash = (value: string) => anonymize(value.toLowerCase(), "local-dev");
-  const scanEnv = { WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY };
+  const scanEnv = { WEB_RISK_API_KEY: env.WEB_RISK_API_KEY };
   const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
     "/api/check-message": async (body) => {
       if (typeof body.text !== "string") throw new Error("Send text.");
@@ -82,7 +82,6 @@ function localScanApi(env: Record<string, string>): Plugin {
         {
           WEB_RISK_API_KEY: env.WEB_RISK_API_KEY,
           SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY,
-          URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY,
           SCREENSHOT_WORKER_URL: env.SCREENSHOT_WORKER_URL,
           SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET,
           USE_MODEL: env.USE_MODEL,
@@ -98,7 +97,7 @@ function localScanApi(env: Record<string, string>): Plugin {
       const str = (v: unknown) => (typeof v === "string" ? v : undefined);
       return sign(await runReviewCheck(
         { text: str(body.text), reviews: Array.isArray(body.reviews) ? body.reviews : undefined, productTitle: str(body.productTitle), pageUrl: str(body.pageUrl), source: body.source === "screenshot" ? "screenshot" : body.source === "extension" ? "extension" : "paste" },
-        { GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL, WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY },
+        { GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL, WEB_RISK_API_KEY: env.WEB_RISK_API_KEY },
         { fetch, store, checkShop: true },
       ));
     },

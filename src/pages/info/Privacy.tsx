@@ -52,7 +52,7 @@ export default function Privacy() {
 
         <h2>Who else sees data</h2>
         <p>
-          To run checks we send the minimum needed to these services: the address you check to Google Web Risk, URLhaus, DNS, domain registries and certificate logs;
+          To run checks we send the minimum needed to these services: the address you check to Google Web Risk, DNS, domain registries and certificate logs;
           keywords and claims to GDELT and Google Fact Check Tools; and, only when that optional feature is on, text or pictures to Google Gemini. Our hosting
           providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>.
         </p>

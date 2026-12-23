@@ -12,7 +12,7 @@ exist, so you can set things up one step at a time.
 | Screenshot worker | Cloudflare Workers + Browser Run | 10 browser-minutes a day (roughly 100–200 page renders). When used up, that one check shows "couldn't check" |
 | Scheduled jobs | GitHub Actions | This repo is private, so 2,000 Actions minutes a month. Nightly accuracy (~15 min) + background jobs every 8 hours (~10 min) use about 1,350 |
 | Google Web Risk | Google Cloud | 100,000 lookups a month free. Needs a billing account on file, but isn't charged under that |
-| Fact Check Tools API, URLhaus, GDELT, crt.sh, RDAP | Google / abuse.ch / public | Free |
+| Fact Check Tools API, GDELT, crt.sh, RDAP | Google / public | Free |
 
 Never paste keys into code, chat or issues. They go only into the GitHub and Supabase settings below.
 
@@ -23,7 +23,6 @@ Never paste keys into code, chat or issues. They go only into the GitHub and Sup
 2. **Cloudflare**: create a free account. Note your Account ID (Workers & Pages overview page).
 3. **Google Cloud**: create a project. Enable **Web Risk API** and **Fact Check Tools API**, then
    create one API key restricted to those two APIs.
-4. **abuse.ch**: sign up at auth.abuse.ch and copy your Auth-Key (for URLhaus).
 
 ## 2. Backend (Supabase)
 
@@ -36,7 +35,6 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 | `SUPABASE_PROJECT_REF` | Variable | The project ref |
 | `WEB_RISK_API_KEY` | Secret | Google API key |
 | `FACTCHECK_API_KEY` | Secret | Same Google API key |
-| `URLHAUS_AUTH_KEY` | Secret | abuse.ch Auth-Key |
 | `CRON_SECRET` | Secret | Any long random string (e.g. from a password manager) |
 | `HASH_SALT` | Secret | Another long random string (used to anonymise reporters) |
 | `GEMINI_API_KEY` | Secret | Optional. Google AI Studio key for the AI summary in Review check (free tier) |
@@ -167,11 +165,9 @@ Weekly loads the Tranco top-sites list and summarises function errors from Supab
 
 ## Before a public launch
 
-- **Data licences**: URLhaus (abuse.ch) data may not be used to train AI models without written
-  consent, and its free access is for not-for-profit use; OpenPhish's free feed allows only limited
-  commercial use and sells ML use. The model training scripts skip both sources (they still test
-  the scanner). Before charging money, get a licence or drop them from live checks too.
-
+- **Data licences**: Trustek doesn't use abuse.ch's URLhaus: it needs a paid licence for commercial
+  use and bars AI training on its data. OpenPhish's free feed allows only limited commercial use and sells ML use. The model training scripts skip it (it still tests the
+  scanner). Before charging money, get an OpenPhish licence or drop it from live checks too.
 - **Accounts**: there are none, and every check works without one. If a feature needs them later, use
   Supabase Auth.
 - Fill in the business details (step 9) so the About, Privacy and Security pages show a real

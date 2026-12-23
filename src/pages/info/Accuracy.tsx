@@ -16,7 +16,7 @@ export default function Accuracy() {
       <Prose>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">How accurate is Website check?</h1>
         <p>
-          Every night, Website check is tested against links that were reported as phishing in the last day (from OpenPhish and URLhaus) and against real sites (a
+          Every night, Website check is tested against links that were reported as phishing in the last day (from the OpenPhish feed) and against real sites (a
           hand-picked list of Indian banks, government and news sites, plus popular sites from the Tranco list). These are the results from the last 90 days,
           published as they come out, good or bad.
         </p>

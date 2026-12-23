@@ -143,12 +143,12 @@ describe("runScan", () => {
       "https://dns.google/resolve": dns("203.0.113.30"),
       "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: daysAgo(3650) }] }),
       "https://crt.sh/": () => json([{ not_before: daysAgo(40).slice(0, 19), issuer_name: "C=US, O=DigiCert Inc, CN=x" }]),
-      "https://urlhaus-api.abuse.ch/": () => json({ query_status: "no_results" }),
+      
       "https://safebrowsing.googleapis.com/": () => json({}),
       "http://example-shop.com/": () => new Response(null, { status: 301, headers: { location: "https://www.example-shop.com/" } }),
       "https://www.example-shop.com/": () => html("<title>Example Shop</title><p>Handmade mugs.</p>"),
     });
-    const report = await runScan("http://example-shop.com", { SAFE_BROWSING_API_KEY: "k", URLHAUS_AUTH_KEY: "k" }, { fetch, now: () => NOW });
+    const report = await runScan("http://example-shop.com", { SAFE_BROWSING_API_KEY: "k" }, { fetch, now: () => NOW });
     expect(report.finalUrl).toBe("https://www.example-shop.com/");
     expect(report.verdict).toBe("no_red_flags");
     expect(report.signals.find((s) => s.id === "redirects")?.status).toBe("ok");

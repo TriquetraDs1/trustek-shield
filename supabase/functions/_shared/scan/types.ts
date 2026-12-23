@@ -57,8 +57,6 @@ export interface ScanEnv {
   SAFE_BROWSING_API_KEY?: string;
   /** Google Cloud Web Risk key. Free up to 100,000 lookups a month; allowed for commercial use. */
   WEB_RISK_API_KEY?: string;
-  /** abuse.ch Auth-Key for URLhaus. Free under fair use. */
-  URLHAUS_AUTH_KEY?: string;
   /** Screenshot worker (workers/screenshot) for comparing pages against real login pages. */
   SCREENSHOT_WORKER_URL?: string;
   SCREENSHOT_WORKER_SECRET?: string;

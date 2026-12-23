@@ -17,7 +17,6 @@ servePost(async (body, request) => {
       GEMINI_API_KEY: Deno.env.get("GEMINI_API_KEY"),
       GEMINI_MODEL: Deno.env.get("GEMINI_MODEL"),
       WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"),
-      URLHAUS_AUTH_KEY: Deno.env.get("URLHAUS_AUTH_KEY"),
     },
     { fetch, store, checkShop: true },
   );

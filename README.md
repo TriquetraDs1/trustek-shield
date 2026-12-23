@@ -46,7 +46,7 @@ The scan engine lives in `supabase/functions/_shared/scan/` and runs in three pl
 
 What it checks, in parallel, each with its own timeout:
 
-- **Threat lists:** Google Web Risk or Safe Browsing, and abuse.ch URLhaus (skipped with a note until keys are set)
+- **Threat lists:** Google Web Risk or Safe Browsing (skipped with a note until the key is set)
 - **The address:** lookalike brand domains (faked letters, brand in subdomain, brand + "login/kyc/verify"), raw IPs, hidden `@` destinations, punycode, deep subdomains, risky TLDs, shorteners, http, odd ports
 - **Domain:** age and registrar via RDAP, DNS, mail setup (MX/SPF/DMARC)
 - **Connection:** redirect chain (followed hop by hop with private-network protection), HTTPS, certificate history from CT logs

@@ -9,7 +9,7 @@ import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
 import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal } from "./checks/page.ts";
-import { googleSignal, urlhausSignal } from "./checks/reputation.ts";
+import { googleSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
 import { parseTarget } from "./url.ts";
@@ -108,7 +108,6 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     domain ? safely("domain-age", "domain", "Domain age", () => domainAgeSignal(fetchFn, domain, now)) : Promise.resolve([]),
     domain ? safely("dns-resolves", "domain", "DNS records", () => dnsSignals(fetchFn, target.hostname, domain)) : Promise.resolve([]),
     domain ? safely("certificate-history", "connection", "Certificate history", () => certificateHistorySignal(fetchFn, domain, now)) : Promise.resolve([]),
-    safely("urlhaus", "reputation", "URLhaus malware list", () => urlhausSignal(fetchFn, env, target.hostname)),
     safely("community", "reputation", "Trustek blocklist and reports", () => communitySignal(deps.store, target.hostname, domain)),
     safely("popularity", "reputation", "How widely used", () => popularitySignal(deps.store, domain, target.platform)),
     isOfficial(domain) ? Promise.resolve([]) : safely("known-scams", "reputation", "Public scam lists", () => knownScamSignal(deps.store, target)),
@@ -207,7 +206,6 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
 /** Which outside services each check depends on, for the "sources that answered" line. */
 const SERVICES: Array<[string, string[]]> = [
   ["Google Web Risk", ["google-threats"]],
-  ["URLhaus", ["urlhaus"]],
   ["Trustek database", ["community", "popularity"]],
   ["Domain registry (RDAP)", ["domain-age"]],
   ["DNS", ["dns-resolves", "email-setup"]],
