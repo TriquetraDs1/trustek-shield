@@ -59,10 +59,18 @@ describe("website report", () => {
   it("shows the short report first and closes evidence groups without problems", () => {
     render(<MemoryRouter><ScanReportView report={scan({ signals: [...signals, signal("page", "ok", { category: "content" })] })} shared /></MemoryRouter>);
     const article = screen.getByRole("article", { name: "paypa1-login.xyz" });
-    expect(within(article).getByText("Dangerous")).toBeInTheDocument();
+    expect(within(article).getByText("Likely dangerous")).toBeInTheDocument();
     expect(within(article).getByRole("heading", { name: "What to do" })).toBeInTheDocument();
     expect(screen.getByText("Domain and registration").closest("details")).toHaveAttribute("open");
     expect(screen.getByText("What's on the page").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("credits Google and never states its warning as certain", () => {
+    const advisory = { text: "Advisory provided by Google", url: "https://developers.google.com/safe-browsing/v4/advisory", learnMore: [] };
+    const brief = websiteBrief(scan({ signals: [signal("google-threats", "danger", { category: "reputation", weight: 100, advisory })] }));
+    expect(brief.answer).toMatch(/suspected/);
+    expect(brief.findings[0].advisory).toEqual(advisory);
+    expect(briefText(brief, "Likely dangerous")).toContain(`(${advisory.text}: ${advisory.url})`);
   });
 
   it("copies as text without live links to the scam", () => {

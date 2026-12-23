@@ -4,7 +4,7 @@ import { Loader2, MessageCircle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageShell } from "@/components/layout/PageShell";
-import { HelpBox } from "@/components/report/ReportExtras";
+import { AdvisoryLine, HelpBox } from "@/components/report/ReportExtras";
 import { useLanguage } from "@/lib/i18n";
 import { checkMessage, saveActivity, shareReport, SITE_URL, type MessageReport } from "@/lib/scan/client";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,8 @@ export default function Simple() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const advisory = report?.links.find((l) => l.advisory)?.advisory;
+
   const sendToFamily = async () => {
     if (!report) return;
     const win = window.open("", "_blank");
@@ -75,7 +77,8 @@ export default function Simple() {
     } catch {
       link = SITE_URL;
     }
-    const message = `${BIG[report.verdict].emoji} Trustek Shield: ${t(`verdict.${report.verdict}`)}\n${t(`advice.${report.verdict}`)}\n${link}`;
+    const credit = advisory ? `\n${advisory.text}: ${advisory.url}` : "";
+    const message = `${BIG[report.verdict].emoji} Trustek Shield: ${t(`verdict.${report.verdict}`)}\n${t(`advice.${report.verdict}`)}${credit}\n${link}`;
     const target = `https://wa.me/?text=${encodeURIComponent(message)}`;
     if (win) win.location.href = target;
     else window.open(target, "_blank", "noopener");
@@ -116,6 +119,7 @@ export default function Simple() {
                 <span aria-hidden="true">{BIG[report.verdict].emoji}</span> {t(`verdict.${report.verdict}`)}
               </p>
               <p className="mt-3 text-xl">{t(`advice.${report.verdict}`)}</p>
+              <AdvisoryLine advisory={advisory} />
             </div>
             <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
             <div className="flex flex-col gap-3 sm:flex-row">

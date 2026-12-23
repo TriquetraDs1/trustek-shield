@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
+import { googleSignal } from "../../supabase/functions/_shared/scan/checks/reputation.ts";
 import { findLookalike } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
 import { analyzeText, extractLinks } from "../../supabase/functions/_shared/scan/text.ts";
 import { isPrivateIp } from "../../supabase/functions/_shared/scan/net.ts";
@@ -127,12 +128,63 @@ describe("runScan", () => {
       "https://dns.google/resolve": dns("203.0.113.20"),
       "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: daysAgo(4000) }] }),
       "https://crt.sh/": () => json([]),
-      "https://safebrowsing.googleapis.com/": () => json({ matches: [{ threatType: "MALWARE" }] }),
+      "https://safebrowsing.googleapis.com/": () => json({ threats: [{ url: "old-hacked-site.com/", threatTypes: ["MALWARE"] }], cacheDuration: "300s" }),
       "https://old-hacked-site.com/": () => html("<title>Recipes</title>"),
     });
     const report = await runScan("old-hacked-site.com", { SAFE_BROWSING_API_KEY: "test" }, { fetch, now: () => NOW });
     expect(report.verdict).toBe("dangerous");
-    expect(report.headline).toMatch(/Known dangerous/);
+    expect(report.headline).toBe("Suspected dangerous site. Don't open it. Advisory provided by Google.");
+  });
+
+  it("asks Safe Browsing v5 in the documented form", async () => {
+    let asked = "";
+    const signal = await googleSignal(async (url) => ((asked = url), json({ cacheDuration: "300s" })), { SAFE_BROWSING_API_KEY: "k&y" }, ["https://a.com/?x=1&y=2", "https://b.com/"]);
+    const url = new URL(asked);
+    expect(url.origin + url.pathname).toBe("https://safebrowsing.googleapis.com/v5/urls:search");
+    expect(url.searchParams.getAll("urls")).toEqual(["https://a.com/?x=1&y=2", "https://b.com/"]);
+    expect(url.searchParams.get("alt")).toBe("json");
+    expect(url.searchParams.get("key")).toBe("k&y");
+    expect(signal).toMatchObject({ status: "ok", source: { name: "Google Safe Browsing" } });
+    expect(signal.advisory).toBeUndefined();
+  });
+
+  it("words Google warnings the way Google's terms ask", async () => {
+    const signal = await googleSignal(async () => json({ threats: [{ url: "bad.com/", threatTypes: ["SOCIAL_ENGINEERING", "MALWARE"] }], cacheDuration: "300s" }), { SAFE_BROWSING_API_KEY: "k" }, ["https://bad.com/"]);
+    expect(signal.status).toBe("danger");
+    expect(signal.summary).toBe("Google lists this site as suspected phishing or scam and malware. It may be unsafe to open.");
+    expect(signal.advisory).toMatchObject({ text: "Advisory provided by Google", url: expect.stringContaining("/advisory") });
+    expect(signal.advisory!.learnMore.map((l) => l.label)).toEqual(["About phishing", "About malware"]);
+    expect(Date.parse(signal.advisory!.expiresAt!)).toBeGreaterThan(Date.now());
+  });
+
+  it("says why Google refused, without the key or project", async () => {
+    const refused = async () => json({ error: { status: "PERMISSION_DENIED", message: "project 123 key abc", details: [{ reason: "BILLING_DISABLED" }] } }, 403);
+    await expect(googleSignal(refused, { WEB_RISK_API_KEY: "k" }, ["https://a.com/"])).rejects.toThrow(/^Web Risk returned HTTP 403 \(BILLING_DISABLED\)$/);
+  });
+
+  it("uses Safe Browsing when Web Risk fails and both keys are set", async () => {
+    const fetch = async (url: string) => (url.includes("webrisk") ? json({}, 403) : json({ threats: [{ url: "bad.com/", threatTypes: ["MALWARE"] }], cacheDuration: "300s" }));
+    const signal = await googleSignal(fetch, { WEB_RISK_API_KEY: "k", SAFE_BROWSING_API_KEY: "k" }, ["https://bad.com/"]);
+    expect(signal).toMatchObject({ status: "danger", source: { name: "Google Safe Browsing" } });
+  });
+
+  it("ignores entries with threat types it doesn't know", async () => {
+    const signal = await googleSignal(async () => json({ threats: [{ url: "x.com/", threatTypes: ["MALWARE", "SOMETHING_NEW"] }] }), { SAFE_BROWSING_API_KEY: "k" }, ["https://x.com/"]);
+    expect(signal.status).toBe("ok");
+  });
+
+  it("reuses a Safe Browsing answer until it expires, and never reuses a failure", async () => {
+    let calls = 0;
+    const reply = [json({}, 503), json({ cacheDuration: "300s" }), json({ cacheDuration: "0s" }), json({})];
+    const fetch = async () => reply[calls++];
+    const env = { SAFE_BROWSING_API_KEY: "k" };
+    await expect(googleSignal(fetch, env, ["https://a.com/"])).rejects.toThrow("Safe Browsing returned HTTP 503");
+    await googleSignal(fetch, env, ["https://a.com/"]);
+    await googleSignal(fetch, env, ["https://a.com/"]);
+    expect(calls).toBe(2);
+    await googleSignal(fetch, env, ["https://b.com/"]);
+    await googleSignal(fetch, env, ["https://b.com/"]);
+    expect(calls).toBe(4);
   });
 
   it("finds no red flags on an established site", async () => {

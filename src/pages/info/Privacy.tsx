@@ -8,7 +8,7 @@ export default function Privacy() {
     <PageShell title="Privacy policy">
       <Prose>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">Privacy policy</h1>
-        <p>Last updated 21 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
+        <p>Last updated 23 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
 
         <h2>The short version</h2>
         <ul>
@@ -52,7 +52,7 @@ export default function Privacy() {
 
         <h2>Who else sees data</h2>
         <p>
-          To run checks we send the minimum needed to these services: the address you check to Google Web Risk, DNS, domain registries and certificate logs;
+          To run checks we send the minimum needed to these services: the address you check to Google (Safe Browsing or Web Risk), DNS, domain registries and certificate logs;
           keywords and claims to GDELT and Google Fact Check Tools; and, only when that optional feature is on, text or pictures to Google Gemini. Our hosting
           providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>.
         </p>
