@@ -1,4 +1,8 @@
 import { createRoot } from "react-dom/client";
+import "@fontsource/mukta/400.css";
+import "@fontsource/mukta/600.css";
+import "@fontsource/mukta/700.css";
+import "@fontsource-variable/anek-latin/wght.css";
 import App from "./App.tsx";
 import "./index.css";
 import { ThemeProvider } from "./components/ThemeProvider";
@@ -13,7 +17,7 @@ try {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <ThemeProvider defaultTheme="dark" storageKey="trustek-theme">
+  <ThemeProvider defaultTheme="system" storageKey="trustek-theme">
     <LanguageProvider>
       <App />
     </LanguageProvider>

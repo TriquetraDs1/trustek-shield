@@ -1,17 +1,16 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Newspaper } from "lucide-react";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { loadHistory, saveActivity, saveToHistory, scanUrl, type HistoryEntry, type ScanReport } from "@/lib/scan/client";
 import { looksLikeNews } from "@/lib/scan/news-hint";
-import { ScanReportView, VERDICT_STYLES } from "./ScanReportView";
+import { SectionTitle } from "@/components/report/SectionTitle";
+import { Working } from "@/components/ui/working";
+import { fullLabel, TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
+import { ScanReportView } from "./ScanReportView";
 import { ScreenshotCheck } from "./ScreenshotCheck";
-
-const STEPS = ["Checking threat lists", "Looking up the domain's registration", "Following redirects", "Reading the page"];
 
 export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) {
   const [url, setUrl] = useState(initialUrl);
@@ -29,7 +28,7 @@ export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) 
       const result = await scanUrl(target);
       setReport(result);
       saveToHistory(result);
-      saveActivity({ tool: "website", subject: result.url, verdict: result.verdict, verdictLabel: VERDICT_STYLES[result.verdict].label, checkedAt: result.checkedAt });
+      saveActivity({ tool: "website", subject: result.url, verdict: result.verdict, verdictLabel: fullLabel(VERDICT_STYLES[result.verdict]), checkedAt: result.checkedAt });
       setHistory(loadHistory());
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
@@ -45,7 +44,6 @@ export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) 
       void run(initialUrl);
     }
     // Run once for a link that came with the page address.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialUrl]);
 
   const newsHint = report ? looksLikeNews(report.finalUrl ?? report.url) : url ? looksLikeNews(url) : false;
@@ -77,32 +75,23 @@ export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) 
               required
             />
             <Button type="submit" disabled={loading} className="sm:w-32">
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Check"}
+              {loading ? "Checking…" : "Check"}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">Checking doesn't open the site on your device.</p>
+          <p className="text-sm text-muted-foreground">Checking doesn't open the site on your device.</p>
         </form>
 
-        {loading && (
-          <ul className="space-y-2 text-sm text-muted-foreground" role="status">
-            {STEPS.map((step) => (
-              <li key={step} className="flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" /> {step}…
-              </li>
-            ))}
-          </ul>
-        )}
+        {loading && <Working>Looking at the address, its registration, the scam lists and the page itself…</Working>}
         {error && (
-          <p className="text-sm text-destructive dark:text-red-400" role="alert">
+          <p className="text-sm text-destructive" role="alert">
             {error}
           </p>
         )}
         {newsHint && !loading && (
-          <div className="flex items-start gap-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm print:hidden">
-            <Newspaper className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div className="border-l-4 border-marigold pl-4 print:hidden">
             <p>
               This looks like a news article. Website check tells you if the site is safe to open; to see whether the story itself holds up,{" "}
-              <Link className="font-medium text-primary underline" to={`/tools/fake-news?url=${encodeURIComponent(report?.url ?? url)}`}>
+              <Link className="font-semibold text-primary underline" to={`/tools/fake-news?url=${encodeURIComponent(report?.url ?? url)}`}>
                 check it with News check
               </Link>
               .
@@ -113,16 +102,14 @@ export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) 
 
         {!loading && history.length > 0 && (
           <div className="print:hidden">
-            <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Recent checks on this device</h3>
+            <SectionTitle>Recent checks on this device</SectionTitle>
             <ul className="divide-y divide-border">
               {history.map((entry) => (
                 <li key={entry.url} className="flex items-center justify-between gap-4 py-2 text-sm">
                   <button type="button" className="truncate text-left font-mono hover:underline" onClick={() => void run(entry.url)}>
                     {entry.url}
                   </button>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {VERDICT_STYLES[entry.verdict].label} · {entry.riskScore}
-                  </span>
+                  <span className={`shrink-0 ${TONE_TEXT[VERDICT_STYLES[entry.verdict].tone]}`}>{VERDICT_STYLES[entry.verdict].label}</span>
                 </li>
               ))}
             </ul>

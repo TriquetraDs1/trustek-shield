@@ -1,6 +1,5 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { ImageIcon, Loader2, Phone, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,12 +11,11 @@ import { readQrCode } from "@/lib/scan/qr";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
 import { messageBrief } from "@/lib/report/brief";
 import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
-import { ScanReportView, SignalRow, VERDICT_STYLES } from "./ScanReportView";
+import { SectionTitle } from "@/components/report/SectionTitle";
+import { Working } from "@/components/ui/working";
+import { fullLabel, TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
+import { ScanReportView, SignalRow } from "./ScanReportView";
 import { ReportNumberForm } from "./ReportNumberForm";
-
-const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-  <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
-);
 
 export function MessageReportView({ report, shared = false }: { report: MessageReport; shared?: boolean }) {
   if (report.kind === "link" && report.website) return <ScanReportView report={report.website} shared={shared} />;
@@ -38,11 +36,11 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
           <ul className="divide-y divide-border text-sm">
             {report.links.map((link) => (
               <li key={link.url} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <span className="break-all font-mono text-xs">{link.url}</span>
+                <span className="break-all font-mono text-sm">{link.url}</span>
                 <span className="flex items-center gap-3">
-                  <span className={`rounded-full border px-2 py-0.5 text-xs ${VERDICT_STYLES[link.verdict].className}`}>{VERDICT_STYLES[link.verdict].label}</span>
+                  <span className={TONE_TEXT[VERDICT_STYLES[link.verdict].tone]}>{fullLabel(VERDICT_STYLES[link.verdict])}</span>
                   {!shared && (
-                    <Link className="text-xs text-primary underline" to={`/tools/website-scanner?url=${encodeURIComponent(link.url)}`}>
+                    <Link className="text-sm text-primary underline" to={`/tools/website-scanner?url=${encodeURIComponent(link.url)}`}>
                       Full report
                     </Link>
                   )}
@@ -60,7 +58,7 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
             {report.identifiers.map((id) => (
               <li key={id.display} className="flex items-center justify-between gap-2 py-3">
                 <span className="font-mono">{id.display}</span>
-                <span className="text-xs text-muted-foreground">{id.reporters ? `Reported by ${id.reporters}` : "No reports yet"}</span>
+                <span className="text-sm text-muted-foreground">{id.reporters ? `Reported by ${id.reporters}` : "Not reported to us yet"}</span>
               </li>
             ))}
           </ul>
@@ -78,15 +76,15 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
         </div>
       )}
 
-      <p className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Your message isn't stored. Only the scam type found (like "fake KYC") is counted for the Scam alerts page. Checker version {report.version}.
       </p>
 
       {!shared && (
-        <ShareBar tool="message" report={report} verdictLabel={style.label} subject={report.kind === "identifier" ? report.identifiers[0]?.display ?? "" : "a message"} headline={report.headline} />
+        <ShareBar tool="message" report={report} verdictLabel={fullLabel(style)} subject={report.kind === "identifier" ? report.identifiers[0]?.display ?? "" : "a message"} headline={report.headline} />
       )}
       <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
-        <Printer className="mr-2 h-4 w-4" /> Print or save as PDF
+        Print or save as PDF
       </Button>
     </section>
   );
@@ -104,7 +102,7 @@ function useCheck() {
       const result = await checkMessage(kind, text);
       setReport(result);
       const subject = result.kind === "identifier" ? result.identifiers[0]?.display ?? text.slice(0, 40) : text.replace(/\s+/g, " ").slice(0, 60);
-      saveActivity({ tool: "message", subject, verdict: result.verdict, verdictLabel: VERDICT_STYLES[result.verdict].label, checkedAt: result.checkedAt });
+      saveActivity({ tool: "message", subject, verdict: result.verdict, verdictLabel: fullLabel(VERDICT_STYLES[result.verdict]), checkedAt: result.checkedAt });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -159,15 +157,16 @@ export function MessageCheck() {
           <Textarea id="msg" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the message here. Links, phone numbers and UPI IDs in it are checked too." required />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={message.loading || ocr !== null}>
-              {message.loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Check message
+              {message.loading ? "Checking…" : "Check message"}
             </Button>
-            <Label htmlFor="msg-image" className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input px-3 py-2 text-sm font-medium hover:bg-muted">
-              <ImageIcon className="h-4 w-4" /> {ocr !== null ? `Reading… ${Math.round(ocr * 100)}%` : "Use a screenshot"}
+            <Label htmlFor="msg-image" className="flex h-11 cursor-pointer items-center rounded border border-input px-5 hover:bg-muted">
+              {ocr !== null ? `Reading… ${Math.round(ocr * 100)}%` : "Use a screenshot"}
             </Label>
             <input id="msg-image" type="file" accept="image/*" className="sr-only" onChange={(e) => void onImage(e.target.files?.[0])} />
           </div>
-          <p className="text-xs text-muted-foreground">Screenshots are read on your device. The message isn't stored.</p>
+          <p className="text-sm text-muted-foreground">Screenshots are read on your device. The message isn't stored.</p>
         </form>
+        {message.loading && <Working>Reading it and checking every link and number inside…</Working>}
         {message.error && <p className="text-sm text-destructive" role="alert">{message.error}</p>}
         {message.report && <MessageReportView report={message.report} />}
       </TabsContent>
@@ -177,9 +176,10 @@ export function MessageCheck() {
           <Label htmlFor="email-raw">The email</Label>
           <Textarea id="email-raw" rows={9} value={emailText} onChange={(e) => setEmailText(e.target.value)} placeholder="Paste the email. For the sender checks, paste the full original: in Gmail open the email, ⋮ menu → Show original → Copy to clipboard." required />
           <Button type="submit" disabled={email.loading}>
-            {email.loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Check email
+            {email.loading ? "Checking…" : "Check email"}
           </Button>
         </form>
+        {email.loading && <Working>Reading it and checking every link and number inside…</Working>}
         {email.error && <p className="text-sm text-destructive" role="alert">{email.error}</p>}
         {email.report && <MessageReportView report={email.report} />}
       </TabsContent>
@@ -190,10 +190,11 @@ export function MessageCheck() {
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input id="identifier" value={value} onChange={(e) => setValue(e.target.value)} placeholder="+91 98765 43210 or name@okaxis" autoComplete="off" required />
             <Button type="submit" disabled={number.loading} className="sm:w-32">
-              {number.loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Phone className="mr-2 h-4 w-4" /> Check</>}
+              {number.loading ? "Checking…" : "Check"}
             </Button>
           </div>
         </form>
+        {number.loading && <Working>Reading it and checking every link and number inside…</Working>}
         {number.error && <p className="text-sm text-destructive" role="alert">{number.error}</p>}
         {number.report && <MessageReportView report={number.report} />}
         <ReportNumberForm defaultValue={value} />

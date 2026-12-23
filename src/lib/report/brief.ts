@@ -94,7 +94,8 @@ const LINK_ACTIONS: Record<Verdict, string[]> = {
   ],
   no_red_flags: [
     "Check that the address is exactly the one you expected.",
-    "If a message rushed you here, open the company's site yourself. No check can prove a site is safe.",
+    "If a message rushed you here, open the company's site yourself.",
+    "Don't share an OTP, a PIN or a card number just because this check found nothing.",
   ],
   incomplete: ["Treat the link with care until it can be checked.", "Try again in a few minutes."],
 };
@@ -114,16 +115,18 @@ export function websiteBrief(report: ScanReport): ReportBrief {
   const answers: Record<Verdict, string> = {
     dangerous: advisory ? "Google lists this site as suspected of being dangerous. Don't open it." : known ? "This site is on a list of known dangerous sites. Don't open it." : "This is very likely a scam site. Don't enter any details.",
     suspicious: "This site shows warning signs of a scam. Don't trust it with your details.",
-    no_red_flags: findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam.",
+    no_red_flags: findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam. New scam sites often pass every check, so decide for yourself before you log in or pay.",
     incomplete: "Too many checks failed, so we can't give a verdict yet.",
   };
   const redirected = report.finalUrl && hostOf(report.finalUrl) !== hostOf(report.url) ? hostOf(report.finalUrl) : null;
+  // Without Google's list a clean result rests on much less, so say so next to it.
+  const weakened = report.verdict === "no_red_flags" && report.signals.some((s) => s.id === "google-threats" && (s.status === "error" || s.status === "skipped")) && "Google's list of dangerous sites didn't answer this time, so this result is weaker than usual.";
   return {
     title: "Website check report",
     subject: report.hostname,
     checkedAt: report.checkedAt,
     answer: answers[report.verdict],
-    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`].filter(Boolean).join(" "),
+    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, weakened].filter(Boolean).join(" "),
     findingsTitle: report.verdict === "dangerous" || report.verdict === "suspicious" ? "Why we think so" : "Worth a look",
     findings,
     // Clean results next to a "dangerous" verdict would only be misread as reassurance.
@@ -156,7 +159,11 @@ export function messageBrief(report: MessageReport): ReportBrief {
   const answers: Record<Verdict, string> = {
     dangerous: `This ${what} is very likely a scam. Don't reply, click, call back or pay.`,
     suspicious: `This ${what} has warning signs of a scam.`,
-    no_red_flags: `We didn't find signs of a scam in this ${what}.`,
+    // Most scam numbers have never been reported here, so a clean lookup says very little.
+    no_red_flags:
+      report.kind === "identifier"
+        ? `Nobody has reported this ${what} to us. Most scam numbers and IDs are never reported, so this tells you very little.`
+        : `We didn't find signs of a scam in this ${what}. A new or carefully written scam can still look like this.`,
     incomplete: `We couldn't check this ${what}.`,
   };
 
@@ -164,7 +171,7 @@ export function messageBrief(report: MessageReport): ReportBrief {
   if (type) context.push(`It matches a scam we know: ${type.label}.`);
   if (report.links.length) {
     const bad = report.links.filter((l) => l.verdict === "dangerous" || l.verdict === "suspicious").length;
-    context.push(`We checked ${plural(report.links.length, "link")} in it and ${bad ? `${bad} ${bad === 1 ? "looks" : "look"} unsafe` : "found no red flags"}.`);
+    context.push(`We checked ${plural(report.links.length, "link")} in it and ${bad ? `${bad} ${bad === 1 ? "looks" : "look"} unsafe` : "found no warning signs"}.`);
   }
   if (report.identifiers.length) {
     const reported = report.identifiers.filter((i) => i.reporters > 0).length;

@@ -1,74 +1,44 @@
-import type { LucideIcon } from "lucide-react";
-import { Globe, MessageSquareWarning, Newspaper, Star } from "lucide-react";
-
 export interface Tool {
   slug: string;
   title: string;
+  /** What it does, in one or two sentences. */
   description: string;
-  icon: LucideIcon;
-  color: string;
-  /** What the check will look at, shown on the landing page. */
-  checks: string;
-  inputLabel: string;
-  inputPlaceholder: string;
-  /** Whether the tool works yet. */
-  status: "beta" | "in_development";
-  /** "url" renders a single-line URL field, "text" renders a textarea. */
-  inputType: "url" | "text";
+  titleHi: string;
+  descriptionHi: string;
+  /** Not part of the main promise (links and messages), so it is listed after it. */
+  extra?: boolean;
 }
 
 export const tools: Tool[] = [
   {
     slug: "message-check",
-    status: "beta",
     title: "Message check",
-    description: "Check an SMS, WhatsApp message, email, phone number or UPI ID.",
-    icon: MessageSquareWarning,
-    color: "text-primary",
-    checks:
-      "Paste a message or a screenshot. It spots fake KYC, electricity, parcel, job and 'digital arrest' scams, checks every link, phone number and UPI ID inside, and tells you who really sent an email.",
-    inputLabel: "Message",
-    inputPlaceholder: "Paste the message...",
-    inputType: "text",
-  },
-  {
-    slug: "fake-news",
-    status: "beta",
-    title: "News check",
-    description: "See whether a news story holds up before you share it.",
-    icon: Newspaper,
-    color: "text-primary",
-    checks:
-      "Paste an article or its link. It looks up the outlet's track record, whether fact-checkers have covered the claim, and whether other outlets report the same story.",
-    inputLabel: "Article link or text",
-    inputPlaceholder: "Paste a news article or its link...",
-    inputType: "text",
+    description: "For an SMS, a WhatsApp forward, an email, a phone number or a UPI ID. Looks for known scam wording and checks every link and number inside.",
+    titleHi: "मैसेज की जाँच",
+    descriptionHi: "SMS, WhatsApp मैसेज, ईमेल, फ़ोन नंबर या UPI ID के लिए। धोखे वाली भाषा और अंदर के हर लिंक और नंबर को जाँचता है।",
   },
   {
     slug: "website-scanner",
-    status: "beta",
     title: "Website check",
-    description: "Check a link before you log in or pay.",
-    icon: Globe,
-    color: "text-primary",
-    checks:
-      "Paste a link. It checks the domain's age, its certificate, lookalike spellings of well-known brands, and known phishing and malware lists.",
-    inputLabel: "Website address",
-    inputPlaceholder: "https://example.com",
-    inputType: "url",
+    description: "For a link, before you log in or pay. Looks at how old the site is, whether it copies a known brand, and whether it's on a list of scam sites.",
+    titleHi: "वेबसाइट की जाँच",
+    descriptionHi: "लॉगिन या भुगतान से पहले किसी लिंक के लिए। देखता है कि साइट कितनी पुरानी है, किसी जाने-माने ब्रांड की नकल तो नहीं, और धोखे वाली साइटों की सूची में तो नहीं।",
+  },
+  {
+    slug: "fake-news",
+    extra: true,
+    title: "News check",
+    description: "For a story or a forward, before you share it. Finds what fact-checkers have said about it and who else is reporting it.",
+    titleHi: "खबर की जाँच",
+    descriptionHi: "किसी खबर या फ़ॉरवर्ड को शेयर करने से पहले। बताता है कि फ़ैक्ट-चेकर्स ने क्या कहा और यह खबर और कहाँ छपी है।",
   },
   {
     slug: "review-analyzer",
-    status: "beta",
+    extra: true,
     title: "Review check",
-    description: "Spot reviews that were written to mislead.",
-    icon: Star,
-    color: "text-primary",
-    checks:
-      "Paste or screenshot a batch of reviews. It flags copied wording, bursts of 5-star reviews, free-product and paid reviews, and gives a rating without the suspicious ones.",
-    inputLabel: "Review text",
-    inputPlaceholder: "Paste one or more reviews...",
-    inputType: "text",
+    description: "For a batch of product reviews, before you buy. Points out copied and paid reviews, and works out the rating without them.",
+    titleHi: "रिव्यू की जाँच",
+    descriptionHi: "ख़रीदने से पहले प्रोडक्ट के रिव्यू के लिए। कॉपी किए हुए और पैसे देकर लिखवाए रिव्यू बताता है, और उनके बिना रेटिंग निकालता है।",
   },
 ];
 

@@ -22,9 +22,17 @@ describe("routing", () => {
 
   it("never asks for a password", async () => {
     const { container } = renderAt("/");
-    await userEvent.click(await screen.findByRole("link", { name: "Start a check" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Your recent checks" }));
     expect(window.location.pathname).toBe("/dashboard");
     expect(container.querySelector("input[type=password]")).toBeNull();
+  });
+
+  it("takes what you paste on the home page to the check without putting it in the address", async () => {
+    renderAt("/");
+    await userEvent.type(await screen.findByLabelText("Link, message, phone number or UPI ID"), "my private message");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByDisplayValue("my private message")).toBeInTheDocument();
+    expect(window.location.href).not.toContain("private");
   });
 
   it("opens a tool page from the dashboard", async () => {
@@ -36,6 +44,6 @@ describe("routing", () => {
 
   it("shows the 404 page for an unknown tool", async () => {
     renderAt("/tools/does-not-exist");
-    expect(await screen.findByText("Oops! Page not found")).toBeInTheDocument();
+    expect(await screen.findByText("We can't find that page")).toBeInTheDocument();
   });
 });
