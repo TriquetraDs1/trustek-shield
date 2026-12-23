@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { ImageIcon, Loader2, Phone } from "lucide-react";
+import { ImageIcon, Loader2, Phone, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,8 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { checkMessage, saveActivity, type MessageReport } from "@/lib/scan/client";
 import { readImageText } from "@/lib/scan/ocr";
 import { readQrCode } from "@/lib/scan/qr";
-import { HelpBox, ShareBar, SummaryBox } from "@/components/report/ReportExtras";
-import { ScanReportView, SignalRow, VERDICT_STYLES, VerdictBanner } from "./ScanReportView";
+import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
+import { messageBrief } from "@/lib/report/brief";
+import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
+import { ScanReportView, SignalRow, VERDICT_STYLES } from "./ScanReportView";
 import { ReportNumberForm } from "./ReportNumberForm";
 
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
@@ -25,9 +27,10 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
   const signals = [...report.signals].sort((a, b) => order[a.status] - order[b.status]);
   return (
     <section aria-label="Message report" className="space-y-6">
-      <VerdictBanner verdict={report.verdict} riskScore={report.riskScore} headline={report.headline} />
-      <SummaryBox lines={report.summary} />
+      <ReportBrief brief={messageBrief(report)} style={style} riskScore={report.riskScore} />
       <HelpBox show={flagged} />
+
+      {(report.links.length > 0 || report.identifiers.length > 0 || signals.length > 0) && <EvidenceHeading />}
 
       {report.links.length > 0 && (
         <div>
@@ -82,6 +85,9 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
       {!shared && (
         <ShareBar tool="message" report={report} verdictLabel={style.label} subject={report.kind === "identifier" ? report.identifiers[0]?.display ?? "" : "a message"} headline={report.headline} />
       )}
+      <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
+        <Printer className="mr-2 h-4 w-4" /> Print or save as PDF
+      </Button>
     </section>
   );
 }
