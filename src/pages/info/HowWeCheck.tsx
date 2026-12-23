@@ -6,6 +6,7 @@ const SOURCES: Array<{ name: string; url: string; used: string; licence: string 
   { name: "Google Web Risk", url: "https://cloud.google.com/web-risk", used: "The same lists for commercial use. Replaces Safe Browsing when it's set up", licence: "Google Cloud terms; commercial use allowed" },
   { name: "Phishing.Database", url: "https://github.com/Phishing-Database/Phishing.Database", used: "Reported phishing addresses (Website check, training)", licence: "MIT" },
   { name: "OpenPhish community feed", url: "https://openphish.com/phishing_feeds.html", used: "Newly reported phishing addresses (Website check, accuracy tests; never model training)", licence: "Free community feed, limited commercial use" },
+  { name: "The Block List Project", url: "https://github.com/blocklistproject/Lists", used: "Listed phishing, scam, fraud and betting addresses, refreshed daily (Website check)", licence: "Unlicense (public domain)" },
   { name: "RDAP domain registries", url: "https://about.rdap.org", used: "When a domain was registered", licence: "Public registration data" },
   { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves, its mail setup, ownership proofs for businesses", licence: "Free public service" },
   { name: "crt.sh and Cert Spotter (SSLMate)", url: "https://crt.sh", used: "Certificate history and new lookalike domains", licence: "Public Certificate Transparency logs" },

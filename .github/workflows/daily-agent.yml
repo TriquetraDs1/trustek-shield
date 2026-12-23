@@ -1,12 +1,17 @@
-name: Training agent
+name: Daily agent
 
-# Three times a day until 29 December 2026: collects about 1,100 links, saves scam addresses to
-# the database, and retrains. Better models arrive as a pull request; nothing changes the scanner
-# until someone merges it. To keep it running longer, change LAST_DAY.
+# Every day, for as long as Trustek runs:
+#  1. Lists: saves up to 50,000 addresses from today's public phishing, scam, fraud and betting
+#     lists into known_scams (no pages opened), and trims old ones to stay inside the free database.
+#  2. Scan: opens about 4,000 pages (3,000 listed scam links, 1,000 real sites), saves the results
+#     as training samples, retrains the Website check model, and proposes it as a pull request
+#     only if it beats the current one on sites kept out of training. Mondays also retrain the
+#     address model. Nothing changes the live scanner until someone merges.
+#  3. News: adds the last few days' fact-checks to the archive News check searches.
+# About 25 runner minutes a day, which fits GitHub's free 2,000 a month with the other jobs.
 on:
   schedule:
-    - cron: "40 1 * * *" # 07:10 India time, also retrains the address model
-    - cron: "40 9,17 * * *" # 15:10 and 23:10 India time
+    - cron: "40 20 * * *" # 02:10 India time
   workflow_dispatch:
     inputs:
       address_model:
@@ -19,36 +24,16 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: training-agent
+  group: daily-agent
 
 env:
-  FIRST_DAY: "2026-12-22"
-  LAST_DAY: "2026-12-29"
-  GOAL: "20000"
+  SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
 jobs:
-  check:
+  lists:
     runs-on: ubuntu-latest
-    outputs:
-      go: ${{ steps.date.outputs.go }}
-    steps:
-      - id: date
-        run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%F)" \> "$LAST_DAY" ]; then
-            echo "::notice::Finished on $LAST_DAY."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  train:
-    needs: check
-    if: needs.check.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    env:
-      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,16 +41,33 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Collect and scan links
-        run: npx tsx scripts/agent/collect.ts --scams 900 --real 200 --since "$FIRST_DAY" --goal "$GOAL"
+      - name: Save today's listed scam, fraud and betting addresses
+        run: npx tsx scripts/agent/list-scams.ts --max 50000
+
+  scan:
+    needs: lists
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Open and scan pages
+        run: npx tsx scripts/agent/collect.ts --scams 3000 --real 1000 --concurrency 32 --skip-known false
       - name: Retrain the scoring model
         run: npx tsx scripts/train/train-website-model.ts
       - name: Retrain the address model
-        if: github.event.schedule == '40 1 * * *' || inputs.address_model
+        # Mondays (India time), or when asked.
+        if: inputs.address_model || github.event_name == 'schedule'
         continue-on-error: true
         env:
           MAX_REAL: "500000" # Fits in the runner's memory
         run: |
+          if [ "${{ inputs.address_model }}" != "true" ] && [ "$(TZ=Asia/Kolkata date +%u)" != "1" ]; then echo "Not Monday"; exit 0; fi
           mkdir -p "$RUNNER_TEMP/lists/scam" "$RUNNER_TEMP/lists/real" "$RUNNER_TEMP/lists/held"
           cd "$RUNNER_TEMP/lists"
           db=https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master
@@ -93,9 +95,24 @@ jobs:
         uses: peter-evans/create-pull-request@v7
         with:
           branch: automation/training-agent
-          title: Use the training agent's better models
-          commit-message: Use the training agent's better models
-          body: The training agent found a model that did better on links kept out of training. The numbers are in the run summary. Merging updates the live site.
+          title: Use the daily agent's better models
+          commit-message: Use the daily agent's better models
+          body: The daily agent found a model that did better on sites kept out of training. The numbers are in the run summary. Merging updates the live site.
           add-paths: |
             supabase/functions/_shared/scan/model-weights.ts
             supabase/functions/_shared/scan/address-weights.ts
+
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Only needed here, so it isn't a project dependency.
+      - run: npm install --no-save @huggingface/transformers@3
+      - name: Add the last few days' fact-checks to the archive
+        run: npx tsx scripts/sync/claimreview-import.ts --days 4 --max 5000
