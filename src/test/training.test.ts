@@ -84,3 +84,31 @@ describe("AI-written reviews", () => {
     expect(report.flagged).toHaveLength(0);
   });
 });
+
+describe("training burst", () => {
+  it("gives every address to exactly one runner", async () => {
+    const { inShard } = await import("../../scripts/agent/collect");
+    for (const host of ["paypa1-login.example.com", "sbi.co.in", "a.b.c.d", "x"]) {
+      const owners = Array.from({ length: 20 }, (_, i) => i).filter((i) => inShard(host, i, 20));
+      expect(owners).toHaveLength(1);
+    }
+    expect(inShard("anything", 0, 1)).toBe(true);
+  });
+
+  it("merges the runners' results and drops repeats", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const { readRun } = await import("../../scripts/agent/import");
+    const dir = mkdtempSync(join(tmpdir(), "burst-"));
+    const sample = { input: "https://bad.example/", label: "phishing", source: "agent: x", verdict: "dangerous", risk_score: 80, riskScore: 80, signals: {} };
+    for (const shard of ["shard-0", "shard-1"]) {
+      mkdirSync(join(dir, shard));
+      writeFileSync(join(dir, shard, "agent-known-scams.json"), JSON.stringify([{ host: "bad.example", name: "bad", source: "x", reached: true }]));
+      writeFileSync(join(dir, shard, "agent-samples.json"), JSON.stringify({ results: [sample] }));
+    }
+    const run = readRun(dir);
+    expect(run.scams).toHaveLength(1);
+    expect(run.samples).toEqual([{ input: "https://bad.example/", label: "phishing", source: "agent: x", verdict: "dangerous", risk_score: 80, signals: {} }]);
+  });
+});

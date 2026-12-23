@@ -3,6 +3,11 @@
  * Run three times a day by .github/workflows/training-agent.yml.
  *
  *   npx tsx scripts/agent/collect.ts [--scams 800] [--real 200] [--since 2026-12-22] [--goal 20000] [--dry-run]
+ *     [--shard 3/20] [--concurrency 12]
+ *
+ * --shard i/n takes only the addresses whose hash falls in slice i of n, so n runners can work in
+ * parallel without scanning the same site twice. A dry run saves everything to eval-results/ so
+ * scripts/agent/import.ts can load it into the database later.
  *
  * - Every scam address goes into known_scams, which Website check uses to spot it and close copies.
  * - Links whose page still answers also become labelled samples for the scoring model. Dead pages
@@ -23,7 +28,16 @@ const SCAMS = Number(arg("scams", "800"));
 const REAL = Number(arg("real", "200"));
 const SINCE = arg("since", new Date().toISOString().slice(0, 10));
 const GOAL = Number(arg("goal", "20000"));
-const CONCURRENCY = 12;
+const CONCURRENCY = Number(arg("concurrency", "12"));
+const [SHARD, SHARDS] = arg("shard", "0/1").split("/").map(Number);
+
+/** Same address, same slice, on every runner. */
+export function inShard(host: string, shard = SHARD, shards = SHARDS): boolean {
+  if (shards <= 1) return true;
+  let h = 2166136261;
+  for (const c of host) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (h >>> 0) % shards === shard;
+}
 const RAW = "https://raw.githubusercontent.com";
 const LISTS = `${RAW}/Phishing-Database/Phishing.Database/master`;
 
@@ -74,7 +88,7 @@ async function scamLinks(realHosts: Set<string>, known: (hosts: string[]) => Pro
   for (const [name, url] of sources) {
     const links = shuffle(await lines(url, notes)).map((l) => toLink(l, name));
     // Skip real brands' own sites and popular sites: lists sometimes include a hacked page on one.
-    const usable = links.filter((l): l is Link => l !== null && !realHosts.has(l.host) && !(isOfficial(l.target.registrableDomain) && !l.target.platform));
+    const usable = links.filter((l): l is Link => l !== null && inShard(l.host) && !realHosts.has(l.host) && !(isOfficial(l.target.registrableDomain) && !l.target.platform));
     for (let i = 0; i < usable.length && chosen.size < SCAMS; i += 500) {
       const batch = usable.slice(i, i + 500);
       const seen = await known(batch.map((l) => l.host));
@@ -92,7 +106,7 @@ function realLinks(hosts: string[]): Link[] {
   for (const host of shuffle(hosts)) {
     if (own.length >= REAL - wantHosted && hosted.length >= wantHosted) break;
     const link = toLink(host, "agent: Chrome top sites");
-    if (!link) continue;
+    if (!link || !inShard(link.host)) continue;
     const list = link.target.platform ? hosted : own;
     if (list.length < (link.target.platform ? wantHosted : REAL - wantHosted)) list.push(link);
   }
@@ -126,6 +140,7 @@ async function main() {
   const fetchFn = sharedFetch();
   const tally = { reached: 0, caught: 0, real: 0, falseAlarms: 0 };
   let scamRows: KnownScam[] = [];
+  const allScams: KnownScam[] = [];
   let samples: EvalSample[] = [];
   const save = async () => {
     const [rows, evals] = [scamRows, samples];
@@ -144,7 +159,11 @@ async function main() {
         // No database here: the scan must not "recognise" the links it's being tested on.
         const report = await runScan(link.url, {}, { fetch: fetchFn, model: null }).catch(() => null);
         const reached = Boolean(report && !report.signals.some((s) => s.id === "page" && s.status === "error"));
-        if (scam) scamRows.push({ host: link.host, name: chosenName(link.target), source: link.source, reached });
+        if (scam) {
+          const row = { host: link.host, name: chosenName(link.target), source: link.source, reached };
+          scamRows.push(row);
+          allScams.push(row);
+        }
         if (report && reached) {
           const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
           if (scam) {
@@ -168,6 +187,7 @@ async function main() {
   mkdirSync("eval-results", { recursive: true });
   writeFileSync("eval-results/agent-samples.json", JSON.stringify({ results: all.map((s) => ({ ...s, riskScore: s.risk_score })) }));
   writeFileSync("eval-results/agent-scams.txt", scams.map((l) => l.host).join("\n"));
+  writeFileSync("eval-results/agent-known-scams.json", JSON.stringify(allScams));
   const progress = await store.trainingProgress(SINCE);
   const total = progress.scams + progress.real;
   const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(1)}%` : "n/a");
@@ -189,7 +209,9 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (process.argv[1]?.endsWith("collect.ts")) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
