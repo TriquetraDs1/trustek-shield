@@ -111,7 +111,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
 
       {report.coverage && (
         <div>
-          <SectionTitle>Other coverage (last three months)</SectionTitle>
+          <SectionTitle>Other coverage ({report.coverage.since ? `since ${report.coverage.since.slice(0, 10)}` : "last three months"})</SectionTitle>
           {report.coverage.articles.length === 0 ? (
             <p className="py-3 text-sm text-muted-foreground">No matching stories found on other sites.</p>
           ) : (

@@ -4,6 +4,8 @@ import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
 import { extractArticle } from "../../supabase/functions/_shared/news/extract.ts";
 import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
 import { checkWorthyClaims, keywords } from "../../supabase/functions/_shared/news/text.ts";
+import { headlineWords, sameStory, toHeadline } from "../../supabase/functions/_shared/news/headlines.ts";
+import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 
 const NOW = new Date("2026-12-19T00:00:00Z");
 type Route = (url: string) => Response;
@@ -113,6 +115,45 @@ describe("runNewsCheck", () => {
     const fetch = fakeFetch({ "https://factchecktools.googleapis.com/": () => json({}), "https://api.gdeltproject.org/": () => new Response("Please limit requests", { status: 429 }) });
     const report = await runNewsCheck({ text: "The city council approved a new metro line with 12 stations on Friday." }, { FACTCHECK_API_KEY: "k" }, { fetch, now: () => NOW });
     expect(report.signals.find((s) => s.id === "coverage")?.status).toBe("error");
+    expect(report.verdict).toBe("cant_tell");
+  });
+});
+
+describe("headline index", () => {
+  const article = (url: string, title: string, lang = "en") => ({ url, title, lang, date: "2026-12-18T09:00:00Z" });
+  const story = (a: string, b: string) => sameStory(headlineWords(a), headlineWords(b));
+
+  it("keeps news from outlets Trustek counts, and skips standing pages", () => {
+    expect(toHeadline(article("https://www.thehindu.com/a", "Kenya declares end of Ebola outbreak after 42-day countdown"))?.domain).toBe("thehindu.com");
+    expect(toHeadline(article("https://somestation.iheart.com/a", "Kenya declares end of Ebola outbreak after 42-day countdown"))).toBeNull();
+    expect(toHeadline(article("https://www.thehindu.com/a", "Kenia erklärt Ende des Ebola-Ausbruchs", "de"))).toBeNull();
+    expect(toHeadline(article("https://www.moneycontrol.com/a", "IRFC Share Price Today, IRFC Stock Price Live NSE/BSE Updates"))).toBeNull();
+  });
+
+  it("recognises the same story in other words, not just the same topic", () => {
+    expect(story("Ebola virus: Kenya declares outbreak over after 42 days with no new cases", "Kenya declares end of Ebola outbreak after 42-day countdown")).toBe(true);
+    expect(story("Indian Bank restores internet banking services after a prolonged outage", "Indian Bank restores internet banking after days")).toBe(true);
+    expect(story("RBI to shut all ATMs for ten days from Monday", "RBI raises free ATM withdrawal limit for metro customers")).toBe(false);
+    expect(story("Rahul Gandhi's convoy stopped near Asansol", "Rahul Gandhi defamation case moved to Delhi")).toBe(false);
+  });
+
+  const headlines = ["ndtv.com", "thehindu.com", "bbc.com", "freepressjournal.in"].map((d) => toHeadline(article(`https://www.${d}/metro`, "City council approves new metro line with 12 stations"))!);
+  const TEXT = "The city council approved a new metro line with 12 stations on Friday.";
+  const routes = { "https://factchecktools.googleapis.com/": () => json({}), "https://api.gdeltproject.org/": () => new Response("", { status: 429 }) };
+
+  it("finds other coverage without GDELT's search", async () => {
+    const { store } = memoryStore();
+    await store.saveHeadlines(headlines);
+    const report = await runNewsCheck({ text: TEXT }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW, store });
+    expect(report.coverage).toMatchObject({ independentSites: 4, establishedSites: ["NDTV", "The Hindu", "BBC"] });
+    expect(report.verdict).toBe("widely_reported");
+  });
+
+  it("doesn't call a story unconfirmed just because the index lacks it", async () => {
+    const { store } = memoryStore();
+    await store.saveHeadlines(headlines);
+    const report = await runNewsCheck({ text: "The health ministry banned the sale of loose cigarettes near schools on Friday." }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW, store });
+    expect(report.signals.find((s) => s.id === "coverage")?.status).toBe("info");
     expect(report.verdict).toBe("cant_tell");
   });
 });

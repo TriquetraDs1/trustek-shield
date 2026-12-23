@@ -13,13 +13,14 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { domainAgeSignal } from "../../supabase/functions/_shared/scan/checks/domain.ts";
 import { visibleText } from "../../supabase/functions/_shared/scan/checks/page.ts";
 import { rdapUrls } from "../../supabase/functions/_shared/scan/rdap-servers.ts";
-import { runScan, score, softenForEstablishedDomain } from "../../supabase/functions/_shared/scan/index.ts";
+import { runScan, score, softenForEstablishedDomain, softenForVerifiedOwner } from "../../supabase/functions/_shared/scan/index.ts";
 import { MODEL } from "../../supabase/functions/_shared/scan/model-weights.ts";
 import { features, predict } from "../../supabase/functions/_shared/scan/model.ts";
 import type { FetchLike, Signal } from "../../supabase/functions/_shared/scan/types.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import type { SiteScan } from "../../supabase/functions/_shared/store.ts";
 import { politeRegistry } from "../agent/india/scan.ts";
+import { heldOut } from "../train/page/real-pages.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
 
 const PHISH = Number(arg("phish", "300"));
@@ -118,13 +119,14 @@ async function main() {
   const describe = (s: Seen) => `${s.kind} ${s.url.slice(0, 90)} [${s.signals.filter((x) => (x.weight ?? 0) > 0).map((x) => `${x.id}:${x.weight}`).join(" ")}] ${s.text.slice(0, 110)}`;
   for (const s of live.filter((x) => !bad(verdict(x, [], true))).slice(0, EXPLAIN)) console.log("MISSED", describe(s));
 
+  const replay: Seen[] = [];
   if (REAL && existsSync(REAL)) {
     const saved = JSON.parse(readFileSync(REAL, "utf8")) as { rows?: SiteScan[] } | SiteScan[];
     const rows = Array.isArray(saved) ? saved : saved.rows ?? [];
     const real = rows.filter((r) => r.kind !== "scam_list");
     const readable = real.filter((r) => (r.http_status ?? 200) < 400);
-    // Every kind gets a fair share, plus a separate look at the sites that were flagged last time.
-    const sample = shuffle(readable).slice(0, REAL_COUNT);
+    // Sites the page wording model never trained on, plus a separate look at the sites that were flagged last time.
+    const sample = shuffle(readable.filter((r) => heldOut(r.host))).slice(0, REAL_COUNT);
     const flagged = shuffle(real.filter((r) => bad(r.verdict))).slice(0, 400);
     const official = readable.filter((r) => /\.(gov|nic|bank)\.in$/.test(r.host) && bad(r.verdict));
     const listed = shuffle(rows.filter((r) => r.kind === "scam_list" && (r.http_status ?? 200) < 400)).slice(0, 250);
@@ -142,18 +144,24 @@ async function main() {
           const age = await ages(rdapUrls(domain)[0]).then(() => domainAgeSignal(ages, domain, new Date())).catch(() => null);
           if (age) s.signals = [...s.signals.filter((x) => x.id !== "domain-age"), age];
           softenForEstablishedDomain(s.signals, false, new Date());
+          softenForVerifiedOwner(s.signals, target.hostname);
         }
         done.push(s);
       });
       return done;
     };
     const groups: Array<[string, Seen[]]> = [["Random real Indian sites", await look(sample)], ["Flagged by the last scan", await look(flagged)], ["Government and bank sites flagged by the last scan", await look(official)], ["Indian addresses on a scam list", await look(listed)]];
+    replay.push(...groups[0][1]);
     out.push("", "### Indian sites flagged (no Google)", "", `| Sites | Last scan | ${SETUPS.slice(0, 3).map(([n]) => n).join(" | ")} |`, "| --- | --- | --- | --- | --- |");
     for (const [name, list] of groups) out.push(`| ${name} | ${pct(list.filter((s) => bad(s.before!.verdict)).length, list.length)} | ${SETUPS.slice(0, 3).map(([, l, m]) => pct(list.filter((s) => bad(verdict(s, l, m))).length, list.length)).join(" | ")} |`);
     for (const [name, list] of groups.slice(0, 3)) for (const s of shuffle(list.filter((x) => bad(verdict(x, [], false)))).slice(0, EXPLAIN)) console.log("FLAGGED", name.slice(0, 8), describe(s), "::", s.signals.filter((x) => ["cloaking", "phishing-kit", "offsite-form"].includes(x.id)).map((x) => x.summary.slice(0, 230)).join(" / "));
     for (const s of shuffle(groups[3][1].filter((x) => !bad(verdict(x, [], true)))).slice(0, EXPLAIN)) console.log("LISTED", describe(s));
     for (const s of shuffle(groups[0][1].filter((x) => !bad(verdict(x, [], false)) && bad(verdict(x, [], true)))).slice(0, 25)) console.log("MODELONLY", describe(s));
   }
+  // Every site's weights without its address, to try other weightings without scanning again.
+  const weights = (s: Seen) => s.signals.filter((x) => (x.weight ?? 0) > 0).map((x) => `${x.id}:${x.weight}:${x.status[0]}`).join(" ");
+  for (const s of live) console.log("W scam", weights(s));
+  for (const s of replay) console.log("W real", weights(s));
   const md = out.join("\n");
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);

@@ -1,0 +1,67 @@
+name: Train page wording model
+
+# On demand: retrain the model that spots pages worded like scams, with fresh Indian home pages among the
+# real ones, commit it to the branch, then measure the whole Website check with it.
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Indian home pages to read
+        default: "9000"
+  # Temporary, while the false alarms are being fixed.
+  push:
+    branches: [claude/project-thread-f9zhgc]
+    paths: [scripts/train/page/train.run]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get the saved scan of Indian sites
+        uses: actions/download-artifact@v4
+        with:
+          name: indian-sites
+          run-id: 51364245310
+          github-token: ${{ github.token }}
+          path: real
+      - name: Read real Indian pages
+        run: npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "${{ inputs.pages || '9000' }}"
+      - name: Download the scam pages
+        run: |
+          mkdir -p "$RUNNER_TEMP/pages/scam" && cd "$RUNNER_TEMP/pages"
+          base=https://huggingface.co/datasets
+          curl -sSfL "$base/ealvaradob/phishing-dataset/resolve/main/webs.json" -o webs.json
+          for n in 00 02 04 06 09 11 14 16 19 21 24; do
+            curl -sSfL "$base/nyuuzyou/phishing-snapshots/resolve/main/data/train-000$n-of-00028.parquet" -o "scam/$n.parquet"
+          done
+      - name: Train
+        env:
+          PARITY: ${{ runner.temp }}/parity.json
+        run: |
+          pip install -q numpy pandas pyarrow scipy scikit-learn
+          python scripts/train/page/train.py "$RUNNER_TEMP/pages" supabase/functions/_shared/scan/page-weights.ts
+          npx vitest run src/test/page-model.test.ts
+      - name: Commit the model to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions/_shared/scan/page-weights.ts
+          git commit -m "Retrain the page wording model with real Indian pages"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Measure the whole check
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          USE_MODEL: ${{ vars.USE_MODEL }}
+        run: npx tsx scripts/eval/whole-check.ts --phish 600 --real real/indian-sites.json

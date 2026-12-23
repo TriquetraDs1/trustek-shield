@@ -35,6 +35,8 @@ export interface Signal {
   weight?: number;
   /** Set when the warning comes from Google's threat lists. Must be shown with it. */
   advisory?: Advisory;
+  /** A brand's name is only in the subdomain, with no word like login or verify. Counts for less on an old domain. */
+  subdomainOnly?: boolean;
 }
 
 export type Verdict = "dangerous" | "suspicious" | "no_red_flags" | "incomplete";

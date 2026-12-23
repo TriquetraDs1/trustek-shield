@@ -97,6 +97,27 @@ export function softenForEstablishedDomain(signals: Signal[], hosted: boolean, n
     signal.weight = 5;
     signal.summary = summaries[signal.id];
   }
+  // A company's own subdomain for a service it uses (whatsapp.example.in) isn't a disguise.
+  const lookalike = signals.find((s) => s.id === "lookalike" && s.subdomainOnly);
+  if (lookalike) {
+    lookalike.status = "warning";
+    lookalike.weight = 15;
+  }
+}
+
+/** Endings only a checked organisation can get: Indian government, military and banks. Scammers can't register one. */
+const VERIFIED_OWNER = /\.(gov|nic|mil|bank)\.in$/;
+/** Signs that only guess at who is behind a site. Lists, fake logins and stolen-details code still count in full. */
+const GUESSES = new Set(["address-pattern", "page-wording", "scam-wording", "cloaking", "hidden-iframe", "domain-age", "email-setup", "phishing-kit"]);
+
+/** On an address whose owner has been checked, guesses about the owner aren't warnings. */
+export function softenForVerifiedOwner(signals: Signal[], hostname: string) {
+  if (!VERIFIED_OWNER.test(`.${hostname}`)) return;
+  for (const signal of signals) {
+    if (!GUESSES.has(signal.id) || signal.status === "danger" || !signal.weight) continue;
+    signal.status = "info";
+    signal.weight = Math.min(signal.weight, 3);
+  }
 }
 
 /** Scan one website address and return a full evidence report. */
@@ -173,6 +194,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
 
   const signals = groups.flat();
   softenForEstablishedDomain(signals, target.platform !== null, now);
+  softenForVerifiedOwner(signals, target.hostname);
   if (target.platform) {
     // Age, DNS and mail records describe the platform, not the person who made this page.
     for (const signal of signals) {

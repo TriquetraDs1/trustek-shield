@@ -1,0 +1,94 @@
+/**
+ * Trustek's own index of recent headlines, so "who else reports this?" doesn't depend on GDELT's search,
+ * which often times out. A background job (scripts/sync/headlines.ts) copies headlines from GDELT's free
+ * article files into the headlines table; this file decides which to keep and when two headlines tell the same story.
+ */
+import { registrableDomainOf } from "../scan/url.ts";
+import type { Store } from "../store.ts";
+import type { CoverageArticle } from "./coverage.ts";
+import { establishedOutlet } from "./sources.ts";
+
+/** One line of a GDELT article file. */
+export interface FeedArticle {
+  url: string;
+  title: string;
+  lang: string;
+  date: string;
+}
+
+export interface Headline {
+  url: string;
+  domain: string;
+  title: string;
+  lang: string;
+  seen: string;
+  /** Shortened content words, used to find it again. */
+  words: string[];
+}
+
+/** Working newsrooms worth counting besides the established outlets and .in sites. */
+const OTHER_NEWSROOMS = new Set(
+  ("tribuneindia.com bhaskar.com jagran.com amarujala.com navabharat.com oneindia.com rediff.com newsx.com indiatvnews.com orissapost.com " +
+    "dnaindia.com firstpost.com punjabkesari.com cbc.ca abc.net.au nypost.com latimes.com cbsnews.com nbcnews.com foxnews.com sky.com independent.co.uk").split(" "),
+);
+
+const STOP = new Set(
+  ("the and but for with from that this these those was were are been being has have had will would can could should may might not about into over " +
+    "after before under again says said say report reports according news latest breaking video videos watch read today now here there what when where who " +
+    "why how all any some such only own same other its his her their our your you they she him new more most than out off back first live update updates top " +
+    "amid key day days year years week time know check photos pics details full list india indian forwarded received share everyone " +
+    "के की का में है से को और पर ने हैं भी यह इस कि एक हो था थी थे तो ही कर लिए साथ बाद नहीं क्या गया").split(" "),
+);
+
+/** "Story - Moneycontrol.com" and "Story | BBC News" end in the outlet's name, not the story. */
+const withoutOutlet = (title: string) => title.replace(/\s*[-|–]\s+[^-|–]{2,40}$/, "");
+
+/** Content words cut to six letters, so "announces" and "announced" count as the same word. */
+export function headlineWords(title: string): string[] {
+  const words = withoutOutlet(title).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
+  return [...new Set(words.filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => w.slice(0, 6)))].slice(0, 24);
+}
+
+/** Pages that carry the same words every day, whatever happened: share prices, horoscopes, lottery results. */
+const STANDING_PAGE = /\b(share|stock) price|top (losers|gainers)|horoscope|rashifal|राशिफल|lottery result|(gold|silver|petrol|diesel) (rate|price)s? today/i;
+
+/** The headline to save, or null when it isn't one Trustek counts. */
+export function toHeadline(article: FeedArticle): Headline | null {
+  if (article.lang !== "en" && article.lang !== "hi") return null;
+  const title = article.title?.replace(/\s+/g, " ").trim() ?? "";
+  const domain = registrableDomainOf(article.url);
+  if (!domain || !/^https?:\/\//.test(article.url) || article.url.length > 600 || STANDING_PAGE.test(title)) return null;
+  if (!establishedOutlet(domain) && !domain.endsWith(".in") && !OTHER_NEWSROOMS.has(domain)) return null;
+  const words = headlineWords(title);
+  if (words.length < 3) return null;
+  return { url: article.url, domain, title: title.slice(0, 300), lang: article.lang, seen: article.date, words };
+}
+
+/** Fewest shared words that can count as the same story, for the database's first pass. */
+export const MIN_SHARED = 3;
+
+/**
+ * Whether two headlines tell the same story: at least 5 shared words, or 4 making up 45% of the
+ * shorter headline, or 3 making up 60%.
+ */
+export function sameStory(a: string[], b: string[]): boolean {
+  const other = new Set(b);
+  const shared = a.filter((w) => other.has(w)).length;
+  const share = shared / Math.max(1, Math.min(a.length, b.length));
+  return Math.min(a.length, b.length) >= 4 && (shared >= 5 || (shared === 4 && share >= 0.45) || (shared === MIN_SHARED && share >= 0.6));
+}
+
+/** Reports of the same story in Trustek's index, or null when the index is empty. */
+export async function searchHeadlines(store: Store, texts: string[]): Promise<{ articles: CoverageArticle[]; since: string } | null> {
+  const range = await store.headlineRange();
+  if (!range) return null;
+  const queries = texts.map(headlineWords).filter((words) => words.length >= 4).slice(0, 3);
+  const found = await Promise.all(queries.map(async (words) => (await store.matchHeadlines(words, MIN_SHARED)).filter((row) => sameStory(words, row.words))));
+  const byUrl = new Map(found.flat().map((row) => [row.url, row]));
+  return {
+    since: range.oldest,
+    articles: [...byUrl.values()].map((row) => ({
+      url: row.url, title: row.title, domain: row.domain, seen: row.seen, language: row.lang === "hi" ? "Hindi" : "English", established: establishedOutlet(row.domain)?.name ?? null,
+    })),
+  };
+}

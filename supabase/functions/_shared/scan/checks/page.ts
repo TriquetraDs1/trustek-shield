@@ -6,6 +6,8 @@ import { redactUrl, registrableDomainOf } from "../url.ts";
 import type { FetchLike, Signal } from "../types.ts";
 
 const MAX_REDIRECTS = 10;
+/** Characters of visible text past which a few alarming words say little. */
+const LONG_PAGE = 6000;
 const MAX_BYTES = 1_500_000;
 export const DESKTOP_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TrustekShieldScanner/1.0";
@@ -172,6 +174,27 @@ export function hostWarningSignal(page: FetchedPage): Signal | null {
   };
 }
 
+const PASSWORD_FIELD = /<input[^>]+type\s*=\s*["']?password/i;
+const CARD_FIELD = /autocomplete\s*=\s*["']?cc-(number|csc)|name\s*=\s*["']?(card_?number|cardnumber|cc_?num|cvv|cvc)\b/i;
+const OTP_FIELD = /name\s*=\s*["']?(otp|mpin|upi_?pin|atm_?pin)\b|autocomplete\s*=\s*["']?one-time-code/i;
+const asksForSecrets = (html: string) => PASSWORD_FIELD.test(html) || CARD_FIELD.test(html) || OTP_FIELD.test(html);
+
+/** Shops built on Shopify send customers to shopify.com to sign in. */
+const SHARED_SIGN_IN = new Set(["shopify.com", "myshopify.com"]);
+
+/** Where each form that asks for a password, card or code sends it. A newsletter box on the same page doesn't count. */
+function secretFormTargets(html: string, pageUrl: string): string[] {
+  const targets: string[] = [];
+  for (const [form] of html.matchAll(/<form\b[\s\S]*?(?:<\/form>|(?=<form\b)|$)/gi)) {
+    const action = form.match(/^<form[^>]*?\baction\s*=\s*["']?([^"'\s>]+)/i)?.[1];
+    if (!action || !asksForSecrets(form)) continue;
+    try {
+      targets.push(new URL(decodeEntities(action), pageUrl).toString());
+    } catch { /* not an address */ }
+  }
+  return targets;
+}
+
 /** Signals from the page's HTML and visible text. */
 export function contentSignals(page: FetchedPage): Signal[] {
   const signals: Signal[] = [];
@@ -190,9 +213,9 @@ export function contentSignals(page: FetchedPage): Signal[] {
   const text = visibleText(html);
   const textLower = `${title} ${text.slice(0, 20000)}`.toLowerCase();
 
-  const hasPassword = /<input[^>]+type\s*=\s*["']?password/i.test(html);
-  const hasCard = /autocomplete\s*=\s*["']?cc-(number|csc)|name\s*=\s*["']?(card_?number|cardnumber|cc_?num|cvv|cvc)\b/i.test(html);
-  const otpField = /name\s*=\s*["']?(otp|mpin|upi_?pin|atm_?pin)\b|autocomplete\s*=\s*["']?one-time-code/i.test(html);
+  const hasPassword = PASSWORD_FIELD.test(html);
+  const hasCard = CARD_FIELD.test(html);
+  const otpField = OTP_FIELD.test(html);
 
   // Brands the page claims to be, on a domain that isn't theirs.
   const claimed = BRANDS.filter((brand) => {
@@ -202,15 +225,10 @@ export function contentSignals(page: FetchedPage): Signal[] {
   });
 
   // Forms that send what you type to another site.
-  const offsiteForms = [...html.matchAll(/<form[^>]*action\s*=\s*["']?([^"'\s>]+)/gi)]
-    .map((match) => {
-      try {
-        return new URL(decodeEntities(match[1]), page.finalUrl).toString();
-      } catch {
-        return null;
-      }
-    })
-    .filter((action): action is string => Boolean(action) && /^https?:/.test(action!) && registrableDomainOf(action!) !== finalDomain);
+  const offsiteForms = secretFormTargets(html, page.finalUrl).filter((target) => {
+    const domain = registrableDomainOf(target);
+    return /^https?:/.test(target) && domain !== finalDomain && !SHARED_SIGN_IN.has(domain ?? "");
+  });
 
   const asksSecrets = hasPassword || hasCard || otpField;
   const secretKinds = [hasPassword && "a password", hasCard && "card details", otpField && "an OTP or PIN"].filter(Boolean) as string[];
@@ -238,7 +256,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
     });
   }
 
-  if (asksSecrets && offsiteForms.length) {
+  if (offsiteForms.length) {
     signals.push({
       id: "offsite-form",
       category: "content",
@@ -285,12 +303,14 @@ export function contentSignals(page: FetchedPage): Signal[] {
   const findings = analyzeText(textLower);
   if (findings.length) {
     const weight = Math.min(40, findings.reduce((sum, f) => sum + f.weight, 0));
+    // News and other long pages use some of these words by chance. Scam pages say little else.
+    const share = textLower.length > LONG_PAGE ? 4 : 2;
     signals.push({
       id: "scam-wording",
       category: "content",
       label: "Scam wording",
       status: weight >= 25 ? "warning" : "info",
-      weight: Math.round(weight / 2),
+      weight: Math.round(weight / share),
       summary: `Contains wording common in scams: ${findings.map((f) => f.label.toLowerCase()).join("; ")}.`,
       details: { examples: findings.flatMap((f) => f.matches).slice(0, 6) },
     });
@@ -321,7 +341,14 @@ const sameBrand = (a: string | null, b: string | null): Brand | undefined =>
 
 const pageTitle = (html: string | null) =>
   decodeEntities(html?.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-const hasPasswordField = (html: string | null) => Boolean(html && /<input[^>]+type\s*=\s*["']?password/i.test(html));
+const hasPasswordField = (html: string | null) => Boolean(html && PASSWORD_FIELD.test(html));
+
+/** Whether two page titles share at least half their words, so they plausibly name the same page. */
+function similarTitles(a: string, b: string): boolean {
+  if (a.includes(b) || b.includes(a)) return true;
+  const [x, y] = [a, b].map((title) => new Set(title.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []));
+  return [...x].filter((word) => y.has(word)).length >= Math.min(x.size, y.size) / 2;
+}
 
 /**
  * Cloaking: phishing kits often show a harmless page to scanners and the real one to phones.
@@ -329,14 +356,18 @@ const hasPasswordField = (html: string | null) => Boolean(html && /<input[^>]+ty
  */
 export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, desktop: FetchedPage): Promise<Signal | null> {
   const mobile = await fetchPage(fetchFn, startUrl, MOBILE_UA);
+  // A server that turned away the second visit (too many requests, a robot check) shows nothing about the site.
+  if (mobile.status === 429 || mobile.status === 403 || mobile.status >= 500 || /^https:\/\/(www\.)?google\.[a-z.]+\/sorry\//.test(mobile.finalUrl)) return null;
   const differences: string[] = [];
   const desktopDomain = registrableDomainOf(desktop.finalUrl);
   const mobileDomain = registrableDomainOf(mobile.finalUrl);
   if (desktopDomain !== mobileDomain) differences.push(`a computer ends up on ${desktopDomain}, a phone on ${mobileDomain}`);
   if (Math.floor(desktop.status / 100) !== Math.floor(mobile.status / 100)) differences.push(`a computer gets HTTP ${desktop.status}, a phone gets HTTP ${mobile.status}`);
-  if (hasPasswordField(desktop.html) !== hasPasswordField(mobile.html)) differences.push("only one of them is shown a password box");
+  const loginDiffers = hasPasswordField(desktop.html) !== hasPasswordField(mobile.html);
+  if (loginDiffers) differences.push("only one of them is shown a password box");
   const [dt, mt] = [pageTitle(desktop.html), pageTitle(mobile.html)];
-  if (dt && mt && dt !== mt && !dt.includes(mt) && !mt.includes(dt)) differences.push(`page titles differ ("${dt.slice(0, 40)}" vs "${mt.slice(0, 40)}")`);
+  const titlesDiffer = Boolean(dt && mt) && !similarTitles(dt, mt);
+  if (titlesDiffer) differences.push(`page titles differ ("${dt.slice(0, 40)}" vs "${mt.slice(0, 40)}")`);
   if (!differences.length) return null;
   // Many real companies send phones to a separate mobile site they also own.
   const owner = sameBrand(desktopDomain, mobileDomain);
@@ -350,14 +381,15 @@ export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, deskt
       summary: `Phones and computers get different pages, but both are on ${owner.name}'s real domains.`,
     };
   }
-  const serious = desktopDomain !== mobileDomain || hasPasswordField(desktop.html) !== hasPasswordField(mobile.html);
+  // Many real sites leave the sign-in box out of one layout, so that alone means little under the same title.
+  const serious = desktopDomain !== mobileDomain || (loginDiffers && (titlesDiffer || !dt || !mt));
   return {
     id: "cloaking",
     category: "connection",
     label: "Shows different pages to different visitors",
     status: serious ? "warning" : "info",
     weight: serious ? 40 : 5,
-    summary: `The site answers a phone differently from a computer: ${differences.join("; ")}. Scam sites do this to hide from scanners.`,
+    summary: `The site answers a phone differently from a computer: ${differences.join("; ")}. ${serious ? "Scam sites do this to hide from scanners." : "Ordinary sites often do this too."}`,
     details: { computerEndsAt: redactUrl(desktop.finalUrl), phoneEndsAt: redactUrl(mobile.finalUrl) },
   };
 }
@@ -376,13 +408,16 @@ export function phishingKitSignal(page: FetchedPage): Signal | null {
     found.push("sends data to a Discord webhook");
     severe = true;
   }
-  const collectsSecrets = hasPasswordField(html) || /cc-number|cvv|otp|upi_?pin/i.test(html);
-  if (collectsSecrets && /(formsubmit\.co|getform\.io|submit-form\.com|formspree\.io|emailjs\.com|script\.google\.com\/macros)/i.test(html)) {
+  const formServices = /(formsubmit\.co|getform\.io|submit-form\.com|formspree\.io|emailjs\.com|script\.google\.com\/macros)/i;
+  const collectsSecrets = asksForSecrets(html);
+  if (collectsSecrets && formServices.test(html)) {
     found.push("passes passwords or card details to a third-party form service");
     severe = true;
   }
   // Ordinary sites use bot detection too, so it only counts on a page that asks for secrets.
-  if (collectsSecrets && /(antibot|anti-bot|blocker\.php|bot_check|isbot\s*\()/i.test(html)) found.push("includes anti-bot code to hide from scanners");
+  const hides = collectsSecrets && /(antibot|anti-bot|blocker\.php|bot_check)/i.test(html);
+  if (hides) found.push("includes anti-bot code to hide from scanners");
+  // Many Indian government and bank sites do this on purpose, so it's only a small hint.
   if (collectsSecrets && /contextmenu[\s\S]{0,200}preventDefault|keyCode\s*==\s*123|key\s*===?\s*["']F12["']/i.test(html)) {
     found.push("blocks right-click and developer tools on a login page");
   }
@@ -391,8 +426,8 @@ export function phishingKitSignal(page: FetchedPage): Signal | null {
     id: "phishing-kit",
     category: "content",
     label: "Phishing kit traces",
-    status: severe ? "danger" : "warning",
-    weight: severe ? 60 : 20,
+    status: severe ? "danger" : hides ? "warning" : "info",
+    weight: severe ? 60 : hides ? 20 : 10,
     summary: `The page's code ${found.join("; ")}.`,
   };
 }
