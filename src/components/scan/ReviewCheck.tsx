@@ -7,11 +7,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { checkReviews, saveActivity, type ReviewReport } from "@/lib/scan/client";
-import { ShareBar } from "@/components/report/ReportExtras";
+import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
+import { reviewBrief } from "@/lib/report/brief";
+import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
 import { readImageText } from "@/lib/scan/ocr";
 import type { ReviewVerdict } from "../../../supabase/functions/_shared/reviews/types.ts";
 import { ReportFeedback } from "./ReportFeedback";
-import { SignalRow, VerdictBanner } from "./ScanReportView";
+import { SignalRow } from "./ScanReportView";
 
 const REVIEW_VERDICTS: Record<ReviewVerdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
   coordinated: { label: "Signs of coordinated reviews", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: Users },
@@ -43,7 +45,10 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
 
   return (
     <section aria-label="Review report" className="space-y-6">
-      <VerdictBanner verdict="incomplete" headline={report.headline} style={style} />
+      <ReportBrief brief={reviewBrief(report)} style={style} />
+      <HelpBox show={report.verdict === "job_scam"} />
+
+      <EvidenceHeading />
 
       {report.verdict !== "job_scam" && (
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[9rem_1fr]">

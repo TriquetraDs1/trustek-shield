@@ -8,13 +8,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { checkNews, saveActivity, type NewsReport } from "@/lib/scan/client";
+import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
+import { newsBrief } from "@/lib/report/brief";
 import { ShareBar } from "@/components/report/ReportExtras";
 import { readImageText } from "@/lib/scan/ocr";
 import { imageFingerprint } from "@/lib/scan/imagehash";
 import type { NewsVerdict } from "../../../supabase/functions/_shared/news/types.ts";
 import type { Rating } from "../../../supabase/functions/_shared/news/factcheck.ts";
 import { ReportFeedback } from "./ReportFeedback";
-import { SignalRow, VerdictBanner } from "./ScanReportView";
+import { SignalRow } from "./ScanReportView";
 
 const NEWS_VERDICTS: Record<NewsVerdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
   rated_false: { label: "Rated false by fact-checkers", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: XCircle },
@@ -45,14 +47,17 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
   const writing = report.signals.filter((s) => s.category !== "reputation");
   return (
     <section aria-label="News report" className="space-y-6">
-      <VerdictBanner verdict="incomplete" headline={report.headline} style={{ ...style }} />
-      {report.explanation && (
-        <div className="rounded-lg border border-border bg-card p-4 text-sm">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">In plain words (AI summary of the evidence below; it can make mistakes)</p>
-          <p>{report.explanation}</p>
-        </div>
-      )}
+      <ReportBrief brief={newsBrief(report)} style={style}>
+        {report.explanation && (
+          <div className="mt-3 rounded-md bg-muted/50 p-3 text-sm">
+            <p className="mb-1 font-medium">In plain words</p>
+            <p>{report.explanation}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Written by AI from the evidence below. It can make mistakes.</p>
+          </div>
+        )}
+      </ReportBrief>
 
+      <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
         <dt className="text-muted-foreground">Headline</dt>
         <dd className="font-medium">{report.title || "—"}</dd>

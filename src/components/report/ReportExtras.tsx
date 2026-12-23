@@ -5,20 +5,6 @@ import { HELPLINES } from "@/lib/company";
 import { useLanguage } from "@/lib/i18n";
 import { shareReport, SITE_URL, type ShareTool } from "@/lib/scan/client";
 
-/** The three plain lines at the top of a report. */
-export function SummaryBox({ lines }: { lines?: string[] }) {
-  if (!lines?.length) return null;
-  return (
-    <ol className="space-y-1 rounded-lg border border-border bg-card p-4 text-sm">
-      {lines.map((line, i) => (
-        <li key={i} className={i === 0 ? "font-medium" : "text-muted-foreground"}>
-          {line}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 const SERVICE_STATUS = {
   answered: { mark: "✓", className: "text-emerald-700 dark:text-emerald-400", label: "answered" },
   failed: { mark: "✗", className: "text-destructive dark:text-red-400", label: "didn't answer" },
@@ -63,7 +49,7 @@ export function HelpBox({ show = true }: { show?: boolean }) {
             {t("help.report")}
           </a>
         </Button>
-        <Button asChild size="sm" variant="outline">
+        <Button asChild size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal py-1.5">
           <a href={HELPLINES.chakshu} target="_blank" rel="noreferrer noopener">
             {t("help.chakshu")}
           </a>

@@ -93,8 +93,11 @@
     content-visibility: visible;
     display: block;
   }
-  details > summary {
+  details:not(.report-group) > summary {
     display: none;
+  }
+  .report-group > summary {
+    list-style: none;
   }
   header {
     display: none;
