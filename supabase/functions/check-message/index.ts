@@ -11,6 +11,7 @@ servePost(async (body, request) => {
   if (typeof body.text !== "string") return json({ error: "Send text." }, 400);
   const env = {
     WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"),
+    SAFE_BROWSING_API_KEY: Deno.env.get("SAFE_BROWSING_API_KEY"),
     SCREENSHOT_WORKER_URL: Deno.env.get("SCREENSHOT_WORKER_URL"),
     SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET"),
     USE_MODEL: Deno.env.get("USE_MODEL"),

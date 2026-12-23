@@ -2,7 +2,7 @@ import { UserError } from "../errors.ts";
 import { jobScamSignal } from "../reviews/jobscam.ts";
 import { runScan } from "../scan/index.ts";
 import { analyzeText, extractLinks } from "../scan/text.ts";
-import type { ScanDeps, ScanEnv, Signal, Verdict } from "../scan/types.ts";
+import type { ScanDeps, ScanEnv, Signal, Verdict, ScanReport } from "../scan/types.ts";
 import { emailHeaderSignals, parseEmail } from "./email.ts";
 import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, upiSignals, type PhoneInfo } from "./identifiers.ts";
 import { scamTypes, scamTypeSignal } from "./scamtypes.ts";
@@ -97,12 +97,17 @@ async function identifierSignals(phones: PhoneInfo[], upis: string[], deps: Mess
   return { signals, identifiers };
 }
 
+function linkResult(report: ScanReport): LinkResult {
+  const advisory = report.signals.find((s) => s.advisory)?.advisory;
+  return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline, ...(advisory ? { advisory } : {}) };
+}
+
 async function checkLinks(urls: string[], env: ScanEnv, deps: MessageDeps): Promise<LinkResult[]> {
   const results = await Promise.all(
     urls.slice(0, MAX_LINKS).map(async (url): Promise<LinkResult | null> => {
       try {
         const report = await runScan(url, env, deps);
-        return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline };
+        return linkResult(report);
       } catch {
         return null;
       }
@@ -136,10 +141,11 @@ function finish(kind: MessageKind, started: number, now: Date, signals: Signal[]
       signals.unshift({
         id: "link-check",
         category: "address",
-        label: link.verdict === "dangerous" ? "Dangerous link" : "Suspicious link",
+        label: link.verdict === "dangerous" ? "Likely dangerous link" : "Suspicious link",
         status: link.verdict === "dangerous" ? "danger" : "warning",
         weight: link.riskScore,
         summary: `${link.url}: ${link.headline}`,
+        ...(link.advisory ? { advisory: link.advisory } : {}),
       });
     }
   }
@@ -212,7 +218,7 @@ export async function runAutoCheck(input: string, env: ScanEnv, deps: MessageDep
       summary: report.summary ?? [],
       signals: [],
       scamTypes: [],
-      links: [{ url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline }],
+      links: [linkResult(report)],
       identifiers: [],
       website: report,
       checkedAt: report.checkedAt,

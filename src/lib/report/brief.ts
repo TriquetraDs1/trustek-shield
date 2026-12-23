@@ -1,5 +1,5 @@
 import type { MessageReport, NewsReport, ReviewReport, ScanReport } from "@/lib/scan/client";
-import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
+import type { Advisory, Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 
 /**
  * Turns the result of any check into the same short written report: the answer, a summary,
@@ -12,6 +12,8 @@ export interface Finding {
   text: string;
   status: SignalStatus;
   url?: string;
+  /** Google's credit, which must stay with warnings based on its threat lists. */
+  advisory?: Advisory;
 }
 
 export interface ReportBrief {
@@ -43,7 +45,7 @@ const list = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${item
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const unique = (items: string[]) => [...new Set(items)];
 
-const toFinding = (s: Signal): Finding => ({ label: s.label, text: s.summary, status: s.status, url: s.source?.url });
+const toFinding = (s: Signal): Finding => ({ label: s.label, text: s.summary, status: s.status, url: s.source?.url, ...(s.advisory ? { advisory: s.advisory } : {}) });
 
 /** Signals that count against the thing checked, most serious first. */
 function concerns(signals: Signal[]): Signal[] {
@@ -107,9 +109,10 @@ export function websiteBrief(report: ScanReport): ReportBrief {
       status: "warning",
     });
   }
+  const advisory = report.signals.some((s) => s.advisory);
   const known = report.signals.some((s) => s.category === "reputation" && s.status === "danger");
   const answers: Record<Verdict, string> = {
-    dangerous: known ? "This site is on a list of known dangerous sites. Don't open it." : "This is very likely a scam site. Don't enter any details.",
+    dangerous: advisory ? "Google lists this site as suspected of being dangerous. Don't open it." : known ? "This site is on a list of known dangerous sites. Don't open it." : "This is very likely a scam site. Don't enter any details.",
     suspicious: "This site shows warning signs of a scam. Don't trust it with your details.",
     no_red_flags: findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam.",
     incomplete: "Too many checks failed, so we can't give a verdict yet.",
@@ -281,7 +284,7 @@ export function briefText(brief: ReportBrief, verdictLabel: string): string {
     brief.answer,
     defang(brief.summary),
     "",
-    ...block(brief.findingsTitle, brief.findings.map((f) => `${f.label}: ${defang(f.text)}`)),
+    ...block(brief.findingsTitle, brief.findings.map((f) => `${f.label}: ${defang(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
     ...block("In its favour", brief.inFavour.map((f) => `${f.label}: ${defang(f.text)}`)),
     ...block("What to do", brief.actions),
     ...block("Not checked", brief.notChecked),

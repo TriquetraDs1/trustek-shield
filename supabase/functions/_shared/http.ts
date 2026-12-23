@@ -85,7 +85,7 @@ export async function rateLimited(store: Store | undefined, key: string, limit: 
 
 /**
  * Per-caller limit plus a site-wide daily cap for one tool. The daily cap keeps a flood of requests
- * (from many addresses at once) inside the free quotas of Google Web Risk, Fact Check and Gemini.
+ * (from many addresses at once) inside the free quotas of Google's threat lists, Fact Check and Gemini.
  * Set DAILY_CHECK_LIMIT to change the cap (default 3000 checks per tool per day).
  */
 export async function overLimit(store: Store | undefined, request: Request, tool: string, perMinute: number): Promise<string | null> {

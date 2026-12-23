@@ -67,5 +67,5 @@ button.addEventListener("click", async () => {
   const stored = await chrome.storage.session.get(`tab:${tab.id}`).catch(() => ({}));
   const result = stored[`tab:${tab.id}`];
   if (!result) line.textContent = "No result for this page yet.";
-  else line.textContent = result.status === "ok" ? `✓ ${result.domain}: not on any list we check.` : `${result.status === "danger" ? "⛔" : "⚠️"} ${result.domain}: ${result.reason}`;
+  else line.textContent = result.status === "ok" ? `✓ ${result.domain}: not on any list we check.` : `${result.status === "danger" ? "⛔" : "⚠️"} ${result.domain}: ${result.reason}${result.advisory ? ` ${result.advisory.text}.` : ""}`;
 })();

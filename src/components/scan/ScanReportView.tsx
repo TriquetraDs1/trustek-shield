@@ -4,14 +4,14 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isWatched, toggleWatch, type ScanReport } from "@/lib/scan/client";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
-import { HelpBox, ServicesLine, ShareBar } from "@/components/report/ReportExtras";
+import { AdvisoryLine, HelpBox, ServicesLine, ShareBar } from "@/components/report/ReportExtras";
 import { websiteBrief } from "@/lib/report/brief";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 
 export const VERDICT_STYLES: Record<Verdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
-  dangerous: { label: "Dangerous", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: ShieldAlert },
+  dangerous: { label: "Likely dangerous", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: ShieldAlert },
   suspicious: { label: "Suspicious", className: "border-highlight/50 bg-highlight/10 text-highlight", bar: "bg-highlight", icon: AlertTriangle },
   no_red_flags: { label: "No red flags found", className: "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400", bar: "bg-emerald-600", icon: ShieldCheck },
   incomplete: { label: "Couldn't fully check", className: "border-border bg-muted text-muted-foreground", bar: "bg-muted-foreground", icon: ShieldQuestion },
@@ -67,6 +67,7 @@ export function SignalRow({ signal }: { signal: Signal }) {
           )}
         </div>
         <p className="mt-0.5 text-sm text-muted-foreground">{signal.summary}</p>
+        <AdvisoryLine advisory={signal.advisory} />
         {details.length > 0 && (
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Evidence</summary>

@@ -189,6 +189,7 @@ export async function runReviewCheck(
       const target = parseTarget(input.pageUrl);
       if (target.registrableDomain && !MARKETPLACES.test(target.registrableDomain)) {
         const scan = await runScan(target.url.origin, env, deps);
+        const advisory = scan.signals.find((s) => s.advisory)?.advisory;
         signals.push({
           id: "shop",
           category: "reputation",
@@ -197,6 +198,7 @@ export async function runReviewCheck(
           weight: scan.verdict === "dangerous" ? 70 : scan.verdict === "suspicious" ? 30 : 0,
           summary: `Website check on ${target.registrableDomain}: ${scan.headline}`,
           details: { riskScore: scan.riskScore },
+          ...(advisory ? { advisory } : {}),
         });
       }
     } catch {

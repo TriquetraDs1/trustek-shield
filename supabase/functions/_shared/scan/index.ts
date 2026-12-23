@@ -54,6 +54,11 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
   const reputationChecked = signals.some((s) => s.category === "reputation" && (s.status === "ok" || s.status === "danger" || s.status === "warning"));
   const pageReached = signals.some((s) => s.category === "content" && s.status !== "error");
 
+  const advisory = signals.find((s) => s.advisory)?.advisory;
+  if (advisory) {
+    // The headline travels alone (shared text, message reports), so it carries Google's credit itself.
+    return { verdict: "dangerous", riskScore: Math.max(riskScore, 95), headline: `Suspected dangerous site. Don't open it. ${advisory.text}.` };
+  }
   if (blocklisted || riskScore >= 75) {
     return { verdict: "dangerous", riskScore: Math.max(riskScore, blocklisted ? 95 : 75), headline: blocklisted ? "Known dangerous site. Don't open it." : "Very likely a scam. Don't enter any details." };
   }
@@ -205,7 +210,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
 
 /** Which outside services each check depends on, for the "sources that answered" line. */
 const SERVICES: Array<[string, string[]]> = [
-  ["Google Web Risk", ["google-threats"]],
+  ["Google threat lists", ["google-threats"]],
   ["Trustek database", ["community", "popularity"]],
   ["Domain registry (RDAP)", ["domain-age"]],
   ["DNS", ["dns-resolves", "email-setup"]],
