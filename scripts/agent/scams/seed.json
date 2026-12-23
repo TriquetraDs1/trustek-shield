@@ -1,0 +1,892 @@
+{
+ "version": 1,
+ "madeAt": "2026-12-23T16:00:00.000Z",
+ "findings": [
+  {
+   "kind": "apk",
+   "evidence": [
+    {
+     "kind": "apk",
+     "url": "https://www.medianama.com/2026/12/223-i4c-arrests-fake-android-apk-apps/",
+     "published": "2026-12-11T00:00:00.000Z",
+     "title": "I4C arrests 49 across eight states over fake Android APK apps",
+     "how": "Harmful apps are dressed up as government services, bill payment tools, software updates or video-calling apps and spread by link or ad. Once installed they read bank OTPs and the money is moved out.",
+     "quotes": [
+      "It is our appeal to citizens not to install any mobile application from unknown or unauthorised links or sources."
+     ],
+     "authority": "I4C",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "26,268 complaints and Rs 133 crore in 2026 is about 1% of all reported losses, so this is common but not where most money goes."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Some banks, employers and small developers really do send Android app files by link."
+    }
+   ]
+  },
+  {
+   "kind": "popup-virus",
+   "evidence": [
+    {
+     "kind": "popup-virus",
+     "url": "https://theprint.in/india/keralam-police-warn-public-against-cyber-fraud-through-fake-mobile-pop-ups/3083174/",
+     "published": "2026-10-27T00:00:00.000Z",
+     "title": "Keralam police warn public against cyber fraud through fake mobile pop-ups",
+     "how": "A pop-up on the phone says it must be updated or has viruses. Tapping it can expose personal information and banking, and may lead to remote access.",
+     "quotes": [
+      "fake mobile pop-ups"
+     ],
+     "authority": "Keralam Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "One state police warning with no case count or loss figure. Most Indian arrests over pop-ups are call centres aimed at people in the US, not Indian victims."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Phones and browsers do show real update and Safe Browsing warnings."
+    }
+   ]
+  },
+  {
+   "kind": "gas-bill",
+   "evidence": [
+    {
+     "kind": "gas-bill",
+     "url": "https://www.businesstoday.in/latest/trends/story/png-consumers-beware-scammers-are-coming-after-you-how-to-avoid-523685-2026-04-03",
+     "published": "2026-04-03T00:00:00.000Z",
+     "title": "PNG consumers beware! Scammers are coming after you. How to avoid",
+     "how": "A text or call says the piped gas will be cut tonight over an unpaid bill and gives a fake helpline. The caller then pushes for instant payment or an app install.",
+     "quotes": [
+      "Your IGL GAS Connection will be disconnected tonight at 07:30 PM."
+     ],
+     "authority": "Indraprastha Gas Limited",
+     "lures": [
+      "Your IGL GAS Connection will be disconnected tonight at 07:30 PM. Contact IGL Officer [Name] at [Number]."
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The warning rests on one gas company's notice, and the outlet couldn't confirm how widespread it is."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Gas companies do send real overdue-bill reminders with a date."
+    }
+   ]
+  },
+  {
+   "kind": "electricity-bill",
+   "evidence": [
+    {
+     "kind": "electricity-bill",
+     "url": "https://www.thedailyjagran.com/technology/electricity-bill-scams-in-india-message-scammers-new-trick-warns-of-lights-off-if-you-do-not-pay-them-jagran-explained-specials-10108918",
+     "published": "2023-10-22T00:00:00.000Z",
+     "title": "Electricity Scam Message: Scammers' New Trick Warns Of 'Lights Off' If You Don't Pay Them",
+     "how": "A message says the power will be cut tonight and asks the person to call an 'electricity officer'. The caller gets them to install a remote-access app and empties the account.",
+     "quotes": [
+      "ur Electricity power will be disconnected. Tonight at 9.30 from electricity officer."
+     ],
+     "authority": null,
+     "lures": [
+      "Dear customer ur Electricity power will be disconnected. Tonight at 9.30 from electricity officer."
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The report opened here is from 2023. Newer cases (Indore, Ranchi) send a fake 'bill update' app instead, so the old wording may be fading."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Power companies send genuine due-date and planned-outage messages."
+    }
+   ]
+  },
+  {
+   "kind": "parcel",
+   "evidence": [
+    {
+     "kind": "parcel",
+     "url": "https://www.indiatvnews.com/news/india/india-post-text-alert-pib-fact-check-don-t-fall-for-this-viral-sms-scam-here-s-what-you-need-to-know-2025-09-14-1008149",
+     "published": "2025-09-14T00:00:00.000Z",
+     "title": "India post text alert: Don't fall for this viral SMS scam! Here's what you need to know",
+     "how": "A text says a parcel reached the warehouse but the address is incomplete, and links to a copy of the India Post site that collects card and personal details.",
+     "quotes": [
+      "Please update your address details within 48 hours otherwise your package will be returned."
+     ],
+     "authority": "PIB Fact Check",
+     "lures": [
+      "Please update your address details within 48 hours otherwise your package will be returned."
+     ],
+     "domains": [
+      "indiapost-go-in.one"
+     ]
+    },
+    {
+     "kind": "parcel",
+     "url": "https://www.business-standard.com/finance/personal-finance/another-delivery-scam-surfaces-pib-flags-fake-india-post-sms-125102000484_1.html",
+     "published": "2025-10-20T00:00:00.000Z",
+     "title": "Another delivery scam surfaces: PIB flags fake India Post SMS",
+     "how": "A text in India Post's name asks for a new delivery location within hours or the product goes back, with a link to a fake page.",
+     "quotes": [
+      "Kindly update your delivery location within 12 hours, otherwise we will process the return of the product."
+     ],
+     "authority": "PIB Fact Check",
+     "lures": [
+      "Kindly update your delivery location within 12 hours, otherwise we will process the return of the product."
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "Both reports trace back to PIB Fact Check, so they aren't fully independent, and neither gives losses."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real couriers do text about failed deliveries and wrong addresses, often with a short link."
+    }
+   ]
+  },
+  {
+   "kind": "digital-arrest",
+   "evidence": [
+    {
+     "kind": "digital-arrest",
+     "url": "https://www.freepressjournal.in/india/digital-arrest-scams-cbi-crackdown-widens-as-supreme-court-keeps-up-pressure",
+     "published": "2026-09-05T00:00:00.000Z",
+     "title": "Digital Arrest Scams: CBI Crackdown Widens As Supreme Court Keeps Up Pressure",
+     "how": "Callers pose as telecom staff, police, CBI or RBI, say the person's number is tied to a crime, and keep them on video for days. They are told to move savings to other accounts for 'verification'.",
+     "quotes": [
+      "The fraudsters claimed a police warrant had been issued against her and threatened her with arrest unless she cooperated."
+     ],
+     "authority": "CBI",
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "digital-arrest",
+     "url": "https://www.newsonair.gov.in/sc-takes-strong-note-of-rising-digital-arrest-scams-seeks-centre-and-cbi-response",
+     "published": "2025-10-17T00:00:00.000Z",
+     "title": "SC takes strong note of rising digital arrest scams, seeks Centre and CBI response",
+     "how": "Criminals pose as police or CBI officers, often with forged court orders, and frighten people into paying.",
+     "quotes": [
+      "cyber criminals impersonate law enforcement or government officials, like the police or CBI."
+     ],
+     "authority": "Supreme Court",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "It gets the most attention, but it was about 8-9% of money lost in 2025, and reported cases fell in 2026. It also happens on calls, where a tool you paste messages into can't help."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Police do send real notices, and genuine officers do phone people."
+    }
+   ]
+  },
+  {
+   "kind": "job-task",
+   "evidence": [
+    {
+     "kind": "job-task",
+     "url": "https://www.deccanherald.com/india/karnataka/udupi-youth-loses-rs-57-lakh-in-telegram-work-from-home-fraud-3702817",
+     "published": null,
+     "title": "Udupi youth loses Rs 5.7 lakh in Telegram work-from-home fraud",
+     "how": "A stranger offers work from home and adds the person to a Telegram group. Small payouts for simple tasks build trust, then they are asked to invest more and more.",
+     "quotes": [
+      "He was then added to a Telegram group and told that each completed task would earn him Rs 20."
+     ],
+     "authority": null,
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "job-task",
+     "url": "https://www.deccanherald.com/amp/story/india%2Fkarnataka%2Fmangaluru-woman-duped-of-rs-2818-lakh-in-part-time-job-scam-3201592",
+     "published": "2024-09-22T00:00:00.000Z",
+     "title": "Mangaluru woman duped of Rs 28.18 lakh in part-time job scam",
+     "how": "A WhatsApp message offers a part-time job, moves to Telegram, and shows fake rising balances so the person keeps paying in.",
+     "quotes": [
+      "received a WhatsApp message offering her a part-time job on July 21."
+     ],
+     "authority": "Konaje Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "Both cases come from one newspaper and one region, and neither quotes the first message."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real recruiters and gig companies hire over WhatsApp every day."
+    }
+   ]
+  },
+  {
+   "kind": "investment",
+   "evidence": [
+    {
+     "kind": "investment",
+     "url": "https://www.sebi.gov.in/media-and-notifications/press-releases/nov-2026/caution-to-investors-regarding-impersonation-of-sebi-registered-intermediaries-on-closed-user-groups-of-social-media-platforms_105944.html",
+     "published": "2026-11-23T00:00:00.000Z",
+     "title": "SEBI: Caution to investors regarding impersonation of SEBI registered intermediaries on closed user groups",
+     "how": "SEBI warns that WhatsApp and Telegram groups pretend to be registered brokers and advisers to draw people into fake trading apps.",
+     "quotes": [
+      "Caution to investors regarding impersonation of SEBI registered intermediaries on closed user groups of social media platforms"
+     ],
+     "authority": "SEBI",
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "investment",
+     "url": "https://www.outlookmoney.com/news/sebi-cautions-investors-against-fake-whatsapp-trading-groups-what-investors-need-to-know",
+     "published": "2026-11-26T00:00:00.000Z",
+     "title": "Sebi Cautions Investors Against Fake WhatsApp Trading Groups",
+     "how": "WhatsApp and Telegram groups pretend to be SEBI-registered firms and give free tips. Members are sent to unauthorised trading apps and pay into strangers' accounts.",
+     "quotes": [
+      "has cautioned against investment opportunities from unauthenticated sources"
+     ],
+     "authority": "SEBI",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "This is where most of the money goes, about 76-77% of 2025 losses, yet no report quotes the opening message, so Trustek can't be tested on it. The trap is weeks of chat, not one message."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Registered brokers and advisers run real WhatsApp channels."
+    }
+   ]
+  },
+  {
+   "kind": "kyc-update",
+   "evidence": [
+    {
+     "kind": "kyc-update",
+     "url": "https://www.newsonair.gov.in/government-refutes-fake-sbi-message-claiming-aadhaar-update-via-apk",
+     "published": "2026-01-15T00:00:00.000Z",
+     "title": "Government refutes fake SBI message claiming Aadhaar update via APK",
+     "how": "A message in SBI's name says YONO will be blocked unless Aadhaar is updated through an attached app file, which takes over the phone.",
+     "quotes": [
+      "Government refutes fake SBI message claiming Aadhaar update via APK"
+     ],
+     "authority": "PIB Fact Check",
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "kyc-update",
+     "url": "https://www.newkerala.com/news/a/pib-flags-fake-sbi-yono-message-urging-aadhaar-463.htm",
+     "published": "2026-03-22T00:00:00.000Z",
+     "title": "Fake SBI YONO Aadhaar Update Alert is Phishing Scam: PIB",
+     "how": "The message carries an app file named like an SBI KYC form and threatens to block the account.",
+     "quotes": [
+      "SBI KYC AADHAR UPDATE"
+     ],
+     "authority": "PIB Fact Check",
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "kyc-update",
+     "url": "https://www.tribuneindia.com/news/jalandhar/fraudsters-on-prowl-sbi-warns-customers-of-sms-scam-431536",
+     "published": "2022-09-14T00:00:00.000Z",
+     "title": "Fraudsters on prowl, SBI warns customers of SMS scam",
+     "how": "A text says the bank account or card closed today and links to a page that asks for Aadhaar or PAN.",
+     "quotes": [
+      "Your SBI account or SBI Credit Card closed today contact now and update your Aadhaar or PAN details"
+     ],
+     "authority": "SBI",
+     "lures": [
+      "Dear Customer, Your SBI account or SBI Credit Card closed today contact now and update your Aadhaar or PAN details"
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The quoted text is from 2022. The 2026 version sends an app file, not a link, so link checks alone miss it."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Banks do send real KYC reminders, and RBI requires periodic KYC updates."
+    }
+   ]
+  },
+  {
+   "kind": "upi-receive",
+   "evidence": [
+    {
+     "kind": "upi-receive",
+     "url": "https://newsmeter.in/crime/selling-on-olx-never-scan-a-qr-code-to-receive-money-hyderabad-woman-loses-rs-1220-lakh-780001",
+     "published": "2026-11-25T00:00:00.000Z",
+     "title": "Selling on OLX? Never scan a QR code to receive money; Hyderabad woman loses Rs 12.20 lakh",
+     "how": "A fake buyer sends a small amount first, then QR codes the seller must scan 'to get paid'. Each scan and UPI PIN sends money out, followed by fake refund and unblocking fees.",
+     "quotes": [
+      "The police reiterated that sellers do not have to pay any money to receive payments for goods sold online."
+     ],
+     "authority": "Malkajgiri Cyber Crime Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "One case. Its loss came mostly from the follow-up fees, not from the first QR code."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Shops and friends send real QR codes and payment requests all day."
+    }
+   ]
+  },
+  {
+   "kind": "traffic-challan",
+   "evidence": [
+    {
+     "kind": "traffic-challan",
+     "url": "https://myfactree.org/received-an-rto-e-challan-apk-on-whatsapp-it-could-be-malware/",
+     "published": "2026-08-27T00:00:00.000Z",
+     "title": "Received an RTO E-Challan APK on WhatsApp? It Could Be Malware",
+     "how": "A WhatsApp message about a traffic fine carries an app file named like a government app. It reads messages and forwards itself from the victim's WhatsApp.",
+     "quotes": [
+      "RTO E-Challan.apk"
+     ],
+     "authority": null,
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "traffic-challan",
+     "url": "https://www.greaterkashmir.com/jammu-kashmir/crime-branch-warns-public-against-fake-rto-challan-apk-scam-circulating-via-sms-whatsapp",
+     "published": "2025-12-23T00:00:00.000Z",
+     "title": "Crime Branch warns public against fake RTO challan APK scam circulating via SMS, WhatsApp",
+     "how": "Texts and WhatsApp messages about a pending challan carry a file such as RTO Challan.apk that takes over WhatsApp and linked accounts.",
+     "quotes": [
+      "complete takeover of WhatsApp and other linked accounts."
+     ],
+     "authority": "Crime Branch Jammu and Kashmir",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "Neither report counts victims, and neither quotes the full message."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "The government does send real e-challan texts with a parivahan.gov.in link."
+    }
+   ]
+  },
+  {
+   "kind": "sextortion",
+   "evidence": [
+    {
+     "kind": "sextortion",
+     "url": "https://www.freepressjournal.in/india/sextortion-racket-in-haryana-man-loses-221-lakh-in-whatsapp-nude-video-call-scam",
+     "published": "2023-10-24T00:00:00.000Z",
+     "title": "Sextortion Racket In Haryana: Rohtak Man Loses Rs 2.21 Lakh In WhatsApp Nude Video Call Scam",
+     "how": "A stranger moves the chat to a video call showing nudity and records it. Fake 'CBI' and 'YouTube' callers then demand money to delete the clip.",
+     "quotes": [
+      "he needed to pay a sum of money; otherwise, the video would be uploaded on YouTube"
+     ],
+     "authority": "Rohtak Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The report is from 2023, though 2026 figures put sextortion at 19% of complaints but only 4% of losses. Shame means it is under-reported."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Few honest messages look like this, so false alarms are unlikely."
+    }
+   ]
+  },
+  {
+   "kind": "customer-care",
+   "evidence": [
+    {
+     "kind": "customer-care",
+     "url": "https://english.factcrescendo.com/2025/11/03/fake-customer-care-number-scam/",
+     "published": "2025-11-03T00:00:00.000Z",
+     "title": "SCAMSPLAINER: Beware of Fake Customer Care Numbers on Google",
+     "how": "Fake helplines are pushed up in Google Search and Maps. The 'agent' asks for card details or a screen-sharing app to process a refund, then empties the account.",
+     "quotes": [
+      "SCAMSPLAINER: Beware of Fake Customer Care Numbers on Google"
+     ],
+     "authority": null,
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "One explainer. The victim makes the call, so there is no message to check; only a number lookup would help."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real support teams do use screen-sharing tools."
+    }
+   ]
+  },
+  {
+   "kind": "call-forwarding",
+   "evidence": [
+    {
+     "kind": "call-forwarding",
+     "url": "https://newsable.asianetnews.com/india/cybercriminals-exploit-call-forwarding-for-financial-fraud-i4c-warns-articleshow-2bgh0ie",
+     "published": "2026-01-07T00:00:00.000Z",
+     "title": "Cybercriminals Exploit Call Forwarding for Financial Fraud, I4C Warns",
+     "how": "A fake courier agent asks the person to dial a code such as *21* with a number. That forwards their calls, so bank and WhatsApp codes reach the scammer. Dialling ##002# undoes it.",
+     "quotes": [
+      "This can lead to unauthorised financial transactions and takeover of messaging accounts"
+     ],
+     "authority": "I4C",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The advisory is a year old, and every outlet carried the same agency copy."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Telecom companies publish the same codes in genuine help messages."
+    }
+   ]
+  },
+  {
+   "kind": "whatsapp-takeover",
+   "evidence": [
+    {
+     "kind": "whatsapp-takeover",
+     "url": "https://www.deccanherald.com/amp/story/india%2Findian-cyber-agency-flags-whatsapp-hijack-3837923",
+     "published": "2025-12-20T00:00:00.000Z",
+     "title": "Indian cyber agency flags WhatsApp hijack",
+     "how": "A WhatsApp takeover: a message from a known contact links to a fake photo page that asks for a phone number and pairing code. That links the attacker's browser to the victim's account.",
+     "quotes": [
+      "take complete control of WhatsApp accounts without needing password or SIM swaps"
+     ],
+     "authority": "CERT-In",
+     "lures": [
+      "Hi, check this photo"
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "CERT-In described the method but gave no Indian victim count."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "'Hi, check this photo' is what friends really write, so the wording alone must never be flagged."
+    }
+   ]
+  },
+  {
+   "kind": "sim-block",
+   "evidence": [
+    {
+     "kind": "sim-block",
+     "url": "https://www.newkerala.com/news/a/govt-issues-factcheck-fake-bsnl-notices-sent-fraudsters-650.htm",
+     "published": "2026-03-17T00:00:00.000Z",
+     "title": "Govt Fact-Checks Fake BSNL, TRAI SIM Block Notices",
+     "how": "A notice on BSNL letterhead says the SIM's KYC is suspended and asks the person to call a 'KYC executive', who collects bank details.",
+     "quotes": [
+      "Your Sim card will be blocked within 24 hours. Call Immediately."
+     ],
+     "authority": "PIB",
+     "lures": [
+      "Dear Customer, Your SIM KYC has been suspended by Telecom Regulatory Authority of India.",
+      "Your Sim card will be blocked within 24 hours. Call Immediately."
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "One agency story, which gives no number of victims."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Telecom companies do ask some customers to re-verify a SIM."
+    }
+   ]
+  },
+  {
+   "kind": "govt-scheme",
+   "evidence": [
+    {
+     "kind": "govt-scheme",
+     "url": "https://www.outlookmoney.com/news/every-indian-citizen-eligible-for-rs-30000-payment-govt-flags-whatsapp-message",
+     "published": "2026-11-24T00:00:00.000Z",
+     "title": "Every Indian Citizen Eligible For Rs 30,000 Payment? Govt Flags WhatsApp Message",
+     "how": "A forwarded WhatsApp message invents a government subsidy scheme with a deadline and sends people to a site that collects their details.",
+     "quotes": [
+      "No such announcement has been made by the Government of India."
+     ],
+     "authority": "PIB Fact Check",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "PIB says it is fake, but no report shows money being lost. It may be harvesting details for later scams."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real schemes such as PM Kisan are announced on WhatsApp too."
+    }
+   ]
+  },
+  {
+   "kind": "voter-id",
+   "evidence": [
+    {
+     "kind": "voter-id",
+     "url": "https://www.newsx.com/india/sir-scam-in-west-bengal-election-commission-issues-warning-amid-fraudsters-asking-otp-for-verification-112310/",
+     "published": "2025-11-19T00:00:00.000Z",
+     "title": "SIR Scam In West Bengal! Election Commission Issues Warning Amid Fraudsters Asking OTP For Verification",
+     "how": "Callers use the voter list revision (SIR) as a reason to ask for an OTP.",
+     "quotes": [
+      "the National Election Commission do not ask for any OTP for the SIR process."
+     ],
+     "authority": "Election Commission of India",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "It follows the election calendar, so it will fade when the voter list revision ends."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Booth level officers really are phoning and visiting voters."
+    }
+   ]
+  },
+  {
+   "kind": "boss-scam",
+   "evidence": [
+    {
+     "kind": "boss-scam",
+     "url": "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784288188963.pdf",
+     "published": "2026-07-17T00:00:00.000Z",
+     "title": "SEBI: Caution to regulated entities and listed companies - Boss Scam",
+     "how": "Fraudsters pose as the CEO with a cloned voice, or hijack the boss's WhatsApp Web with a harmful zip file, and order staff to send money urgently.",
+     "quotes": [
+      "Do not transfer funds solely on the basis of instructions received on any social media platforms."
+     ],
+     "authority": "SEBI",
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "boss-scam",
+     "url": "https://theprint.in/india/a-whatsapp-message-from-your-ceo-rs-1-5-crore-gone-how-the-boss-scam-is-tricking-indian-executives/2973626/",
+     "published": "2026-07-01T00:00:00.000Z",
+     "title": "A WhatsApp message from your CEO, Rs 1.5 crore gone. How the 'Boss scam' is tricking Indian executives",
+     "how": "A fake RBI notice carries a harmful zip file that hijacks WhatsApp Web. The attacker then writes to finance staff as the boss.",
+     "quotes": [
+      "Otherwise, the use of your account may be adversely affected."
+     ],
+     "authority": "I4C",
+     "lures": [
+      "This is a notification from the Reserve Bank of India (RBI)"
+     ],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "It hits company finance teams, not the public Trustek is built for. The money lost per case is high but cases are few."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real bosses do send urgent payment requests on WhatsApp."
+    }
+   ]
+  },
+  {
+   "kind": "voice-clone",
+   "evidence": [
+    {
+     "kind": "voice-clone",
+     "url": "https://www.thequint.com/news/webqoof/ai-voice-cloning-scam-fraud-safety-and-awareness",
+     "published": "2026-12-18T00:00:00.000Z",
+     "title": "ScamGuard: AI voice cloning scam",
+     "how": "A call in a relative's or boss's cloned voice claims an arrest, accident or medical emergency and pushes for an instant transfer.",
+     "quotes": [
+      "Never transfer money based on a voice or a face on a screen alone."
+     ],
+     "authority": "I4C",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The cases are second-hand, and victims say 'cloned' without any lab test. A good mimic or a crying stranger could explain some of them."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real families do call in emergencies and ask for money."
+    }
+   ]
+  },
+  {
+   "kind": "fake-shop",
+   "evidence": [
+    {
+     "kind": "fake-shop",
+     "url": "https://www.etvbharat.com/en/bharat/fake-festive-deals-real-financial-losses-cybercriminals-turn-shopping-ads-into-traps-enn26102604654",
+     "published": "2026-10-26T00:00:00.000Z",
+     "title": "Fake Festive Deals, Real Financial Losses: Cybercriminals Turn Shopping Ads Into Traps",
+     "how": "Shopping ads copy known brands with steep discounts. The site takes an advance, then keeps asking for shipping, tracking and verification charges.",
+     "quotes": [
+      "Fake Festive Deals, Real Financial Losses: Cybercriminals Turn Shopping Ads Into Traps"
+     ],
+     "authority": "I4C",
+     "lures": [],
+     "domains": []
+    },
+    {
+     "kind": "fake-shop",
+     "url": "https://www.digit.in/news/general/govt-warns-shoppers-against-fake-festive-sale-offers-and-fraudulent-shopping-websites-here-is-how-to-stay-safe.html",
+     "published": "2026-10-22T00:00:00.000Z",
+     "title": "Govt warns shoppers against fake festive sale offers and fraudulent shopping websites",
+     "how": "Fake festive ads use familiar logos and lead to sites that imitate the brand.",
+     "quotes": [
+      "these websites could be fraudulent, and any payment made through them may go directly to scammers."
+     ],
+     "authority": "CyberDost I4C",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "Both reports repeat one I4C campaign around Diwali. I4C puts all e-commerce fraud at about 3% of losses."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Small honest shops also have new sites, big discounts and few reviews."
+    }
+   ]
+  },
+  {
+   "kind": "travel-booking",
+   "evidence": [
+    {
+     "kind": "travel-booking",
+     "url": "https://www.newsonair.gov.in/i4c-issues-alert-on-online-booking-frauds-targeting-pilgrims-and-tourists-warns-against-fake-websites-and-ads",
+     "published": "2025-04-19T00:00:00.000Z",
+     "title": "I4C issues alert on online booking frauds targeting pilgrims and tourists, warns against fake websites and ads",
+     "how": "Paid ads lead to copied sites for Kedarnath helicopters, Char Dham trips and guest houses, which take payment and vanish.",
+     "quotes": [
+      "I4C issues alert on online booking frauds targeting pilgrims and tourists"
+     ],
+     "authority": "I4C",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The alert is from April 2025. It returns each pilgrimage season, so silence in December means little."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Many genuine small travel agents have basic websites and take advance payment by UPI."
+    }
+   ]
+  },
+  {
+   "kind": "mule-account",
+   "evidence": [
+    {
+     "kind": "mule-account",
+     "url": "https://www.freepressjournal.in/indore/indore-police-arrest-122-mule-account-holders-in-12-crore-cyber-fraud-cases-nearly-80-aged-2030",
+     "published": "2026-11-19T00:00:00.000Z",
+     "title": "Indore Police Arrest 122 Mule Account Holders In Rs 12 Crore Cyber Fraud Cases, Nearly 80% Aged 20-30",
+     "how": "Students and jobless young people are offered rent or commission for the use of their bank account. Stolen money passes through it, and they are the ones arrested.",
+     "quotes": [
+      "Indore Police Arrest 122 Mule Account Holders"
+     ],
+     "authority": "Indore Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "All figures are police claims, and arrest is not guilt. Some holders may have known what they were doing."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Commission-only jobs that handle payments do exist, though rarely through a personal account."
+    }
+   ]
+  },
+  {
+   "kind": "romance",
+   "evidence": [
+    {
+     "kind": "romance",
+     "url": "https://www.deccanherald.com/amp/story/india%2Fkarnataka%2Fbengaluru%2Fbengaluru-techie-loses-rs-55-lakh-to-cyber-fraudster-disguised-as-prospective-bride-on-vokkaliga-matrimony-website-3667335",
+     "published": "2025-08-06T00:00:00.000Z",
+     "title": "Bengaluru techie loses Rs 55 lakh to cyber fraudster disguised as prospective bride on matrimony website",
+     "how": "A match on a matrimonial site talks of marriage, then of crypto profits, and sends a link to a fake trading site.",
+     "quotes": [
+      "Gaining his trust, she convinced him to invest in cryptocurrency and explained how profitable it was."
+     ],
+     "authority": "Bengaluru Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "One case, over a year old. It ends as an investment scam, so it may already be counted there."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Real couples do discuss money and send links."
+    }
+   ]
+  },
+  {
+   "kind": "loan",
+   "evidence": [
+    {
+     "kind": "loan",
+     "url": "https://www.deccanherald.com/amp/story/technology%2Finstant-loan-app-harassment-organised-racket-continues-to-prey-on-fear-2909086",
+     "published": "2024-02-25T00:00:00.000Z",
+     "title": "Instant loan app harassment: Organised racket continues to prey on fear",
+     "how": "Instant loan apps found through ads demand access to contacts and photos, then blackmail borrowers, sometimes with morphed pictures.",
+     "quotes": [
+      "In a hurry, the victims grant access without realising the repercussions,"
+     ],
+     "authority": "Bengaluru City Police",
+     "lures": [],
+     "domains": []
+    }
+   ],
+   "objections": [
+    {
+     "id": "research-weakest-point",
+     "severity": "note",
+     "text": "The best report found is from early 2024. App stores and RBI have acted since, so the current scale is unknown."
+    },
+    {
+     "id": "research-genuine-lookalike",
+     "severity": "note",
+     "text": "Licensed lenders also offer instant loans by SMS and app."
+    }
+   ]
+  }
+ ]
+}

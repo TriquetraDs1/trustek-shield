@@ -1,0 +1,73 @@
+name: Scam research
+
+# Early every Thursday (India time), three agents in a row:
+#  1. Researcher: reads the week's reports of scams in India from regulators, news outlets and fact-checkers.
+#  2. Devil's advocate: argues against every finding (one source? old? would a genuine message look the same?
+#     would Trustek catch it?). Rules decide the verdict, not the model.
+#  3. Feeder: checks the hand-over again, merges it with what is known, and writes it to the database.
+# The first two read pages strangers wrote, so their job has no secrets. The feeder has the database key
+# and never opens a web page. The model runs on the runner: no key, no cost.
+# About 25 runner minutes a week. Once the repository is public, minutes are free and this can run daily.
+on:
+  schedule:
+    - cron: "10 22 * * 3" # Thursday 03:40 India time
+  workflow_dispatch:
+  # TEMPORARY test trigger
+  push:
+    branches: [claude/project-thread-s7boyl]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scam-research
+
+jobs:
+  research:
+    name: Researcher and devil's advocate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Only needed here, so it isn't a project dependency.
+      - run: npm install --no-save node-llama-cpp@3.22.5
+      - name: Get the model (NVIDIA Nemotron 3 Nano 4B, open licence)
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/model.gguf" https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf
+          echo "be5d9a656a51922f24f1f09a759cebb694e1f5d9728bf0ef9f8c972c5a0b5ef2  $RUNNER_TEMP/model.gguf" | sha256sum -c
+      - name: Research and challenge
+        run: npx tsx scripts/agent/scams/research.ts --model "$RUNNER_TEMP/model.gguf" --out findings.json --days 8 --max 18 --minutes 22
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scam-findings
+          path: findings.json
+          retention-days: 30
+
+  feed:
+    name: Feeder
+    needs: research
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: scam-findings
+          path: handover
+      - name: Check and save
+        env:
+          SUPABASE_URL: ${{ github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL || '' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
+          DRY_RUN: ${{ github.ref == 'refs/heads/main' && ' ' || '--dry-run' }}
+        # Only the main branch writes to the database.
+        run: npx tsx scripts/agent/scams/feed.ts scripts/agent/scams/seed.json handover/findings.json $DRY_RUN
