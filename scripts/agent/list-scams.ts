@@ -130,6 +130,13 @@ async function main() {
   const known = await store.allKnownScamHosts();
   const chosen = choose(all.map((c) => ({ ...c, isNew: !known.has(c.host) })), MAX);
 
+  // The free database stops accepting writes at 500 MB; trim first, and add nothing above 400 MB.
+  await store.pruneKnownScams(KEEP_DAYS, MAX_ROWS);
+  const size = await store.databaseSize();
+  if (size > 400e6) {
+    notes.push(`nothing saved: the database is ${Math.round(size / 1e6)} MB of the free 500 MB`);
+    chosen.length = 0;
+  }
   for (let i = 0; i < chosen.length; i += 1000) await store.listKnownScams(chosen.slice(i, i + 1000).map(({ isNew: _isNew, ...row }) => row));
   const left = await store.pruneKnownScams(KEEP_DAYS, MAX_ROWS);
   const samplesGone = await store.pruneAgentSamples(KEEP_DAYS);
