@@ -157,6 +157,17 @@ describe("runScan", () => {
     expect(Date.parse(signal.advisory!.expiresAt!)).toBeGreaterThan(Date.now());
   });
 
+  it("says why Google refused, without the key or project", async () => {
+    const refused = async () => json({ error: { status: "PERMISSION_DENIED", message: "project 123 key abc", details: [{ reason: "BILLING_DISABLED" }] } }, 403);
+    await expect(googleSignal(refused, { WEB_RISK_API_KEY: "k" }, ["https://a.com/"])).rejects.toThrow(/^Web Risk returned HTTP 403 \(BILLING_DISABLED\)$/);
+  });
+
+  it("uses Safe Browsing when Web Risk fails and both keys are set", async () => {
+    const fetch = async (url: string) => (url.includes("webrisk") ? json({}, 403) : json({ threats: [{ url: "bad.com/", threatTypes: ["MALWARE"] }], cacheDuration: "300s" }));
+    const signal = await googleSignal(fetch, { WEB_RISK_API_KEY: "k", SAFE_BROWSING_API_KEY: "k" }, ["https://bad.com/"]);
+    expect(signal).toMatchObject({ status: "danger", source: { name: "Google Safe Browsing" } });
+  });
+
   it("ignores entries with threat types it doesn't know", async () => {
     const signal = await googleSignal(async () => json({ threats: [{ url: "x.com/", threatTypes: ["MALWARE", "SOMETHING_NEW"] }] }), { SAFE_BROWSING_API_KEY: "k" }, ["https://x.com/"]);
     expect(signal.status).toBe("ok");

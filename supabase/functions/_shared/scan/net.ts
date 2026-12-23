@@ -26,6 +26,13 @@ export async function fetchWithTimeout(
   }
 }
 
+/** An error that includes Google's reason code, such as SERVICE_DISABLED or BILLING_DISABLED. Never the key or project. */
+export async function googleError(service: string, response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => null)) as { error?: { status?: string; details?: Array<{ reason?: string }> } } | null;
+  const reason = body?.error?.details?.find((d) => d.reason)?.reason ?? body?.error?.status;
+  return new Error(`${service} returned HTTP ${response.status}${reason && /^[A-Z_]+$/.test(reason) ? ` (${reason})` : ""}`);
+}
+
 interface DohAnswer {
   name: string;
   type: number;

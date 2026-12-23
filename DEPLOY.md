@@ -35,7 +35,7 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 | `SUPABASE_DB_PASSWORD` | Secret | The database password from step 1 |
 | `SUPABASE_PROJECT_REF` | Variable | The project ref |
 | `SAFE_BROWSING_API_KEY` | Secret | Google API key |
-| `WEB_RISK_API_KEY` | Secret | Leave out, unless you move to Web Risk for commercial use. Used first if both are set |
+| `WEB_RISK_API_KEY` | Secret | Leave out, unless you move to Web Risk for commercial use. Used first if both are set, with Safe Browsing as the backup |
 | `FACTCHECK_API_KEY` | Secret | Same Google API key |
 | `CRON_SECRET` | Secret | Any long random string (e.g. from a password manager) |
 | `HASH_SALT` | Secret | Another long random string (used to anonymise reporters) |
