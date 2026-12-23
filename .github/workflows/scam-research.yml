@@ -2,8 +2,8 @@ name: Scam research
 
 # Early every Thursday (India time), three agents in a row:
 #  1. Researcher: reads the week's reports of scams in India from regulators, news outlets and fact-checkers.
-#  2. Devil's advocate: argues against every finding (one source? old? would a genuine message look the same?
-#     would Trustek catch it?). Rules decide the verdict, not the model.
+#  2. Devil's advocate: argues against every finding (one source? old? the same agency
+#     story twice? would Trustek catch it?). Fixed rules decide the verdict, not the model.
 #  3. Feeder: checks the hand-over again, merges it with what is known, and writes it to the database.
 # The first two read pages strangers wrote, so their job has no secrets. The feeder has the database key
 # and never opens a web page. The model runs on the runner: no key, no cost.

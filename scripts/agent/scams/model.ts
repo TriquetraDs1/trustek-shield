@@ -1,7 +1,7 @@
 import { availableParallelism } from "node:os";
 
 /**
- * The language model both agents think with: Qwen3 1.7B (Apache 2.0), run on the GitHub runner itself.
+ * The language model the researcher reads with: Qwen3 1.7B (Apache 2.0), run on the GitHub runner itself.
  * No key, no cost, and nothing is sent to an outside service. Nemotron 3 Nano 4B was tried first: on a
  * 2-core runner it took eight minutes a report, against about 25 seconds for this one. Needs `npm install --no-save node-llama-cpp@3.22.5`.
  */

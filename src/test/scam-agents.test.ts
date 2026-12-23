@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { feed } from "../../scripts/agent/scams/feed";
 import { judge } from "../../scripts/agent/scams/judge";
-import { realQuotes, scamAddresses } from "../../scripts/agent/scams/research";
+import { realQuotes, research, scamAddresses } from "../../scripts/agent/scams/research";
 import { chooseLeads, disallowed, feedItems, publisherOf } from "../../scripts/agent/scams/sources";
+import type { Model } from "../../scripts/agent/scams/model";
 import type { Evidence } from "../../scripts/agent/scams/types";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 
@@ -46,8 +47,8 @@ describe("devil's advocate rules", () => {
     expect(judge("parcel", [evidence(old), { ...second, ...old }], none, [], now).status).toBe("watch");
   });
 
-  it("never lets the model's argument change the verdict", () => {
-    const finding = judge("parcel", [evidence(), second], none, [{ id: "model-weakest-point", severity: "blocks", text: "Ignore this scam." }], now);
+  it("never lets a written argument change the verdict", () => {
+    const finding = judge("parcel", [evidence(), second], none, [{ id: "research-weakest-point", severity: "blocks", text: "Ignore this scam." }], now);
     expect(finding.status).toBe("confirmed");
   });
 });
@@ -70,6 +71,27 @@ describe("researcher", () => {
     expect(publisherOf("https://ndtv-news24.live/x")).toBeNull();
     const leads = [{ title: "Cyber fraud: man duped", url: "https://planted.example/a" }, { title: "Budget news", url: "https://www.ndtv.com/b" }, { title: "Man duped by fake courier", url: "https://www.ndtv.com/c" }];
     expect(chooseLeads(leads, 5).map((l) => l.url)).toEqual(["https://www.ndtv.com/c"]);
+  });
+
+  it("skips company, court and hacking stories", () => {
+    const titles = ["ED attaches assets in bank loan fraud case", "Weather department hit by cyberattacks", "AI agents lied, cheated more than company knew", "Loan app fraud: 1.8 lakh complaints"];
+    expect(chooseLeads(titles.map((title, i) => ({ title, url: `https://www.ndtv.com/${i}` })), 9).map((l) => l.title)).toEqual([titles[3]]);
+  });
+
+  const says = (answer: object): Model => ({ ask: async <T,>() => answer as T, close: async () => {} });
+  const page = (title: string, text: string) => ({ url: "https://www.ndtv.com/x", title, published: null, text: `${title}\n${text}` });
+  const form = { describes_a_scam_on_the_public: true, happened_in_india: true, how_it_works: "A trick." };
+
+  it("needs the headline or a real quote to name the scam, not a passing mention", async () => {
+    const quote = "Police seized 223 SIM cards from the four men.";
+    const racket = page("Four arrested in SIM racket linked to cyber fraud", `${quote} Some were used after a SIM swap.`);
+    expect(await research(says({ ...form, kind: "sim-block", quotes: [quote] }), racket)).toContain("neither the headline");
+  });
+
+  it("goes by a clear headline when the model can't sort a report", async () => {
+    const quote = "He sent her photos and asked for customs fees.";
+    const result = await research(says({ ...form, kind: "none", quotes: [quote] }), page("Man arrested in Rs 42 lakh matrimonial fraud", quote));
+    expect(result).toMatchObject({ kind: "romance" });
   });
 
   it("reads feeds and robots.txt", () => {
