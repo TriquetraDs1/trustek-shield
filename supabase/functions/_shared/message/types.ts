@@ -1,4 +1,4 @@
-import type { ScanReport, Signal, Verdict } from "../scan/types.ts";
+import type { Advisory, ScanReport, Signal, Verdict } from "../scan/types.ts";
 
 export type MessageKind = "message" | "email" | "identifier" | "link";
 
@@ -7,6 +7,8 @@ export interface LinkResult {
   verdict: Verdict;
   riskScore: number;
   headline: string;
+  /** Set when the warning comes from Google's threat lists. Must be shown with it. */
+  advisory?: Advisory;
 }
 
 export interface MessageReport {
