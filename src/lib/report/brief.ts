@@ -199,10 +199,13 @@ export function messageBrief(report: MessageReport): ReportBrief {
 
 export function newsBrief(report: NewsReport): ReportBrief {
   const onTopic = report.factChecks.filter((f) => f.relevance >= 0.5);
+  const similar = onTopic.length ? undefined : report.factChecks.find((f) => f.close && f.ratingText);
   const searched = report.signals.some((s) => s.id === "fact-checks" && s.status !== "error" && s.status !== "skipped");
   const context: string[] = [];
   if (report.outlet.domain) context.push(`The story was published by ${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? ", an established outlet" : ""}.`);
-  if (searched) context.push(onTopic.length ? `We found ${plural(onTopic.length, "published fact-check")} of this claim, from ${list(unique(onTopic.map((f) => f.publisher)).slice(0, 3))}.` : "We found no published fact-check of this exact claim.");
+  if (searched) context.push(onTopic.length ? `We found ${plural(onTopic.length, "published fact-check")} of this claim, from ${list(unique(onTopic.map((f) => f.publisher)).slice(0, 3))}.` : similar
+      ? `We found no fact-check of this exact claim, but ${similar.publisher} looked into a similar one and rated it "${similar.ratingText}". It may or may not be the same story.`
+      : "We found no published fact-check of this exact claim.");
   if (report.coverage) {
     const { independentSites: n, establishedSites: est, since } = report.coverage;
     const period = since ? `since ${since.slice(0, 10)}` : "in the last three months";
@@ -235,7 +238,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
     findingsTitle: "What we found",
     findings,
     inFavour: [],
-    actions: actions[report.verdict],
+    actions: similar ? [`Open the ${similar.publisher} fact-check below and see if it's about the same thing.`, ...actions[report.verdict]] : actions[report.verdict],
     notChecked: unanswered(report.signals),
   };
 }

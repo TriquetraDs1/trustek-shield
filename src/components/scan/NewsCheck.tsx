@@ -90,7 +90,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
                     {f.publisher}
                   </a>
                   {f.reviewDate && <span className="text-sm text-muted-foreground">{f.reviewDate.slice(0, 10)}</span>}
-                  {f.relevance < 0.5 && <span className="text-sm text-muted-foreground">(related topic, may not be the same claim)</span>}
+                  {f.relevance < 0.5 && <span className="text-sm text-muted-foreground">({f.close ? "similar claim, compare it yourself" : "related topic, may not be the same claim"})</span>}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{f.claim}</p>
               </li>

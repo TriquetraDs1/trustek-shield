@@ -168,6 +168,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
       factChecks = await semanticMatch(deps.embed, claims, factChecks, deps.store, language).catch(() => factChecks);
     }
     const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
+    const similar = factChecks.find((f) => f.close && f.ratingText);
     const negative = relevant.filter((f) => f.rating === "false" || f.rating === "misleading");
     if (negative.length) {
       const f = negative[0];
@@ -182,6 +183,8 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
       });
     } else if (relevant.length) {
       signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "ok", summary: `${relevant[0].publisher} checked a matching claim and rated it "${relevant[0].ratingText}".`, source: { name: relevant[0].publisher, url: relevant[0].url } });
+    } else if (similar) {
+      signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "info", summary: `None about this exact claim. ${similar.publisher} rated a similar one "${similar.ratingText}". Compare the two yourself.`, source: { name: similar.publisher, url: similar.url } });
     } else {
       signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "info", summary: factChecks.length ? "Found fact-checks on related topics, but none about this exact claim." : "No published fact-check found for these claims yet.", source: { name: "Google Fact Check Tools", url: "https://toolbox.google.com/factcheck/explorer" } });
     }

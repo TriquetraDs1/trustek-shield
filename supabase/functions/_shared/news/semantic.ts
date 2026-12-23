@@ -23,11 +23,18 @@ export type Embedder = (text: string) => Promise<number[]>;
  * A wrong "rated false" does more harm than a missed match, so the cut-off stays strict.
  */
 export const SEMANTIC_MATCH = 1.02;
+/**
+ * Fact-checks from here up to SEMANTIC_MATCH are shown as "a similar claim" for the visitor to compare.
+ * Roughly a third are the same claim, so they never change the verdict.
+ */
+export const CLOSE_MATCH = 0.98;
 const OVERLAP_WEIGHT = 0.05;
 const FOUND_WEIGHT = 0.1;
-/** Lowest similarity that can still reach SEMANTIC_MATCH, for the database pre-filter. */
-export const MIN_SIMILARITY = SEMANTIC_MATCH - OVERLAP_WEIGHT - FOUND_WEIGHT;
+/** Lowest similarity that can still reach CLOSE_MATCH, for the database pre-filter. */
+export const MIN_SIMILARITY = CLOSE_MATCH - OVERLAP_WEIGHT - FOUND_WEIGHT;
 export const semanticRelevance = (score: number) => Math.min(1, Math.max(0, (score - (SEMANTIC_MATCH - 0.06)) / 0.12));
+
+const isClose = (score: number) => score >= CLOSE_MATCH && score < SEMANTIC_MATCH;
 
 const STOP = new Set(
   ("the and but for with from that this these those was were are been being has have had will would can could should may might " +
@@ -80,7 +87,7 @@ export function cosine(a: number[], b: number[]): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-const fromStored = (row: StoredFactCheck, claim: string): FactCheck => ({
+const fromStored = (row: StoredFactCheck, score: number): FactCheck => ({
   claim: row.claim,
   claimant: row.claimant,
   publisher: row.publisher,
@@ -90,7 +97,8 @@ const fromStored = (row: StoredFactCheck, claim: string): FactCheck => ({
   rating: row.rating as Rating,
   ratingText: row.rating_text,
   reviewDate: row.review_date,
-  relevance: semanticRelevance(matchScore(row.similarity ?? 0, claim, row)),
+  relevance: semanticRelevance(score),
+  close: isClose(score),
 });
 
 /**
@@ -114,6 +122,7 @@ export async function semanticMatch(
     const best = Math.max(0, ...claimVectors.map((v, i) => matchScore(cosine(v, vector), claims[i], { claim: text, url: f.url })));
     // Replaces the word-overlap guess, which is right only about half the time on similar claims.
     f.relevance = semanticRelevance(best);
+    f.close = isClose(best);
     newRows.push({
       claim: f.claim, claimant: f.claimant, publisher: f.publisher, publisher_site: f.publisherSite, url: f.url, title: f.title,
       rating: f.rating, rating_text: f.ratingText, review_date: f.reviewDate, language, embedding: vector,
@@ -125,9 +134,8 @@ export async function semanticMatch(
     // Each row is scored against the pasted claim it was found for.
     for (const { row, claim } of archived.flatMap((rows, i) => rows.map((row) => ({ row, claim: claims[i] })))) {
       const existing = byUrl.get(row.url);
-      const candidate = fromStored(row, claim);
-      if (!existing) byUrl.set(row.url, candidate);
-      else existing.relevance = Math.max(existing.relevance, candidate.relevance);
+      const candidate = fromStored(row, matchScore(row.similarity ?? 0, claim, row));
+      if (!existing || candidate.relevance > existing.relevance) byUrl.set(row.url, candidate);
     }
     await store.saveFactChecks(newRows).catch(() => undefined);
   }
