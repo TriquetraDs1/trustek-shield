@@ -1,0 +1,120 @@
+name: Indian sites
+
+# Scans a broad mix of Indian sites (banks, government, colleges, news, shops, small businesses,
+# free-hosted pages, listed scams) and keeps the results as the "indian-sites" artifact.
+# Scanning uses no secrets and touches no database. To load a finished run into the database,
+# start this workflow from the Actions tab with that run's id.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [scripts/agent/india/run.env]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Finished scan to load into the database
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: indian-sites-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  plan:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pick the sites
+        id: plan
+        run: |
+          source scripts/agent/india/run.env
+          npx tsx scripts/agent/india/plan.ts plan --shards "$SHARDS" --share "$SHARE" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "shards=$(seq 0 $((SHARDS - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan/
+          retention-days: 7
+
+  scan:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: plan
+      - name: Scan this runner's part
+        run: npx tsx scripts/agent/india/scan.ts "plan/part-${{ matrix.shard }}.json" "results/sites-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sites-${{ matrix.shard }}
+          path: results/
+          retention-days: 90
+
+  combine:
+    needs: scan
+    if: ${{ !cancelled() && needs.scan.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sites-*
+          path: parts
+      - run: npx tsx scripts/agent/india/import.ts parts --dry-run --out indian-sites.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: indian-sites
+          path: indian-sites.json
+          retention-days: 90
+
+  import:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Load the results into the database
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Not a run id"; exit 1; }
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'sites-*' --dir parts
+          npx tsx scripts/agent/india/import.ts parts | tee -a "$GITHUB_STEP_SUMMARY"

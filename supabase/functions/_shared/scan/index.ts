@@ -77,7 +77,7 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
 const ESTABLISHED_DAYS = 2 * 365;
 
 /** Scam domains rarely last. On a domain that has existed for years, an odd name alone isn't a warning. */
-function softenForEstablishedDomain(signals: Signal[], hosted: boolean, now: Date) {
+export function softenForEstablishedDomain(signals: Signal[], hosted: boolean, now: Date) {
   const pattern = signals.find((s) => s.id === "address-pattern");
   const registered = signals.find((s) => s.id === "domain-age")?.details?.registered;
   if (!pattern || hosted || typeof registered !== "string") return;
