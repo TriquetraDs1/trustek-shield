@@ -1,0 +1,40 @@
+name: Import training run
+
+# Loads the scan results of one or more Training burst runs into the database: scam addresses
+# into known_scams (Website check then recognises them and close copies) and scanned links into
+# eval_samples (the nightly model training learns from them). Run it once per burst.
+on:
+  workflow_dispatch:
+    inputs:
+      run_ids:
+        description: Training burst run ids, separated by spaces
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      RUN_IDS: ${{ inputs.run_ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download results
+        run: |
+          for id in $RUN_IDS; do
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Not a run id: $id"; exit 1; }
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'shard-*' --dir "run/$id"
+          done
+      - name: Load into the database
+        run: npx tsx scripts/agent/import.ts run | tee -a "$GITHUB_STEP_SUMMARY"
