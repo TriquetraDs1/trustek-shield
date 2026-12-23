@@ -1,6 +1,6 @@
 // Supabase Edge Function: POST { "url": "..." } -> ScanReport JSON.
-// Secrets: WEB_RISK_API_KEY, URLHAUS_AUTH_KEY, optional SCREENSHOT_WORKER_URL/SECRET, USE_MODEL. See DEPLOY.md.
-import { getStore, json, overLimit, servePost } from "../_shared/http.ts";
+// Secrets: WEB_RISK_API_KEY, optional SCREENSHOT_WORKER_URL/SECRET, USE_MODEL. See DEPLOY.md.
+import { getStore, json, overLimit, servePost, signed } from "../_shared/http.ts";
 import { runScan } from "../_shared/scan/index.ts";
 
 const store = getStore();
@@ -14,12 +14,11 @@ servePost(async (body, request) => {
     {
       WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"),
       SAFE_BROWSING_API_KEY: Deno.env.get("SAFE_BROWSING_API_KEY"),
-      URLHAUS_AUTH_KEY: Deno.env.get("URLHAUS_AUTH_KEY"),
       SCREENSHOT_WORKER_URL: Deno.env.get("SCREENSHOT_WORKER_URL"),
       SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET"),
       USE_MODEL: Deno.env.get("USE_MODEL"),
     },
     { fetch, store },
   );
-  return json(report);
+  return json(await signed(report));
 });

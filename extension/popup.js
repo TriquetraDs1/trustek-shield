@@ -54,3 +54,18 @@ button.addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+
+// Live warning result for the current tab, if live warnings are on.
+(async () => {
+  const line = document.getElementById("site-status");
+  const { liveWarnings } = await chrome.storage.sync.get({ liveWarnings: false });
+  if (!liveWarnings) {
+    line.textContent = "Live site warnings are off. Turn them on in Settings.";
+    return;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const stored = await chrome.storage.session.get(`tab:${tab.id}`).catch(() => ({}));
+  const result = stored[`tab:${tab.id}`];
+  if (!result) line.textContent = "No result for this page yet.";
+  else line.textContent = result.status === "ok" ? `✓ ${result.domain}: not on any list we check.` : `${result.status === "danger" ? "⛔" : "⚠️"} ${result.domain}: ${result.reason}`;
+})();

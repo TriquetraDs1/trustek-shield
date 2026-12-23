@@ -1,0 +1,225 @@
+import { UserError } from "../errors.ts";
+import { jobScamSignal } from "../reviews/jobscam.ts";
+import { runScan } from "../scan/index.ts";
+import { analyzeText, extractLinks } from "../scan/text.ts";
+import type { ScanDeps, ScanEnv, Signal, Verdict } from "../scan/types.ts";
+import { emailHeaderSignals, parseEmail } from "./email.ts";
+import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, upiSignals, type PhoneInfo } from "./identifiers.ts";
+import { scamTypes, scamTypeSignal } from "./scamtypes.ts";
+import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
+
+export type { MessageReport, MessageKind } from "./types.ts";
+
+export const MESSAGE_CHECKER_VERSION = "1.0.0";
+const MAX_LINKS = 3;
+
+export interface MessageDeps extends ScanDeps {
+  /** Salted one-way hash, so phone numbers and UPI IDs are looked up without storing them. */
+  hash?: (value: string) => Promise<string>;
+}
+
+/** Combine signals and link results into a verdict. */
+export function scoreMessage(signals: Signal[], links: LinkResult[]): { verdict: Verdict; riskScore: number } {
+  const counted = signals.filter((s) => s.status === "danger" || s.status === "warning");
+  let riskScore = Math.round((1 - counted.reduce((p, s) => p * (1 - Math.min(s.weight ?? 0, 100) / 100), 1)) * 100);
+  const worstLink = links.some((l) => l.verdict === "dangerous") ? "dangerous" : links.some((l) => l.verdict === "suspicious") ? "suspicious" : null;
+  riskScore = Math.max(riskScore, ...links.map((l) => (l.verdict === "dangerous" || l.verdict === "suspicious" ? l.riskScore : 0)));
+  const strongDanger = signals.some((s) => s.status === "danger" && (s.weight ?? 0) >= 60);
+  if (worstLink === "dangerous" || riskScore >= 75 || (strongDanger && riskScore >= 60)) return { verdict: "dangerous", riskScore: Math.max(riskScore, 75) };
+  if (worstLink === "suspicious" || riskScore >= 30 || signals.some((s) => s.status === "danger")) return { verdict: "suspicious", riskScore: Math.max(riskScore, 35) };
+  return { verdict: "no_red_flags", riskScore };
+}
+
+const HEADLINES: Record<Verdict, string> = {
+  dangerous: "Very likely a scam. Don't reply, click, call back or pay.",
+  suspicious: "Suspicious. This has warning signs of a scam.",
+  no_red_flags: "No red flags found.",
+  incomplete: "Couldn't check this.",
+};
+
+function summaryLines(verdict: Verdict, signals: Signal[]): string[] {
+  const reasons = signals
+    .filter((s) => s.status === "danger" || s.status === "warning")
+    .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
+    .slice(0, 3)
+    .map((s) => s.label.toLowerCase());
+  const advice = signals.find((s) => s.id.startsWith("type-"))?.summary.replace(/^This matches a common scam in India\. /, "");
+  if (verdict === "dangerous" || verdict === "suspicious") {
+    return [
+      verdict === "dangerous" ? "This is very likely a scam." : "This has warning signs of a scam.",
+      `Main reasons: ${reasons.join(", ") || "a link in it is unsafe"}.`,
+      advice ?? "Don't share OTPs, PINs or card details, and don't pay. Lost money? Call 1930 at once.",
+    ];
+  }
+  return [
+    "We didn't find signs of a scam.",
+    reasons.length ? `Worth a look: ${reasons.join(", ")}.` : "No scam wording, risky links or reported numbers.",
+    "New scams can slip past any check. If someone is rushing you, stop and call the company on a number you already know.",
+  ];
+}
+
+async function identifierSignals(phones: PhoneInfo[], upis: string[], deps: MessageDeps) {
+  const signals: Signal[] = [];
+  const identifiers: MessageReport["identifiers"] = [];
+  const lookup = async (kind: "phone" | "upi", value: string) => {
+    if (!deps.store || !deps.hash) return 0;
+    try {
+      return (await deps.store.identifierStats(await deps.hash(`${kind}:${value}`))).reporters;
+    } catch {
+      return 0;
+    }
+  };
+  const reportSignal = (kind: "phone" | "upi", value: string, reporters: number): Signal | null =>
+    reporters > 0
+      ? {
+          id: `${kind}-reports`,
+          category: "reputation",
+          label: kind === "phone" ? "Number reported by others" : "UPI ID reported by others",
+          status: reporters >= 3 ? "danger" : "warning",
+          weight: reporters >= 3 ? 70 : 30,
+          summary: `${reporters} ${reporters === 1 ? "person has" : "people have"} reported ${maskIdentifier(value)} to Trustek as a scam in the last 6 months.`,
+        }
+      : null;
+  for (const phone of phones) {
+    const reporters = await lookup("phone", phone.e164);
+    signals.push(...phoneSignals(phone));
+    const r = reportSignal("phone", phone.e164, reporters);
+    if (r) signals.push(r);
+    identifiers.push({ kind: "phone", display: maskIdentifier(phone.e164), reporters });
+  }
+  for (const upi of upis) {
+    const reporters = await lookup("upi", upi);
+    signals.push(...upiSignals(upi));
+    const r = reportSignal("upi", upi, reporters);
+    if (r) signals.push(r);
+    identifiers.push({ kind: "upi", display: maskIdentifier(upi), reporters });
+  }
+  return { signals, identifiers };
+}
+
+async function checkLinks(urls: string[], env: ScanEnv, deps: MessageDeps): Promise<LinkResult[]> {
+  const results = await Promise.all(
+    urls.slice(0, MAX_LINKS).map(async (url): Promise<LinkResult | null> => {
+      try {
+        const report = await runScan(url, env, deps);
+        return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return results.filter((r): r is LinkResult => r !== null);
+}
+
+function textSignals(text: string): { signals: Signal[]; types: string[] } {
+  const types = scamTypes(text);
+  const signals: Signal[] = types.slice(0, 2).map(scamTypeSignal);
+  const job = jobScamSignal(text);
+  if (job && !types.some((t) => t.id === "job-task")) signals.push(job);
+  for (const finding of analyzeText(text)) {
+    signals.push({
+      id: `text-${finding.id}`,
+      category: "content",
+      label: finding.label,
+      status: "warning",
+      weight: finding.weight,
+      summary: `Found: "${finding.matches.join('", "')}".`,
+    });
+  }
+  return { signals, types: types.map((t) => t.id).concat(job && !types.length ? ["job-task"] : []) };
+}
+
+function finish(kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[]): MessageReport {
+  const { verdict, riskScore } = scoreMessage(signals, links);
+  for (const link of links) {
+    if (link.verdict === "dangerous" || link.verdict === "suspicious") {
+      signals.unshift({
+        id: "link-check",
+        category: "address",
+        label: link.verdict === "dangerous" ? "Dangerous link" : "Suspicious link",
+        status: link.verdict === "dangerous" ? "danger" : "warning",
+        weight: link.riskScore,
+        summary: `${link.url}: ${link.headline}`,
+      });
+    }
+  }
+  return {
+    kind,
+    verdict,
+    riskScore,
+    headline: HEADLINES[verdict],
+    summary: summaryLines(verdict, signals),
+    signals,
+    scamTypes: types,
+    links,
+    identifiers,
+    checkedAt: now.toISOString(),
+    durationMs: Date.now() - started,
+    version: MESSAGE_CHECKER_VERSION,
+  };
+}
+
+/** Check an SMS, WhatsApp or other message: scam wording, links, phone numbers and UPI IDs. */
+export async function runMessageCheck(text: string, env: ScanEnv, deps: MessageDeps): Promise<MessageReport> {
+  const started = Date.now();
+  const now = deps.now?.() ?? new Date();
+  const clean = text.trim().slice(0, 20000);
+  if (clean.length < 3) throw new UserError("Paste the message you want to check.");
+  const { signals, types } = textSignals(clean);
+  const ids = await identifierSignals(extractPhones(clean), extractUpiIds(clean), deps);
+  const links = await checkLinks(extractLinks(clean), env, deps);
+  return finish("message", started, now, [...signals, ...ids.signals], links, ids.identifiers, types);
+}
+
+/** Check an email: who really sent it (when headers are pasted), plus everything the message check does. */
+export async function runEmailCheck(raw: string, env: ScanEnv, deps: MessageDeps): Promise<MessageReport> {
+  const started = Date.now();
+  const now = deps.now?.() ?? new Date();
+  if (raw.trim().length < 3) throw new UserError("Paste the email you want to check.");
+  const email = parseEmail(raw.slice(0, 200000));
+  const body = `${email.headers.get("subject")?.[0] ?? ""}\n${email.body}`.slice(0, 20000);
+  const { signals, types } = textSignals(body);
+  const ids = await identifierSignals(extractPhones(body), extractUpiIds(body), deps);
+  const links = await checkLinks(extractLinks(body), env, deps);
+  return finish("email", started, now, [...emailHeaderSignals(email), ...signals, ...ids.signals], links, ids.identifiers, types);
+}
+
+/** Check one phone number or UPI ID. */
+export async function runIdentifierCheck(value: string, deps: MessageDeps): Promise<MessageReport> {
+  const started = Date.now();
+  const now = deps.now?.() ?? new Date();
+  const found = detectIdentifier(value);
+  if (!found) throw new UserError("Enter a phone number (like +91 98765 43210) or a UPI ID (like name@okaxis).");
+  const ids = found.kind === "phone" ? await identifierSignals([found.phone], [], deps) : await identifierSignals([], [found.upi], deps);
+  if (ids.identifiers[0]?.reporters === 0) {
+    ids.signals.push({ id: "no-reports", category: "reputation", label: "Reports", status: "ok", summary: "Nobody has reported this to Trustek yet. Scammers change numbers often, so this alone doesn't mean it's safe." });
+  }
+  return finish("identifier", started, now, ids.signals, [], ids.identifiers, []);
+}
+
+/** One box for everything: a link, a phone number, a UPI ID, an email or a message. */
+export async function runAutoCheck(input: string, env: ScanEnv, deps: MessageDeps): Promise<MessageReport> {
+  const value = input.trim();
+  if (detectIdentifier(value)) return runIdentifierCheck(value, deps);
+  if (/^\S+$/.test(value) && extractLinks(value).length === 1) {
+    const started = Date.now();
+    const report = await runScan(value, env, deps);
+    return {
+      kind: "link",
+      verdict: report.verdict,
+      riskScore: report.riskScore,
+      headline: report.headline,
+      summary: report.summary ?? [],
+      signals: [],
+      scamTypes: [],
+      links: [{ url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline }],
+      identifiers: [],
+      website: report,
+      checkedAt: report.checkedAt,
+      durationMs: Date.now() - started,
+      version: MESSAGE_CHECKER_VERSION,
+    };
+  }
+  if (/^from:/im.test(value) && /^(received|return-path|authentication-results|message-id):/im.test(value)) return runEmailCheck(value, env, deps);
+  return runMessageCheck(value, env, deps);
+}

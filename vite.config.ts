@@ -5,7 +5,13 @@ import { runScan } from "./supabase/functions/_shared/scan/index.ts";
 import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
 import { runReviewCheck } from "./supabase/functions/_shared/reviews/index.ts";
 import { reportKey } from "./supabase/functions/_shared/scan/community-key.ts";
-import { memoryStore, restStore, type Store } from "./supabase/functions/_shared/store.ts";
+import { anonymize, memoryStore, restStore, type Store } from "./supabase/functions/_shared/store.ts";
+import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "./supabase/functions/_shared/message/index.ts";
+import { detectIdentifier } from "./supabase/functions/_shared/message/identifiers.ts";
+import { buildAlerts } from "./supabase/functions/_shared/site/alerts.ts";
+import { computeAccuracy } from "./supabase/functions/_shared/site/accuracy.ts";
+import { quickCheck } from "./supabase/functions/_shared/site/quick.ts";
+import { shareId, signReport, verifyReport } from "./supabase/functions/_shared/sign.ts";
 
 /**
  * Serves the /api/* endpoints from the same code as the Supabase functions, so the checks work
@@ -16,33 +22,84 @@ import { memoryStore, restStore, type Store } from "./supabase/functions/_shared
 function localScanApi(env: Record<string, string>): Plugin {
   const store: Store =
     env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? restStore(fetch, env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : memoryStore().store;
+  const secret = env.SHARE_SECRET || "local-dev-secret";
+  const sign = <T extends object>(report: T) => signReport(report, secret);
+  const hash = (value: string) => anonymize(value.toLowerCase(), "local-dev");
+  const scanEnv = { WEB_RISK_API_KEY: env.WEB_RISK_API_KEY };
   const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
+    "/api/check-message": async (body) => {
+      if (typeof body.text !== "string") throw new Error("Send text.");
+      const deps = { fetch, store, hash };
+      const report =
+        body.kind === "email" ? await runEmailCheck(body.text, scanEnv, deps)
+        : body.kind === "identifier" ? await runIdentifierCheck(body.text, deps)
+        : body.kind === "message" ? await runMessageCheck(body.text, scanEnv, deps)
+        : await runAutoCheck(body.text, scanEnv, deps);
+      if (report.scamTypes.length) await store.bumpScamStats(report.scamTypes);
+      return sign(report);
+    },
+    "/api/site": async (body) => {
+      switch (body.action) {
+        case "share": {
+          if (!(await verifyReport(body.report, secret))) throw new Error("Only reports made by Trustek can be shared.");
+          const id = shareId();
+          await store.saveShared({ id, tool: body.tool as "website", report: body.report });
+          return { id };
+        }
+        case "shared": {
+          const row = await store.getShared(String(body.id));
+          if (!row) throw new Error("This shared report doesn't exist or has expired.");
+          return { tool: row.tool, report: row.report, createdAt: row.created_at };
+        }
+        case "alerts":
+          return buildAlerts(await store.scamStats(14), await store.recentBlocklist(14));
+        case "accuracy":
+          return computeAccuracy(await store.evalSamples(90), 90);
+        case "quick":
+          return quickCheck(String(body.domain ?? ""), scanEnv, { fetch, store });
+        case "appeal":
+          await store.addAppeal({ domain: "", url: String(body.url ?? ""), contact: String(body.contact ?? ""), note: null, reporter: "local" });
+          return { ok: true };
+        case "report-number": {
+          const found = detectIdentifier(String(body.value ?? ""));
+          if (!found) throw new Error("Enter a phone number or UPI ID.");
+          const value = found.kind === "phone" ? found.phone.e164 : found.upi;
+          await store.addIdentifierReport({ kind: found.kind, value_hash: await hash(`${found.kind}:${value}`), category: null, note: null, reporter: `local-${Date.now()}` });
+          return { ok: true };
+        }
+        case "brand-register":
+          return { domain: String(body.domain), record: "trustek-verify=local-dev-token" };
+        case "brand-verify":
+          return { verified: false, record: "trustek-verify=local-dev-token" };
+        default:
+          throw new Error("Unknown action.");
+      }
+    },
     "/api/scan-url": async (body) => {
       if (typeof body.url !== "string") throw new Error("Missing url.");
-      return runScan(
+      return sign(await runScan(
         body.url,
         {
           WEB_RISK_API_KEY: env.WEB_RISK_API_KEY,
           SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY,
-          URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY,
           SCREENSHOT_WORKER_URL: env.SCREENSHOT_WORKER_URL,
           SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET,
           USE_MODEL: env.USE_MODEL,
         },
         { fetch, store },
-      );
+      ));
     },
     "/api/check-news": async (body) => {
       const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-      return runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY }, { fetch, store });
+      return sign(await runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY, GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL }, { fetch, store }));
     },
     "/api/check-reviews": async (body) => {
       const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-      return runReviewCheck(
+      return sign(await runReviewCheck(
         { text: str(body.text), reviews: Array.isArray(body.reviews) ? body.reviews : undefined, productTitle: str(body.productTitle), pageUrl: str(body.pageUrl), source: body.source === "screenshot" ? "screenshot" : body.source === "extension" ? "extension" : "paste" },
-        { GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL, WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, URLHAUS_AUTH_KEY: env.URLHAUS_AUTH_KEY },
+        { GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL, WEB_RISK_API_KEY: env.WEB_RISK_API_KEY },
         { fetch, store, checkShop: true },
-      );
+      ));
     },
     "/api/report-site": async (body) => {
       if (typeof body.url !== "string" || (body.kind !== "scam" && body.kind !== "safe")) throw new Error("Send url and kind.");

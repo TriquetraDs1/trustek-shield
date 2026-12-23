@@ -1,5 +1,6 @@
 // Helpers shared by the Edge Functions (Deno only).
 import { UserError } from "./errors.ts";
+import { signReport } from "./sign.ts";
 import { anonymize, restStore, type Store } from "./store.ts";
 
 // ALLOWED_ORIGIN: comma-separated list of sites (and the extension's chrome-extension:// origin) that may call
@@ -48,6 +49,15 @@ function secretKey(): string | undefined {
 }
 
 const SALT = Deno.env.get("HASH_SALT") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "trustek-local";
+
+/** Key for signing reports (see sign.ts). Falls back to HASH_SALT so no new secret is needed. */
+export const SIGNING_SECRET = Deno.env.get("SHARE_SECRET") ?? `share:${SALT}`;
+
+/** A report with Trustek's signature, so it can be shared later. */
+export const signed = <T extends object>(report: T) => signReport(report, SIGNING_SECRET);
+
+/** Salted one-way hash of a phone number or UPI ID. */
+export const hashValue = (value: string) => anonymize(value.toLowerCase(), `id:${SALT}`);
 
 /** A salted hash of the caller's address. Raw addresses are never stored. */
 export const clientId = (request: Request) =>

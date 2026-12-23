@@ -1,0 +1,160 @@
+name: Training burst
+
+# One big parallel training run: 20 runners each scan their own slice of fresh scam links and
+# real sites (about 21,000 in all), then the scoring model and the address model are retrained
+# on the result and compared on links kept out of training.
+#
+# Nothing here touches the database or the live site. Everything lands in the "training-run"
+# artifact; after go-live, load it with: npx tsx scripts/agent/import.ts <unzipped folder>
+# Better models are committed to the branch that started the run, for review in its pull request.
+#
+# Runs listed in scripts/agent/reuse-run.txt (one id per line; artifacts last 90 days) are added
+# to the training data. A branch named training/retrain-* skips collecting and only retrains on them.
+on:
+  push:
+    branches: ["training/burst-*", "training/retrain-*"]
+  workflow_dispatch:
+    inputs:
+      scams:
+        description: Scam links per runner
+        default: "900"
+      real:
+        description: Real sites per runner
+        default: "150"
+
+permissions:
+  actions: read # to reuse another run's results
+  contents: write
+
+concurrency:
+  group: training-burst-${{ github.ref }}
+
+env:
+  SHARDS: "20"
+
+jobs:
+  collect:
+    if: ${{ !startsWith(github.ref_name, 'training/retrain-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Collect and scan this runner's slice
+        env:
+          SCAMS: ${{ inputs.scams || '900' }}
+          REAL: ${{ inputs.real || '150' }}
+        # A branch can set its own SCAMS= and REAL= in scripts/agent/burst.env.
+        run: |
+          [ -f scripts/agent/burst.env ] && source scripts/agent/burst.env
+          npx tsx scripts/agent/collect.ts --dry-run --scams "$SCAMS" --real "$REAL" \
+            --shard "${{ matrix.shard }}/$SHARDS" --concurrency 32 --goal 20000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: eval-results/agent-*
+          retention-days: 90
+
+  train:
+    needs: collect
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # This run's slices, plus any earlier runs listed in scripts/agent/reuse-run.txt (one id per line).
+      - name: Download results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=""
+          [[ "$GITHUB_REF_NAME" == training/retrain-* ]] || ids="${{ github.run_id }}"
+          [ -f scripts/agent/reuse-run.txt ] && ids="$ids $(tr -s '[:space:]' ' ' < scripts/agent/reuse-run.txt)"
+          for id in $ids; do
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'shard-*' --dir "run/$id"
+          done
+      - name: Combine the slices
+        run: |
+          npx tsx scripts/agent/import.ts run --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
+          find run -name agent-samples.json -print0 | xargs -0 jq -s '{results: (map(.results) | add | unique_by(.input))}' > run/all-samples.json
+          find run -name agent-scams.txt -exec cat {} + | sort -u > run/all-scams.txt
+          scams=$(wc -l < run/all-scams.txt)
+          real=$(jq '[.results[] | select(.label == "benign")] | length' run/all-samples.json)
+          online=$(jq '[.results[] | select(.label == "phishing")] | length' run/all-samples.json)
+          caught=$(jq '[.results[] | select(.label == "phishing" and (.verdict == "dangerous" or .verdict == "suspicious"))] | length' run/all-samples.json)
+          wrong=$(jq '[.results[] | select(.label == "benign" and (.verdict == "dangerous" or .verdict == "suspicious"))] | length' run/all-samples.json)
+          {
+            echo "## Training burst"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Links handled | $((scams + real)) ($scams scam addresses, $real real sites) |"
+            echo "| Scam pages still online | $online |"
+            echo "| Of those, flagged by today's rules | $caught |"
+            echo "| Real sites wrongly flagged | $wrong of $real |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retrain the scoring model
+        # Leave out signals that describe how links were collected, not the site (see the script).
+        run: npx tsx scripts/train/train-website-model.ts --from run/all-samples.json --ignore no-https,http-status
+      - name: Retrain the address model
+        continue-on-error: true
+        env:
+          MAX_REAL: "500000" # Fits in the runner's memory
+        run: |
+          mkdir -p "$RUNNER_TEMP/lists/scam" "$RUNNER_TEMP/lists/real" "$RUNNER_TEMP/lists/held"
+          cd "$RUNNER_TEMP/lists"
+          db=https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master
+          curl -sSfL "$db/phishing-domains-ACTIVE/phishing-domains-ACTIVE1.txt" -o scam/domains1.txt
+          curl -sSfL "$db/phishing-domains-ACTIVE/phishing-domains-ACTIVE2.txt" -o scam/domains2.txt
+          curl -sSfL "$db/phishing-links-ACTIVE/phishing-links-ACTIVE1.txt" -o scam/links.txt
+          curl -sSfL https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz | gunzip | tail -n +2 | cut -d, -f1 > chrome.txt
+          curl -sSfL https://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip -o umbrella.zip
+          unzip -p umbrella.zip | cut -d, -f2 > real/umbrella.txt
+          # Today's scam addresses and 20,000 real sites stay out of training, to compare the two models on.
+          cp "$GITHUB_WORKSPACE/run/all-scams.txt" held/scam.txt
+          shuf -n 20000 chrome.txt | sed -E 's#^https?://(www\.)?##' > held/real.txt
+          cp chrome.txt real/chrome.txt # prepare.ts leaves out everything in held/
+          cd "$GITHUB_WORKSPACE"
+          pip install -q numpy scipy scikit-learn
+          npx tsx scripts/train/address/prepare.ts "$RUNNER_TEMP/lists" "$RUNNER_TEMP/rows.tsv"
+          new="supabase/functions/_shared/scan/address-weights.new.ts"
+          python scripts/train/address/train.py "$RUNNER_TEMP/rows.tsv" "$new"
+          if npx tsx scripts/agent/compare-address.ts "$new" "$RUNNER_TEMP/lists/held/scam.txt" "$RUNNER_TEMP/lists/held/real.txt"; then
+            mv "$new" supabase/functions/_shared/scan/address-weights.ts
+          else
+            rm "$new"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-run
+          path: |
+            run/
+            supabase/functions/_shared/scan/model-weights.ts
+            supabase/functions/_shared/scan/address-weights.ts
+          retention-days: 90
+      - name: Commit better models to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions/_shared/scan/model-weights.ts supabase/functions/_shared/scan/address-weights.ts
+          if git diff --cached --quiet; then
+            echo "Neither model beat the current one on held-out links; nothing committed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -m "Use the training burst's better models"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "Better models committed to ${GITHUB_REF_NAME}." >> "$GITHUB_STEP_SUMMARY"
+          fi

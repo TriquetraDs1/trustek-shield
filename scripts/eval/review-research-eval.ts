@@ -3,8 +3,9 @@
  *
  *   npm install --no-save hyparquet && npx tsx scripts/eval/review-research-eval.ts
  *
- * These datasets are downloaded at run time and never stored in the repo or used to train a model
- * that ships, because their licences are research-only or unclear. Both label "fake" as
+ * The AI-wording model (scripts/train/reviews) learned from these reviews, so it is left out here.
+ * These datasets are downloaded at run time and never stored in the repo.
+ * Both label "fake" as
  * machine-written reviews (GPT-2 era in Salminen et al. 2022; a 2026 LLM in "modern-fake-reviews"),
  * which is a different kind of fake from the paid or copied reviews Review check looks for.
  * There are no dates, reviewers or product pages, so only the single-review checks can run.

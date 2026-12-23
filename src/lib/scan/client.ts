@@ -2,13 +2,17 @@ import type { ScanReport } from "../../../supabase/functions/_shared/scan/types.
 
 import type { NewsReport } from "../../../supabase/functions/_shared/news/types.ts";
 import type { ReviewReport } from "../../../supabase/functions/_shared/reviews/types.ts";
+import type { MessageReport } from "../../../supabase/functions/_shared/message/types.ts";
+import type { AlertsPayload } from "../../../supabase/functions/_shared/site/alerts.ts";
+import type { AccuracyPayload } from "../../../supabase/functions/_shared/site/accuracy.ts";
+import type { QuickResult } from "../../../supabase/functions/_shared/site/quick.ts";
 
-export type { ScanReport, NewsReport, ReviewReport };
+export type { ScanReport, NewsReport, ReviewReport, MessageReport, AlertsPayload, AccuracyPayload, QuickResult };
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-async function callFunction<T>(name: "scan-url" | "check-news" | "check-reviews" | "report-site" | "feedback", payload: unknown): Promise<T> {
+async function callFunction<T>(name: "scan-url" | "check-news" | "check-reviews" | "report-site" | "feedback" | "check-message" | "site", payload: unknown): Promise<T> {
   const endpoint = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/${name}` : `/api/${name}`;
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
@@ -42,11 +46,114 @@ export const checkReviews = (input: { text?: string; productTitle?: string; page
 /** Report a site as a scam (or as wrongly flagged). Goes to a review queue, not straight to the blocklist. */
 export const reportSite = (input: { url: string; kind: "scam" | "safe"; note?: string }) => callFunction<{ ok: true }>("report-site", input);
 
+/** Check a message, an email, or a phone number / UPI ID. "auto" works out which it is. */
+export const checkMessage = (kind: "auto" | "message" | "email" | "identifier", text: string) => callFunction<MessageReport>("check-message", { kind, text });
+
+export type ShareTool = "website" | "news" | "reviews" | "message";
+export type SharedReport = { tool: ShareTool; report: ScanReport | NewsReport | ReviewReport | MessageReport; createdAt?: string };
+
+/** Save a signed report and get a link id. */
+export const shareReport = (tool: ShareTool, report: object) => callFunction<{ id: string }>("site", { action: "share", tool, report });
+export const getSharedReport = (id: string) => callFunction<SharedReport>("site", { action: "shared", id });
+export const sendAppeal = (input: { url: string; contact: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "appeal", ...input });
+export const reportNumber = (input: { value: string; category?: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "report-number", ...input });
+export const getAlerts = () => callFunction<AlertsPayload>("site", { action: "alerts" });
+export const getAccuracy = () => callFunction<AccuracyPayload>("site", { action: "accuracy" });
+export const registerBrand = (domain: string, contact: string) => callFunction<{ domain: string; record: string }>("site", { action: "brand-register", domain, contact });
+export const verifyBrand = (domain: string) => callFunction<{ verified: boolean; record?: string }>("site", { action: "brand-verify", domain });
+
+/** Public address of the site, for share links. */
+export const SITE_URL = (import.meta.env.VITE_SITE_URL || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
+
 /** "Was this result right?" with the signal statuses, which become training data. */
 export const sendFeedback = (input: { tool: "website" | "news" | "reviews"; subject: string; verdict: string; correct: boolean; comment?: string; signals: Record<string, string>; version?: string }) =>
   callFunction<{ ok: true }>("feedback", input);
 
 const HISTORY_KEY = "trustek_scan_history";
+const ACTIVITY_KEY = "trustek_activity";
+const WATCH_KEY = "trustek_watchlist";
+
+/** Every check run on this device (all tools), newest first. Stays on the device. */
+export interface ActivityEntry {
+  tool: ShareTool;
+  subject: string;
+  verdict: string;
+  verdictLabel: string;
+  checkedAt: string;
+}
+
+export function loadActivity(): ActivityEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(ACTIVITY_KEY) ?? "[]") as ActivityEntry[];
+  } catch {
+    return [];
+  }
+}
+
+export function saveActivity(entry: ActivityEntry) {
+  const list = [entry, ...loadActivity().filter((a) => !(a.tool === entry.tool && a.subject === entry.subject))].slice(0, 50);
+  localStorage.setItem(ACTIVITY_KEY, JSON.stringify(list));
+}
+
+export function clearActivity() {
+  localStorage.removeItem(ACTIVITY_KEY);
+  localStorage.removeItem(HISTORY_KEY);
+}
+
+/** Sites the person asked to keep an eye on. Rechecked when they open the dashboard. */
+export interface WatchEntry {
+  url: string;
+  verdict: ScanReport["verdict"];
+  riskScore: number;
+  checkedAt: string;
+  /** Set when the latest recheck gave a worse verdict than before. */
+  changedFrom?: ScanReport["verdict"] | null;
+}
+
+export function loadWatchlist(): WatchEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(WATCH_KEY) ?? "[]") as WatchEntry[];
+  } catch {
+    return [];
+  }
+}
+
+export function saveWatchlist(list: WatchEntry[]) {
+  localStorage.setItem(WATCH_KEY, JSON.stringify(list.slice(0, 30)));
+}
+
+export const isWatched = (url: string) => loadWatchlist().some((w) => w.url === url);
+
+export function toggleWatch(report: ScanReport): boolean {
+  const list = loadWatchlist();
+  if (list.some((w) => w.url === report.url)) {
+    saveWatchlist(list.filter((w) => w.url !== report.url));
+    return false;
+  }
+  saveWatchlist([{ url: report.url, verdict: report.verdict, riskScore: report.riskScore, checkedAt: report.checkedAt }, ...list]);
+  return true;
+}
+
+const SEVERITY: Record<ScanReport["verdict"], number> = { no_red_flags: 0, incomplete: 1, suspicious: 2, dangerous: 3 };
+
+/** Recheck watched sites not checked in the last day (at most a few per visit, to stay inside free limits). */
+export async function recheckWatchlist(max = 3, scan: (url: string) => Promise<ScanReport> = scanUrl): Promise<WatchEntry[]> {
+  const list = loadWatchlist();
+  const due = list.filter((w) => Date.now() - new Date(w.checkedAt).getTime() > 864e5).slice(0, max);
+  for (const entry of due) {
+    try {
+      const report = await scan(entry.url);
+      entry.changedFrom = SEVERITY[report.verdict] > SEVERITY[entry.verdict] ? entry.verdict : null;
+      entry.verdict = report.verdict;
+      entry.riskScore = report.riskScore;
+      entry.checkedAt = report.checkedAt;
+    } catch {
+      // Try again next visit.
+    }
+  }
+  saveWatchlist(list);
+  return list;
+}
 
 export interface HistoryEntry {
   url: string;

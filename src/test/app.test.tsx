@@ -8,25 +8,26 @@ const renderAt = (path: string) => {
   return render(<App />);
 };
 
-const logIn = () => {
-  localStorage.setItem("trustek_user", JSON.stringify({ id: "1", email: "a@b.co", name: "Asha" }));
-};
-
 describe("routing", () => {
-  it("sends logged-out visitors from the dashboard to the login page", async () => {
+  it("opens the dashboard without an account", async () => {
     renderAt("/dashboard");
-    expect(await screen.findByRole("tab", { name: "Log in" })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/auth");
+    expect(await screen.findByRole("heading", { name: "What do you want to check?" })).toBeInTheDocument();
   });
 
-  it("shows the dashboard to a logged-in user", async () => {
-    logIn();
-    renderAt("/dashboard");
-    expect(await screen.findByRole("heading", { name: "Hi Asha" })).toBeInTheDocument();
+  it("sends old login links to the dashboard", async () => {
+    renderAt("/auth");
+    expect(await screen.findByRole("heading", { name: "What do you want to check?" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/dashboard");
+  });
+
+  it("never asks for a password", async () => {
+    const { container } = renderAt("/");
+    await userEvent.click(await screen.findByRole("link", { name: "Start a check" }));
+    expect(window.location.pathname).toBe("/dashboard");
+    expect(container.querySelector("input[type=password]")).toBeNull();
   });
 
   it("opens a tool page from the dashboard", async () => {
-    logIn();
     renderAt("/dashboard");
     await userEvent.click(await screen.findByRole("link", { name: /Website check/ }));
     expect(window.location.pathname).toBe("/tools/website-scanner");
@@ -34,39 +35,7 @@ describe("routing", () => {
   });
 
   it("shows the 404 page for an unknown tool", async () => {
-    logIn();
     renderAt("/tools/does-not-exist");
     expect(await screen.findByText("Oops! Page not found")).toBeInTheDocument();
-  });
-
-  it("does not crash when stored login data is corrupt", async () => {
-    localStorage.setItem("trustek_user", "{not json");
-    renderAt("/dashboard");
-    expect(await screen.findByRole("tab", { name: "Log in" })).toBeInTheDocument();
-    expect(localStorage.getItem("trustek_user")).toBeNull();
-  });
-});
-
-describe("temporary login", () => {
-  it("signs up, logs out and logs back in", async () => {
-    const user = userEvent.setup();
-    renderAt("/auth");
-
-    await user.click(await screen.findByRole("tab", { name: "Sign up" }));
-    await user.type(screen.getByLabelText("Name"), "Asha");
-    await user.type(screen.getByLabelText("Email"), "asha@example.com");
-    await user.type(screen.getByLabelText("Password"), "secret1");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
-
-    expect(await screen.findByRole("heading", { name: "Hi Asha" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /log out/i }));
-    await user.click(await screen.findByRole("button", { name: "Log in" }));
-
-    await user.type(await screen.findByLabelText("Email"), "asha@example.com");
-    await user.type(screen.getByLabelText("Password"), "secret1");
-    await user.click(screen.getByRole("button", { name: "Log in" }));
-
-    expect(await screen.findByRole("heading", { name: "Hi Asha" })).toBeInTheDocument();
   });
 });
