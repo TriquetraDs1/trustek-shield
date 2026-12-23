@@ -1,4 +1,6 @@
 import type { Signal } from "../scan/types.ts";
+import { readFacts, type MessageFacts } from "./facts.ts";
+import { RULES, type RuleMatch } from "./rules.ts";
 
 /**
  * The scam types people in India get most by SMS, WhatsApp and email, with one line of advice each.
@@ -8,68 +10,57 @@ import type { Signal } from "../scan/types.ts";
 export interface ScamType {
   id: string;
   label: string;
-  /** Needs this many patterns to match. */
-  min: number;
   weight: number;
-  patterns: RegExp[];
   advice: string;
+  /** What the scammer does next, so the reader recognises it. */
+  next?: string;
+  /** Types without their own rule in rules.ts match on words: at least `min` of these patterns. */
+  min?: number;
+  patterns?: RegExp[];
 }
 
 export const SCAM_TYPES: ScamType[] = [
   {
     id: "kyc-update",
     label: "Fake KYC or account update",
-    min: 2,
-    weight: 70,
-    patterns: [
-      /\b(kyc|pan( card)?|aadhaa?r|e-?kyc)\b/i,
-      /\b(update|verify|expired?|pending|link|complete)\b/i,
-      /\b(blocked|suspended|deactivated|closed|freeze|frozen|today|24 ?hours?|immediately)\b/i,
-      /(केवाईसी|पैन|आधार).{0,30}(अपडेट|बंद|ब्लॉक)/,
-    ],
-    advice: "Banks never ask you to update KYC through a link or a call. Open your bank's app or visit the branch.",
+    weight: 80,
+    advice: "Banks and phone companies never ask you to update KYC through a message link or a personal number. Open the company's own app or visit the branch.",
+    next: "The link or caller collects your card number and OTP, then empties the account.",
   },
   {
     id: "electricity-bill",
-    label: "Electricity disconnection threat",
-    min: 2,
-    weight: 75,
-    patterns: [/\b(electricity|power|bijli)\b/i, /\b(disconnect\w*|cut|9[.:]30|tonight|bill (not|is) (paid|updated))\b/i, /(बिजली).{0,30}(कट|काट|कनेक्शन)/],
-    advice: "Power companies don't send disconnection warnings from personal numbers. Check your bill on the official app or site.",
+    label: "Electricity or gas disconnection threat",
+    weight: 80,
+    advice: "Power and gas companies don't send disconnection warnings from personal numbers. Check your bill in the company's own app or on your last paper bill.",
+    next: "The \"officer\" asks for a payment of ₹10 or an app install, and uses it to get into your bank account.",
   },
   {
     id: "parcel",
     label: "Fake parcel or courier problem",
-    min: 2,
-    weight: 55,
-    patterns: [/\b(parcel|package|courier|shipment|consignment|india ?post|fedex|dhl|blue ?dart)\b/i, /\b(held|on hold|failed|pending|returned|customs|address (is )?(incomplete|incorrect|wrong)|redeliver|re-?schedule)\b/i, /(पार्सल|कूरियर).{0,30}(रुका|असफल|पता)/],
-    advice: "Courier companies don't ask for a fee or your details through SMS links. Track the parcel on the courier's own site.",
+    weight: 78,
+    advice: "Couriers don't ask for a fee, your OTP or your card details through a message. Track the parcel yourself on the courier's own site.",
+    next: "The page takes your card details for a small \"redelivery\" fee, or the caller passes you to a fake police officer.",
   },
   {
     id: "digital-arrest",
     label: "Police, CBI or customs threat (\"digital arrest\")",
-    min: 2,
     weight: 85,
-    patterns: [
-      /\b(cbi|ncb|narcotics|police|cyber ?(cell|crime)|customs|enforcement directorate|\bed\b|trai|court|crime branch)\b/i,
-      /\b(arrest\w*|warrant|case (registered|filed)|money laundering|drugs?|illegal|fir|video (call|verification)|stay on (the )?call)\b/i,
-      /(डिजिटल अरेस्ट|गिरफ्तार|वारंट|मनी लॉन्ड्रिंग)/,
-    ],
     advice: "There is no such thing as a 'digital arrest'. Police never investigate over video calls or ask for money to clear your name. Hang up and call 1930.",
+    next: "They keep you on a video call, show fake papers, and make you transfer your savings to be \"verified\".",
   },
   {
     id: "job-task",
-    label: "Part-time job or task scam",
-    min: 2,
-    weight: 80,
-    patterns: [
-      /\b(part[- ]?time|work from home|wfh|home[- ]based|job offer|hiring|vacancy)\b/i,
-      /\b(earn|salary|income|payment|commission)\b.{0,30}(₹|rs\.?|inr|\d{3,})/i,
-      /\b(like|subscribe|rate|review|task|prepaid|merchant)\b/i,
-      /\b(telegram|whats ?app)\b/i,
-      /(घर बैठे|पार्ट टाइम|रोज़? कमाएं|टास्क)/,
-    ],
-    advice: "Real jobs don't pay you to like videos or rate hotels, and never ask you to pay to unlock earnings.",
+    label: "Fake job or part-time task offer",
+    weight: 85,
+    advice: "Real employers never charge you to join, and nobody pays you to like videos or rate hotels. Don't pay any fee or deposit.",
+    next: "They pay you a little first, then ask for bigger and bigger deposits that you never get back.",
+  },
+  {
+    id: "upi-refund",
+    label: "UPI refund or \"sent by mistake\" trick",
+    weight: 85,
+    advice: "You never need a UPI PIN, a QR code or an approval to receive money. If money really came by mistake, don't send it back yourself: ask your bank to reverse it.",
+    next: "The \"payment\" is a fake SMS or a request in disguise, so whatever you send or approve is your own money.",
   },
   {
     id: "investment",
@@ -93,18 +84,15 @@ export const SCAM_TYPES: ScamType[] = [
   },
   {
     id: "prize-refund",
-    label: "Prize, cashback or refund bait",
-    min: 2,
-    weight: 60,
-    patterns: [/\b(won|winner|lottery|lucky draw|prize|cashback|refund|reward points?|gift|kbc)\b/i, /\b(claim|redeem|receive|collect|credit(ed)?|scan|upi|pin|click)\b/i, /(इनाम|लॉटरी|कैशबैक|रिफंड)/],
-    advice: "You never need to enter a UPI PIN or scan a QR code to receive money. That only sends money out.",
+    label: "Prize, cashback or reward bait",
+    weight: 78,
+    advice: "You can't win a contest you never entered. Don't open the link, and never enter a UPI PIN to receive money.",
+    next: "They ask for a fee or your bank details before the prize is \"released\".",
   },
   {
     id: "traffic-challan",
     label: "Fake traffic challan",
-    min: 2,
-    weight: 65,
-    patterns: [/\b(e-?challan|traffic (fine|challan|violation)|rto|vahan|parivahan)\b/i, /\b(pay|due|pending|download|apk|click|link)\b/i],
+    weight: 78,
     advice: "Check challans only on echallan.parivahan.gov.in. Fake challan messages often carry a harmful app.",
   },
   {
@@ -125,25 +113,42 @@ export const SCAM_TYPES: ScamType[] = [
   },
 ];
 
-/** Scam types matched in a message, most serious first. */
-export function scamTypes(text: string): ScamType[] {
-  const clean = text.replace(/\s+/g, " ");
-  const devanagari = /[\u0900-\u097F]/;
-  return SCAM_TYPES.filter((type) => {
-    // Hindi patterns are already specific phrases, so one match is enough.
-    if (type.patterns.some((p) => devanagari.test(p.source) && p.test(clean))) return true;
-    // Otherwise the first pattern (the topic, e.g. "KYC") must match, plus enough of the others.
-    return type.patterns[0].test(clean) && type.patterns.filter((p) => p.test(clean)).length >= type.min;
-  }).sort((a, b) => b.weight - a.weight);
+export interface ScamMatch extends RuleMatch {
+  type: ScamType;
 }
 
-export function scamTypeSignal(type: ScamType): Signal {
+function matchPatterns(type: ScamType, text: string): RuleMatch | null {
+  const patterns = type.patterns ?? [];
+  const devanagari = /[\u0900-\u097F]/;
+  // Hindi patterns are already specific phrases, so one match is enough.
+  const hindi = patterns.some((p) => devanagari.test(p.source) && p.test(text));
+  // Otherwise the first pattern (the topic, e.g. "loan") must match, plus enough of the others.
+  const enough = patterns[0]?.test(text) && patterns.filter((p) => p.test(text)).length >= (type.min ?? 1);
+  return hindi || enough ? { strength: "strong", reasons: [] } : null;
+}
+
+/** Scam types matched in a message, clearest and most serious first. */
+export function matchScams(text: string, facts: MessageFacts = readFacts(text)): ScamMatch[] {
+  const clean = text.replace(/\s+/g, " ");
+  return SCAM_TYPES.flatMap((type) => {
+    const match = RULES[type.id] ? RULES[type.id](facts) : matchPatterns(type, clean);
+    return match ? [{ type, ...match }] : [];
+  }).sort((a, b) => Number(b.strength === "strong") - Number(a.strength === "strong") || b.type.weight - a.type.weight);
+}
+
+export const scamTypes = (text: string): ScamType[] => matchScams(text).map((m) => m.type);
+
+export function scamTypeSignal({ type, strength, reasons }: ScamMatch): Signal {
+  const strong = strength === "strong";
   return {
     id: `type-${type.id}`,
     category: "content",
     label: type.label,
-    status: "danger",
-    weight: type.weight,
+    status: strong ? "danger" : "warning",
+    weight: strong ? type.weight : 40,
     summary: `This matches a common scam in India. ${type.advice}`,
+    ...(reasons.length ? { details: { why: `It ${joinList(reasons.slice(0, 3))}.${strong && type.next ? ` What usually happens next: ${type.next.charAt(0).toLowerCase()}${type.next.slice(1)}` : ""}` } } : {}),
   };
 }
+
+const joinList = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);

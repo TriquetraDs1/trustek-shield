@@ -181,7 +181,7 @@ export function messageBrief(report: MessageReport): ReportBrief {
     summary: context.join(" "),
     findingsTitle: flagged ? "Why we think so" : "Worth a look",
     // The scam type's advice moves to "What to do", so it isn't said twice.
-    findings: worries.slice(0, MAX_FINDINGS).map((s) => (s === type ? { ...toFinding(s), text: "The wording matches a scam that is common in India." } : toFinding(s))),
+    findings: worries.slice(0, MAX_FINDINGS).map((s) => (s === type ? { ...toFinding(s), text: typeof s.details?.why === "string" ? s.details.why : "The wording matches a scam that is common in India." } : toFinding(s))),
     inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, []),
     actions: flagged
       ? [typeAdvice, "Don't share OTPs, PINs or card details, and don't pay.", "If you already paid or shared details, call your bank and then 1930."].filter((a): a is string => Boolean(a))
