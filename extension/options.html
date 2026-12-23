@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Trustek Review Check settings</title>
+    <title>Trustek Shield settings</title>
     <link rel="stylesheet" href="popup.css" />
     <style>body { width: auto; max-width: 520px; } label { display: block; margin: 12px 0 4px; font-weight: 600; } input { width: 100%; padding: 7px; box-sizing: border-box; }</style>
   </head>
@@ -13,6 +13,8 @@
     <input id="apiUrl" placeholder="https://your-project.supabase.co" />
     <label for="anonKey">Publishable (public) key</label>
     <input id="anonKey" />
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input id="liveWarnings" type="checkbox" style="width:auto;margin-top:3px" /> Warn me when I open a known scam or lookalike site</label>
+    <p class="muted">Sends only the domain of each site you open (like <code>example.com</code>, never the full address or page) to Trustek, and remembers answers for 12 hours. Chrome will ask for permission to see the sites you visit.</p>
     <p><button id="save">Save</button></p>
     <p id="status" class="muted" role="status"></p>
     <script src="options.js"></script>

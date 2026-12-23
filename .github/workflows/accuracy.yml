@@ -33,7 +33,6 @@ jobs:
         env:
           WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
-          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}
           # Optional: saves labelled results as training data.
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

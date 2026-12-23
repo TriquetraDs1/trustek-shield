@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { shareId, signReport, verifyReport } from "../../supabase/functions/_shared/sign.ts";
+import { buildAlerts, defang } from "../../supabase/functions/_shared/site/alerts.ts";
+import { computeAccuracy } from "../../supabase/functions/_shared/site/accuracy.ts";
+import { quickCheck } from "../../supabase/functions/_shared/site/quick.ts";
+import { formatReply } from "../../supabase/functions/_shared/bots/reply.ts";
+import { score, serviceStatus, summarize } from "../../supabase/functions/_shared/scan/index.ts";
+import { popularitySignal } from "../../supabase/functions/_shared/scan/checks/popularity.ts";
+import { memoryStore } from "../../supabase/functions/_shared/store.ts";
+import { parseTranco } from "../../scripts/sync/tranco.ts";
+import { alertEmail, candidatesFrom } from "../../scripts/watch/ct-watch.ts";
+import { looksLikeNews } from "../lib/scan/news-hint.ts";
+import type { Signal } from "../../supabase/functions/_shared/scan/types.ts";
+
+describe("signed reports", () => {
+  it("accepts a report as made and rejects any change", async () => {
+    const report = await signReport({ verdict: "dangerous", riskScore: 90, url: "https://sbi-kyc.top/" }, "secret");
+    expect(await verifyReport(report, "secret")).toBe(true);
+    expect(await verifyReport({ ...report, verdict: "no_red_flags" }, "secret")).toBe(false);
+    expect(await verifyReport(report, "other-secret")).toBe(false);
+    expect(await verifyReport({ verdict: "dangerous" }, "secret")).toBe(false);
+    // Survives a trip through JSON, as it does when the browser sends it back.
+    expect(await verifyReport(JSON.parse(JSON.stringify(report)), "secret")).toBe(true);
+  });
+  it("makes short random ids", () => {
+    const ids = new Set(Array.from({ length: 200 }, shareId));
+    expect(ids.size).toBe(200);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9]{10}$/);
+  });
+});
+
+describe("Website check verdicts and summary", () => {
+  const sig = (id: string, category: Signal["category"], status: Signal["status"], weight = 0): Signal => ({ id, category, status, weight, label: id, summary: id });
+  it("doesn't give up when one outside service fails", () => {
+    const signals = [sig("google-threats", "reputation", "error"), sig("domain-age", "domain", "ok"), sig("dns-resolves", "domain", "ok"), sig("lookalike", "address", "ok"), sig("page", "connection", "error"), sig("urlhaus", "reputation", "skipped")];
+    const result = score(signals);
+    expect(result.verdict).toBe("no_red_flags");
+    expect(result.headline).toContain("2 checks couldn't run");
+  });
+  it("still says incomplete when most checks fail", () => {
+    expect(score([sig("google-threats", "reputation", "error"), sig("domain-age", "domain", "error"), sig("page", "connection", "error"), sig("lookalike", "address", "ok")]).verdict).toBe("incomplete");
+  });
+  it("writes three lines and lists which services answered", () => {
+    const signals = [sig("lookalike", "address", "danger", 60), sig("google-threats", "reputation", "skipped"), sig("domain-age", "domain", "ok"), sig("certificate-history", "connection", "error")];
+    expect(summarize("suspicious", signals)).toHaveLength(3);
+    expect(summarize("suspicious", signals)[1]).toContain("lookalike");
+    expect(serviceStatus(signals)).toEqual([
+      { name: "Google Web Risk", status: "not_set_up" },
+      { name: "Domain registry (RDAP)", status: "answered" },
+      { name: "Certificate logs", status: "failed" },
+    ]);
+  });
+});
+
+describe("popularity", () => {
+  it("notes popular sites, but never for pages on free hosting", async () => {
+    const { store } = memoryStore({ popular: { "amazon.in": 120 } });
+    expect((await popularitySignal(store, "amazon.in", null))[0]).toMatchObject({ status: "ok" });
+    expect((await popularitySignal(store, "new-shop.in", null))[0]).toMatchObject({ status: "info", weight: 0 });
+    expect(await popularitySignal(store, "vercel.app", "Vercel")).toEqual([]);
+  });
+  it("parses the Tranco CSV", () => {
+    expect(parseTranco("1,google.com\n2,Facebook.com\r\nbad\n3,", 10)).toEqual([{ domain: "google.com", rank: 1 }, { domain: "facebook.com", rank: 2 }]);
+  });
+});
+
+describe("scam alerts and accuracy", () => {
+  it("compares this week with last week and defangs domains", () => {
+    const now = new Date("2026-12-21T00:00:00Z");
+    const alerts = buildAlerts(
+      [{ day: "2026-12-20", category: "kyc-update", hits: 5 }, { day: "2026-12-10", category: "kyc-update", hits: 2 }, { day: "2026-12-19", category: "unknown", hits: 9 }],
+      [{ domain: "sbi-kyc.top", status: "confirmed", source: "community", reason: null, reporters: 3, first_seen: "2026-12-18T00:00:00Z" }],
+      now,
+    );
+    expect(alerts.trends).toEqual([expect.objectContaining({ id: "kyc-update", thisWeek: 5, lastWeek: 2 })]);
+    expect(alerts.domains[0]).toMatchObject({ domain: "sbi-kyc[.]top", status: "confirmed" });
+    expect(defang("a.b.c")).toBe("a[.]b[.]c");
+  });
+  it("computes catch and false-alarm rates", () => {
+    const sample = (label: "phishing" | "benign", verdict: string, run_date = "2026-12-15") => ({ input: "x", label, source: null, verdict, risk_score: 0, signals: {}, run_date });
+    const acc = computeAccuracy([sample("phishing", "dangerous"), sample("phishing", "no_red_flags"), sample("benign", "no_red_flags"), sample("benign", "suspicious"), sample("benign", "error")], 90);
+    expect(acc.phishing).toEqual({ tested: 2, caught: 1, rate: 50 });
+    expect(acc.real).toEqual({ tested: 2, falseAlarms: 1, rate: 50 });
+    expect(acc.byWeek).toHaveLength(1);
+  });
+});
+
+describe("extension quick check", () => {
+  const offline = async () => {
+    throw new TypeError("offline");
+  };
+  it("warns about blocklisted and lookalike domains", async () => {
+    const { store } = memoryStore({ blocklist: [{ domain: "sbi-kyc.top", status: "confirmed", source: "community", reason: "fake KYC", reporters: 4, first_seen: "2026-12-01T00:00:00Z" }] });
+    expect((await quickCheck("sbi-kyc.top", {}, { fetch: offline, store })).status).toBe("danger");
+    expect((await quickCheck("paypa1-login.com", {}, { fetch: offline, store })).status).toBe("danger");
+    expect((await quickCheck("wikipedia.org", {}, { fetch: offline, store })).status).toBe("ok");
+  });
+});
+
+describe("bot reply", () => {
+  it("is short, defangs links and points to 1930 for scams", () => {
+    const text = formatReply(
+      { kind: "message", verdict: "dangerous", riskScore: 90, headline: "", summary: ["Scam.", "Reasons.", "Advice."], signals: [], scamTypes: [], links: [{ url: "https://a.top/x", verdict: "dangerous", riskScore: 90, headline: "" }, { url: "https://b.top", verdict: "suspicious", riskScore: 40, headline: "" }], identifiers: [], checkedAt: "", durationMs: 0, version: "1" },
+      "https://trustek-shield.pages.dev/r/abc",
+    );
+    expect(text).toContain("Dangerous");
+    expect(text).toContain("a[.]top");
+    expect(text).toContain("1930");
+    expect(text).toContain("/r/abc");
+  });
+});
+
+describe("brand protection", () => {
+  it("finds lookalikes of a registered small business", () => {
+    const since = new Date("2026-12-01T00:00:00Z");
+    const brands = [{ name: "sharmasweets.in", keyword: "sharmasweets", domains: ["sharmasweets.in"] }];
+    const found = candidatesFrom(
+      [
+        { name_value: "sharmasweets-offer.com\nwww.sharmasweets.in", entry_timestamp: "2026-12-10T00:00:00", issuer_name: "O=Let's Encrypt" },
+        { name_value: "sharmaswe3ts.shop", entry_timestamp: "2026-12-11T00:00:00", issuer_name: "O=Let's Encrypt" },
+        { name_value: "unrelated.in", entry_timestamp: "2026-12-11T00:00:00", issuer_name: "O=Let's Encrypt" },
+      ],
+      since,
+      brands,
+      "warning",
+    );
+    expect([...found.keys()].sort()).toEqual(["sharmaswe3ts.shop", "sharmasweets-offer.com"]);
+    const email = alertEmail("sharmasweets.in", [{ brand: "sharmasweets.in", lookalike: "sharmasweets-offer.com", reason: null }]);
+    expect(email.subject).toContain("1 new lookalike site");
+    expect(email.text).toContain("sharmasweets-offer[.]com");
+  });
+});
+
+describe("news suggestion", () => {
+  it("spots article links", () => {
+    expect(looksLikeNews("https://www.thehindu.com/news/national/some-story/article12345.ece")).toBe(true);
+    expect(looksLikeNews("https://timesofindia.indiatimes.com/india/story-name/articleshow/1234567.cms")).toBe(true);
+    expect(looksLikeNews("https://dailytruth-news.live/2026/12/shocking-claim-about-something")).toBe(true);
+    expect(looksLikeNews("https://sbi-kyc.top/login")).toBe(false);
+    expect(looksLikeNews("https://www.amazon.in/")).toBe(false);
+  });
+});

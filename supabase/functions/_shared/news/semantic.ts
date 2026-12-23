@@ -12,14 +12,18 @@ export type Embedder = (text: string) => Promise<number[]>;
 /**
  * gte-small similarities sit high even for unrelated claims on the same topic (0.85+ is common
  * between two different Indian political claims), so similarity alone over-matches. A match needs
- * meaning AND shared content words: score = similarity + 0.1 x word overlap, and a score of 0.98
+ * meaning AND shared content words: score = similarity + 0.1 x word overlap, and a score of 1.005
  * maps to the 0.5 relevance needed to count as "about this claim".
  *
  * Tuned with scripts/eval/news-match-eval.ts on real fact-checks (Dec 2026, held-out half):
  * similarity >= 0.86 alone wrongly matched 55% of unrelated claims; this rule ~3%, while still
  * finding ~42% of reworded copies (many of the remaining "wrong" matches were the same claim).
+ *
+ * That test used 1,400 stored fact-checks. With 40,000 there is more to confuse a claim with: on 420
+ * hand-labelled claims 0.98 gave 63 right and 31 wrong matches, and 1.005 gives 52 right and 7 wrong.
+ * A wrong "rated false" does more harm than a missed match, so the stricter cut-off wins.
  */
-export const SEMANTIC_MATCH = 0.98;
+export const SEMANTIC_MATCH = 1.005;
 export const WORD_WEIGHT = 0.1;
 /** Lowest similarity that can still reach SEMANTIC_MATCH, for the database pre-filter. */
 export const MIN_SIMILARITY = SEMANTIC_MATCH - WORD_WEIGHT;
@@ -86,7 +90,8 @@ export async function semanticMatch(
     const vector = await embed(f.claim || f.title || "");
     const text = f.claim || f.title || "";
     const best = Math.max(0, ...claimVectors.map((v, i) => cosine(v, vector) + WORD_WEIGHT * wordOverlap(claims[i], text)));
-    f.relevance = Math.max(f.relevance, semanticRelevance(best));
+    // Replaces the word-overlap guess, which is right only about half the time on similar claims.
+    f.relevance = semanticRelevance(best);
     newRows.push({
       claim: f.claim, claimant: f.claimant, publisher: f.publisher, publisher_site: f.publisherSite, url: f.url, title: f.title,
       rating: f.rating, rating_text: f.ratingText, review_date: f.reviewDate, language, embedding: vector,
@@ -94,7 +99,7 @@ export async function semanticMatch(
   }
 
   if (store) {
-    const archived = await Promise.all(claimVectors.map((v) => store.matchFactChecks(v, MIN_SIMILARITY, 5).catch(() => [])));
+    const archived = await Promise.all(claimVectors.map((v) => store.matchFactChecks(v, MIN_SIMILARITY, 10).catch(() => [])));
     for (const row of archived.flat()) {
       const existing = byUrl.get(row.url);
       const candidate = fromStored(row, claims);

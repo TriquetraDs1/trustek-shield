@@ -1,7 +1,9 @@
-import { AlertOctagon, AlertTriangle, CheckCircle2, CircleDashed, Download, HelpCircle, Info, Printer, ShieldAlert, ShieldCheck, ShieldQuestion, XCircle } from "lucide-react";
+import { useState } from "react";
+import { AlertOctagon, AlertTriangle, CheckCircle2, CircleDashed, Download, Eye, EyeOff, HelpCircle, Info, Printer, ShieldAlert, ShieldCheck, ShieldQuestion, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { ScanReport } from "@/lib/scan/client";
+import { isWatched, toggleWatch, type ScanReport } from "@/lib/scan/client";
+import { HelpBox, ServicesLine, ShareBar, SummaryBox } from "@/components/report/ReportExtras";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
@@ -107,7 +109,8 @@ export function VerdictBanner({ verdict, riskScore, headline, compact = false, s
   );
 }
 
-export function ScanReportView({ report }: { report: ScanReport }) {
+export function ScanReportView({ report, shared = false }: { report: ScanReport; shared?: boolean }) {
+  const [watched, setWatched] = useState(() => isWatched(report.url));
   const grouped = CATEGORY_ORDER.map((category) => ({
     category,
     signals: report.signals
@@ -129,6 +132,8 @@ export function ScanReportView({ report }: { report: ScanReport }) {
   return (
     <section aria-label="Scan report" className="space-y-6">
       <VerdictBanner verdict={report.verdict} riskScore={report.riskScore} headline={report.headline} />
+      <SummaryBox lines={report.summary} />
+      <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
 
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
         <dt className="text-muted-foreground">Checked</dt>
@@ -166,6 +171,7 @@ export function ScanReportView({ report }: { report: ScanReport }) {
           </>
         )}
       </dl>
+      <ServicesLine services={report.services} />
 
       {grouped.map((group) => (
         <div key={group.category} className="break-inside-avoid">
@@ -188,10 +194,21 @@ export function ScanReportView({ report }: { report: ScanReport }) {
         </p>
       </div>
 
-      <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} signals={report.signals} />
-      <ReportSite url={report.finalUrl ?? report.url} flagged={report.verdict === "dangerous" || report.verdict === "suspicious"} />
+      {!shared && (
+        <>
+          <ShareBar tool="website" report={report} verdictLabel={VERDICT_STYLES[report.verdict].label} subject={report.registrableDomain ?? report.hostname} headline={report.headline} />
+          <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} signals={report.signals} />
+          <ReportSite url={report.finalUrl ?? report.url} flagged={report.verdict === "dangerous" || report.verdict === "suspicious"} />
+        </>
+      )}
 
       <div className="flex flex-wrap gap-2 print:hidden">
+        {!shared && (
+          <Button variant="outline" onClick={() => setWatched(toggleWatch(report))}>
+            {watched ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
+            {watched ? "Stop watching" : "Watch this site"}
+          </Button>
+        )}
         <Button variant="outline" onClick={() => window.print()}>
           <Printer className="mr-2 h-4 w-4" /> Print or save as PDF
         </Button>

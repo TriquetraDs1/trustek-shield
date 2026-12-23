@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { semanticRelevance, wordOverlap } from "../../supabase/functions/_shared/news/semantic.ts";
+import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
+import { runReviewCheck } from "../../supabase/functions/_shared/reviews/index.ts";
+import { readsLikeAi } from "../../supabase/functions/_shared/reviews/ai-text.ts";
 import { detectLanguage, parseFeed } from "../../scripts/lib/claimreview.ts";
 import { fromFeedback } from "../../scripts/train/train-review-model.ts";
 
@@ -11,10 +14,18 @@ describe("claim matching rule", () => {
     const c = "Rahul Gandhi said Hanuman didn't set Lanka on fire";
     expect(wordOverlap(a, b)).toBeGreaterThan(0.5);
     expect(wordOverlap(a, c)).toBe(0);
-    // A similarity of 0.9 alone (common between unrelated claims on one topic) isn't a match...
-    expect(semanticRelevance(0.9, 0)).toBeLessThan(0.5);
+    // A similarity of 0.93 alone (common between different claims about one person) isn't a match...
+    expect(semanticRelevance(0.93, 0.3)).toBeLessThan(0.5);
     // ...but the same similarity with most words shared is.
-    expect(semanticRelevance(0.9, 0.8)).toBeGreaterThanOrEqual(0.5);
+    expect(semanticRelevance(0.93, 0.8)).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it("understands ratings beyond plain true and false", () => {
+    expect(normalizeRating("Four Pinocchios")).toBe("false");
+    expect(normalizeRating("Needs Context")).toBe("misleading");
+    expect(normalizeRating("Fact Crescendo Rating: True")).toBe("true");
+    expect(normalizeRating("Falso")).toBe("false");
+    expect(normalizeRating("Explainer")).toBe("unrated");
   });
 });
 
@@ -44,5 +55,73 @@ describe("Review check learning from answers", () => {
     ]);
     expect(rows.map((r) => [r.product, r.y, r.ruleFlagged])).toEqual([["Earbuds", 1, true], ["Cream", 1, false]]);
     expect(rows[0].x.get("duplicates:danger")).toBe(1);
+  });
+});
+
+describe("AI-written reviews", () => {
+  const ai = [
+    "The polarized lenses are incredibly clear and block glare perfectly. Super lightweight and comfortable all day.",
+    "The manual focus on this Rokinon is buttery smooth and the focus peaking on my Sony makes it a breeze to nail sharp shots. Corner sharpness wide open genuinely surprised me for the price. Solid build, no complaints at all.",
+    "Grabbed this on Kindle for under three bucks and it was worth every penny. The trail drive scenes feel authentic, and the crew's dynamics kept me turning pages late into the night. If you want a solid western adventure that delivers on the genre's promises, this one won't disappoint.",
+  ];
+  // From the held-out part of the dataset, written by real buyers.
+  const human = [
+    "Pretty poor transfers. Maybe better than nothing, but still, they couldn't make the transfers look better? Very fuzzy.",
+    "This is a very sturdy dufflebag, holds enough for a weekend getaway. End pockets are quite large.",
+    "Put 2 of these in the new kitchen exhaust hood. Look great, good light color for the cook top.",
+  ];
+
+  it("spots them and leaves people's own words alone", () => {
+    expect(ai.map((t) => readsLikeAi(t))).toEqual([true, true, true]);
+    expect(human.map((t) => readsLikeAi(t))).toEqual([false, false, false]);
+    expect(readsLikeAi("Nice product")).toBeNull();
+    expect(readsLikeAi("बहुत अच्छा प्रोडक्ट है मैंने दो महीने इस्तेमाल किया और कोई दिक्कत नहीं आई अब तक")).toBeNull();
+  });
+
+  it("warns about a batch of them but doesn't flag a review for that alone", async () => {
+    const report = await runReviewCheck({ reviews: [...ai, ...human].map((text) => ({ text, stars: 4 })) }, {}, { fetch: async () => new Response("") });
+    expect(report.signals.find((s) => s.id === "ai-written")?.status).toBe("warning");
+    expect(report.flagged).toHaveLength(0);
+  });
+});
+
+describe("training burst", () => {
+  it("gives every address to exactly one runner", async () => {
+    const { inShard } = await import("../../scripts/agent/collect");
+    for (const host of ["paypa1-login.example.com", "sbi.co.in", "a.b.c.d", "x"]) {
+      const owners = Array.from({ length: 20 }, (_, i) => i).filter((i) => inShard(host, i, 20));
+      expect(owners).toHaveLength(1);
+    }
+    expect(inShard("anything", 0, 1)).toBe(true);
+  });
+
+  it("merges the runners' results and drops repeats", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const { readRun } = await import("../../scripts/agent/import");
+    const dir = mkdtempSync(join(tmpdir(), "burst-"));
+    const sample = { input: "https://bad.example/", label: "phishing", source: "agent: x", verdict: "dangerous", risk_score: 80, riskScore: 80, signals: {} };
+    for (const shard of ["shard-0", "shard-1"]) {
+      mkdirSync(join(dir, shard));
+      writeFileSync(join(dir, shard, "agent-known-scams.json"), JSON.stringify([{ host: "bad.example", name: "bad", source: "x", reached: true }]));
+      writeFileSync(join(dir, shard, "agent-samples.json"), JSON.stringify({ results: [sample] }));
+    }
+    const run = readRun(dir);
+    expect(run.scams).toHaveLength(1);
+    expect(run.samples).toEqual([{ input: "https://bad.example/", label: "phishing", source: "agent: x", verdict: "dangerous", risk_score: 80, signals: {} }]);
+  });
+});
+
+describe("training data licences", () => {
+  it("never trains the scoring model on URLhaus or OpenPhish links", async () => {
+    const { fromEval } = await import("../../scripts/train/train-website-model");
+    const base = { label: "phishing" as const, verdict: "dangerous", risk_score: 80, signals: {} };
+    const rows = fromEval([
+      { ...base, input: "a", source: "agent: OpenPhish" },
+      { ...base, input: "b", source: "URLhaus" },
+      { ...base, input: "c", source: "agent: Phishing.Database" },
+    ]);
+    expect(rows.map((r) => r.key)).toEqual(["c"]);
   });
 });

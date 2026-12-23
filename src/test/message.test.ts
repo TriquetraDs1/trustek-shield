@@ -1,0 +1,115 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck, scoreMessage } from "../../supabase/functions/_shared/message/index.ts";
+import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, parsePhone } from "../../supabase/functions/_shared/message/identifiers.ts";
+import { scamTypes } from "../../supabase/functions/_shared/message/scamtypes.ts";
+import { emailHeaderSignals, parseEmail } from "../../supabase/functions/_shared/message/email.ts";
+import { memoryStore } from "../../supabase/functions/_shared/store.ts";
+
+// No network in these tests: every fetch fails, like an offline machine.
+const offline = async (url: string) => {
+  throw new TypeError(`offline: ${url}`);
+};
+const deps = { fetch: offline, hash: async (v: string) => `h:${v}` };
+
+describe("phone numbers and UPI IDs", () => {
+  it("normalises Indian and foreign numbers", () => {
+    expect(parsePhone("98765 43210")).toMatchObject({ e164: "+919876543210", kind: "indian-mobile" });
+    expect(parsePhone("+91-98765-43210")).toMatchObject({ e164: "+919876543210" });
+    expect(parsePhone("+84 912 345 678")).toMatchObject({ kind: "international", country: "Vietnam" });
+    expect(parsePhone("1600123456")).toMatchObject({ kind: "service-1600" });
+    expect(parsePhone("1234")).toBeNull();
+  });
+
+  it("finds numbers and UPI IDs in a message but not email addresses or dates", () => {
+    const text = "Pay to refund.help@ybl or call +91 98765 43210 before 21/12/2026. Mail care@bank.com";
+    expect(extractUpiIds(text)).toEqual(["refund.help@ybl"]);
+    expect(extractPhones(text).map((p) => p.e164)).toEqual(["+919876543210"]);
+  });
+
+  it("recognises a single value and masks it", () => {
+    expect(detectIdentifier("someone@okaxis")).toMatchObject({ kind: "upi" });
+    expect(detectIdentifier("+919876543210")).toMatchObject({ kind: "phone" });
+    expect(detectIdentifier("hello there")).toBeNull();
+    expect(maskIdentifier("someone@okaxis")).toBe("so•••••@okaxis");
+    expect(maskIdentifier("+919876543210")).toBe("+9198•••••210");
+  });
+});
+
+describe("scam types", () => {
+  const ids = (text: string) => scamTypes(text).map((t) => t.id);
+  it("spots the common Indian scams", () => {
+    expect(ids("Dear customer your SBI KYC has expired, account will be blocked today. Update at sbi-kyc.top")).toContain("kyc-update");
+    expect(ids("Dear consumer your electricity power will be disconnected tonight at 9.30 pm because previous month bill was not updated")).toContain("electricity-bill");
+    expect(ids("This is CBI. A parcel with drugs in your name was seized. You are under digital arrest, stay on video call")).toContain("digital-arrest");
+    expect(ids("Part time job! Earn ₹3000 daily by liking YouTube videos. Contact on Telegram")).toContain("job-task");
+    expect(ids("Your e-challan is pending. Download the RTO Challan.apk to pay")).toEqual(expect.arrayContaining(["apk", "traffic-challan"]));
+    expect(ids("प्रिय ग्राहक, आपका केवाईसी अपडेट नहीं हुआ तो खाता बंद हो जाएगा")).toContain("kyc-update");
+  });
+  it("leaves ordinary messages alone", () => {
+    expect(ids("Your Swiggy order is out for delivery and will arrive in 20 minutes.")).toEqual([]);
+    expect(ids("Software update available today. Restart your laptop tonight.")).toEqual([]);
+    expect(ids("Hi, are we meeting for lunch tomorrow at 1?")).toEqual([]);
+  });
+});
+
+describe("message check", () => {
+  it("calls a KYC scam with a phone number dangerous, and counts reports", async () => {
+    const { store } = memoryStore();
+    for (const reporter of ["a", "b", "c"]) await store.addIdentifierReport({ kind: "phone", value_hash: "h:phone:+919876543210", category: "kyc-update", note: null, reporter });
+    const report = await runMessageCheck("Dear customer, your KYC is pending and your account will be blocked today. Call 9876543210 to update.", {}, { ...deps, store });
+    expect(report.verdict).toBe("dangerous");
+    expect(report.scamTypes).toContain("kyc-update");
+    expect(report.identifiers[0]).toMatchObject({ kind: "phone", reporters: 3 });
+    expect(report.signals.map((s) => s.id)).toContain("phone-reports");
+    expect(report.summary).toHaveLength(3);
+  });
+  it("finds nothing in a normal message", async () => {
+    const report = await runMessageCheck("Hi Ma, I reached the office. Will call you in the evening.", {}, deps);
+    expect(report.verdict).toBe("no_red_flags");
+  });
+  it("rejects an empty message", async () => {
+    await expect(runMessageCheck("  ", {}, deps)).rejects.toThrow("Paste the message");
+  });
+  it("scores a dangerous link as dangerous", () => {
+    expect(scoreMessage([], [{ url: "x", verdict: "dangerous", riskScore: 95, headline: "" }]).verdict).toBe("dangerous");
+  });
+});
+
+describe("email check", () => {
+  const raw = [
+    'From: "SBI Security Team" <alerts@sbi-secure-mail.com>',
+    "Reply-To: helpdesk.sbi@gmail.com",
+    "Subject: Your account will be blocked",
+    "Authentication-Results: mx.google.com; spf=fail smtp.mailfrom=sbi-secure-mail.com; dkim=none; dmarc=fail",
+    "Received: from mail.example",
+    "",
+    "Dear customer, update your KYC within 24 hours or your account will be suspended.",
+  ].join("\n");
+  it("parses headers and flags forged senders", () => {
+    const email = parseEmail(raw);
+    expect(email.hasHeaders).toBe(true);
+    const ids = emailHeaderSignals(email).map((s) => `${s.id}:${s.status}`);
+    expect(ids).toEqual(expect.arrayContaining(["email-auth:danger", "email-brand-mismatch:danger", "email-reply-to:warning"]));
+  });
+  it("gives a dangerous verdict", async () => {
+    expect((await runEmailCheck(raw, {}, deps)).verdict).toBe("dangerous");
+  });
+  it("explains that headers are missing when only text is pasted", () => {
+    const signals = emailHeaderSignals(parseEmail("Hello, please see the attached invoice."));
+    expect(signals[0]).toMatchObject({ id: "email-headers", status: "info" });
+  });
+});
+
+describe("one-box check", () => {
+  it("routes a UPI ID, a number and a message", async () => {
+    expect((await runAutoCheck("refund.desk@ybl", {}, deps)).kind).toBe("identifier");
+    expect((await runIdentifierCheck("+84 912 345 678", deps)).verdict).toBe("suspicious");
+    expect((await runIdentifierCheck("+91 98765 43210", deps)).verdict).toBe("no_red_flags");
+    expect((await runAutoCheck("You won a lottery! Claim your prize, share UPI PIN now", {}, deps)).kind).toBe("message");
+  });
+  it("flags a refund UPI ID as suspicious", async () => {
+    const report = await runAutoCheck("refund.desk@ybl", {}, deps);
+    expect(report.signals.map((s) => s.id)).toContain("upi-official-name");
+  });
+});

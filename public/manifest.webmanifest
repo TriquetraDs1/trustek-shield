@@ -1,0 +1,26 @@
+{
+  "name": "Trustek Shield",
+  "short_name": "Trustek",
+  "description": "Check links, messages, phone numbers, UPI IDs, news and reviews for scams.",
+  "start_url": "/simple",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "en-IN",
+  "categories": ["security", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "/simple",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
+  "shortcuts": [
+    { "name": "Check something", "url": "/simple" },
+    { "name": "Scam alerts", "url": "/alerts" }
+  ]
+}

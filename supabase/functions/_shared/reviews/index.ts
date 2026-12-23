@@ -3,6 +3,7 @@ import { extractLinks } from "../scan/text.ts";
 import { parseTarget } from "../scan/url.ts";
 import { features, predict, type TrainedModel } from "../scan/model.ts";
 import type { ScanDeps, ScanEnv, Signal } from "../scan/types.ts";
+import { readsLikeAi } from "./ai-text.ts";
 import { jobScamSignal } from "./jobscam.ts";
 import { REVIEW_BATCH_MODEL, REVIEW_MODEL } from "./model-weights.ts";
 import { parseReviews } from "./parse.ts";
@@ -17,6 +18,7 @@ export const REVIEW_CHECKER_VERSION = "1.0.0";
 const MAX_REVIEWS = 1000;
 /** A review with this suspicion score or more is left out of the adjusted rating. */
 const FLAG_SCORE = 30;
+const AI_TEXT_WEIGHT = 20;
 const MARKETPLACES = /(^|\.)(amazon\.[a-z.]+|flipkart\.com|myntra\.com|meesho\.com|ajio\.com|nykaa\.com|snapdeal\.com|tatacliq\.com|jiomart\.com|google\.[a-z.]+|tripadvisor\.[a-z.]+|zomato\.com|swiggy\.com|booking\.com|makemytrip\.com)$/;
 
 const clampText = (s: unknown, max: number) => (typeof s === "string" ? s.slice(0, max) : "");
@@ -143,12 +145,18 @@ export async function runReviewCheck(
       score += 35;
       reasons.unshift("Shares most of its wording with another review");
     }
+    const ai = readsLikeAi(review.text);
+    if (ai) {
+      // Not enough to flag a review by itself: some buyers use AI to tidy up their own words.
+      score += AI_TEXT_WEIGHT;
+      reasons.push("Reads like it was written by AI");
+    }
     if (onBurst) {
       score += 20;
       reasons.push("Posted in a burst of 5-star reviews");
     }
     const probability = model ? predict(model, reviewFeatures(flags, inGroup.has(index), onBurst, review)) : null;
-    return { review, index, flags, score: Math.min(100, score), reasons, probability };
+    return { review, index, flags, score: Math.min(100, score), reasons, probability, ai };
   });
 
   // Per-review findings summarised for the whole batch.
@@ -166,6 +174,13 @@ export async function runReviewCheck(
   if (n >= 5 && generic / n >= 0.4) signals.push({ id: "generic", category: "content", label: "Praise with no details", status: generic / n >= 0.6 ? "warning" : "info", weight: generic / n >= 0.6 ? 15 : 10, summary: `${generic} of ${n} reviews praise the product without saying anything specific about using it.` });
   const mismatch = count("mismatch");
   if (mismatch >= 2) signals.push({ id: "mismatch", category: "content", label: "Stars don't match the text", status: "info", weight: 5, summary: `${mismatch} reviews have star ratings that contradict what they say.` });
+  const judged = perReview.filter((p) => p.ai !== null).length;
+  const byAi = perReview.filter((p) => p.ai).length;
+  if (byAi >= 3 && byAi / judged >= 0.3) {
+    signals.push({ id: "ai-written", category: "content", label: "Reviews that read like AI", status: "warning", weight: 25, summary: `${byAi} of ${judged} longer reviews read like they were written by AI. Only about 1 in 100 real reviews do.` });
+  } else if (judged >= 5) {
+    signals.push({ id: "ai-written", category: "content", label: "Reviews that read like AI", status: "ok", summary: byAi ? `Only ${byAi} of ${judged} longer reviews read${byAi === 1 ? "s" : ""} like AI wrote ${byAi === 1 ? "it" : "them"}.` : "None of the longer reviews read like AI wrote them." });
+  }
   if (jobScam) signals.push(jobScam);
 
   // The shop itself, when it isn't a big marketplace.

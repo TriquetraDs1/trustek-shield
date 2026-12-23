@@ -1,4 +1,5 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BadgeCheck, CheckCircle2, ExternalLink, FileQuestion, Laugh, Loader2, Newspaper, Printer, ShieldAlert, AlertTriangle, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { checkNews, type NewsReport } from "@/lib/scan/client";
+import { checkNews, saveActivity, type NewsReport } from "@/lib/scan/client";
+import { ShareBar } from "@/components/report/ReportExtras";
 import { readImageText } from "@/lib/scan/ocr";
 import { imageFingerprint } from "@/lib/scan/imagehash";
 import type { NewsVerdict } from "../../../supabase/functions/_shared/news/types.ts";
@@ -37,13 +39,19 @@ const SectionTitle = ({ children }: { children: React.ReactNode }) => (
   <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
 );
 
-function NewsReportView({ report }: { report: NewsReport }) {
+export function NewsReportView({ report, shared = false }: { report: NewsReport; shared?: boolean }) {
   const style = NEWS_VERDICTS[report.verdict];
   const factSignals = report.signals.filter((s) => s.category === "reputation");
   const writing = report.signals.filter((s) => s.category !== "reputation");
   return (
     <section aria-label="News report" className="space-y-6">
       <VerdictBanner verdict="incomplete" headline={report.headline} style={{ ...style }} />
+      {report.explanation && (
+        <div className="rounded-lg border border-border bg-card p-4 text-sm">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">In plain words (AI summary of the evidence below; it can make mistakes)</p>
+          <p>{report.explanation}</p>
+        </div>
+      )}
 
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
         <dt className="text-muted-foreground">Headline</dt>
@@ -144,7 +152,12 @@ function NewsReportView({ report }: { report: NewsReport }) {
         Fact-check archive includes the <a className="underline" href="https://datacommons.org/factcheck/" target="_blank" rel="noreferrer">Data Commons ClaimReview feed</a> (CC BY). Checker version {report.version}.
       </div>
 
-      <ReportFeedback tool="news" subject={report.url ?? report.title} verdict={report.verdict} version={report.version} signals={report.signals} />
+      {!shared && (
+        <>
+          <ShareBar tool="news" report={report} verdictLabel={style.label} subject={report.title || report.url || "a news story"} headline={report.headline} />
+          <ReportFeedback tool="news" subject={report.url ?? report.title} verdict={report.verdict} version={report.version} signals={report.signals} />
+        </>
+      )}
 
       <div className="print:hidden">
         <Button variant="outline" onClick={() => window.print()}>
@@ -156,7 +169,8 @@ function NewsReportView({ report }: { report: NewsReport }) {
 }
 
 export function NewsCheck() {
-  const [url, setUrl] = useState("");
+  const [params] = useSearchParams();
+  const [url, setUrl] = useState(params.get("url") ?? "");
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState<number | null>(null);
@@ -168,13 +182,26 @@ export function NewsCheck() {
     setError(null);
     setReport(null);
     try {
-      setReport(await checkNews(input));
+      const result = await checkNews(input);
+      setReport(result);
+      saveActivity({ tool: "news", subject: result.title || result.url || "pasted text", verdict: result.verdict, verdictLabel: NEWS_VERDICTS[result.verdict].label, checkedAt: new Date().toISOString() });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
       setLoading(false);
     }
   };
+
+  const started = useRef(false);
+  useEffect(() => {
+    const fromLink = params.get("url");
+    if (fromLink && !started.current) {
+      started.current = true;
+      void run({ url: fromLink });
+    }
+    // Run once for a link handed over from Website check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onImage = async (file: File | undefined) => {
     if (!file?.type.startsWith("image/")) return;

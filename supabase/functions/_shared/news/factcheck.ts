@@ -20,7 +20,11 @@ export interface FactCheck {
 
 /** Map a fact-checker's own wording ("Pants on Fire", "Partly false", "Missing context") to a few groups. */
 export function normalizeRating(text: string): Rating {
-  const t = text.toLowerCase();
+  const t = text.toLowerCase().trim();
+  // Common ratings from fact-checkers who don't use plain true/false wording.
+  if (/^(needs (more )?context|lacks context|not the (whole|full) story|distorts the facts|spins the facts|cherry ?-?pick|half|two pinocchios|overstated|overblown|inaccurate|fuera de contexto|engañoso|enganoso|impreciso|verdad a medias|sesat)/.test(t)) return "misleading";
+  if (/^((three|four) pinocchios|not legit|mostly not legit|no basis|falso|falsch|faux|onwaar|yanlış|keliru|hoaks|salah|onjuist|fałsz|doctored)/.test(t)) return "false";
+  if (/^(verdadero|verdadeiro$|waar$|prawda$|vero$|legit$|checks out)|rating:? true$/.test(t)) return "true";
   if (/satire|parody|joke/.test(t)) return "satire";
   if (/mislead|missing context|out of context|partly|partially|half|mixture|mixed|unproven|exaggerat|altered|edited|manipulated|old video|old image|outdated|भ्रामक|गुमराह/.test(t)) {
     return /partly true|half true|mostly true/.test(t) ? "mixed" : "misleading";

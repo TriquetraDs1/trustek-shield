@@ -1,0 +1,101 @@
+name: Training agent
+
+# Three times a day until 29 December 2026: collects about 1,100 links, saves scam addresses to
+# the database, and retrains. Better models arrive as a pull request; nothing changes the scanner
+# until someone merges it. To keep it running longer, change LAST_DAY.
+on:
+  schedule:
+    - cron: "40 1 * * *" # 07:10 India time, also retrains the address model
+    - cron: "40 9,17 * * *" # 15:10 and 23:10 India time
+  workflow_dispatch:
+    inputs:
+      address_model:
+        description: Also retrain the address model
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: training-agent
+
+env:
+  FIRST_DAY: "2026-12-22"
+  LAST_DAY: "2026-12-29"
+  GOAL: "20000"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.date.outputs.go }}
+    steps:
+      - id: date
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%F)" \> "$LAST_DAY" ]; then
+            echo "::notice::Finished on $LAST_DAY."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  train:
+    needs: check
+    if: needs.check.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Collect and scan links
+        run: npx tsx scripts/agent/collect.ts --scams 900 --real 200 --since "$FIRST_DAY" --goal "$GOAL"
+      - name: Retrain the scoring model
+        run: npx tsx scripts/train/train-website-model.ts
+      - name: Retrain the address model
+        if: github.event.schedule == '40 1 * * *' || inputs.address_model
+        continue-on-error: true
+        env:
+          MAX_REAL: "500000" # Fits in the runner's memory
+        run: |
+          mkdir -p "$RUNNER_TEMP/lists/scam" "$RUNNER_TEMP/lists/real" "$RUNNER_TEMP/lists/held"
+          cd "$RUNNER_TEMP/lists"
+          db=https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master
+          curl -sSfL "$db/phishing-domains-ACTIVE/phishing-domains-ACTIVE1.txt" -o scam/domains1.txt
+          curl -sSfL "$db/phishing-domains-ACTIVE/phishing-domains-ACTIVE2.txt" -o scam/domains2.txt
+          curl -sSfL "$db/phishing-links-ACTIVE/phishing-links-ACTIVE1.txt" -o scam/links.txt
+          curl -sSfL https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz | gunzip | tail -n +2 | cut -d, -f1 > chrome.txt
+          curl -sSfL https://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip -o umbrella.zip
+          unzip -p umbrella.zip | cut -d, -f2 > real/umbrella.txt
+          # Today's links and 20,000 real sites stay out of training, to compare the two models on.
+          cp "$GITHUB_WORKSPACE/eval-results/agent-scams.txt" held/scam.txt
+          shuf -n 20000 chrome.txt | sed -E 's#^https?://(www\.)?##' > held/real.txt
+          cp chrome.txt real/chrome.txt
+          cd "$GITHUB_WORKSPACE"
+          pip install -q numpy scipy scikit-learn
+          npx tsx scripts/train/address/prepare.ts "$RUNNER_TEMP/lists" "$RUNNER_TEMP/rows.tsv"
+          new="supabase/functions/_shared/scan/address-weights.new.ts"
+          python scripts/train/address/train.py "$RUNNER_TEMP/rows.tsv" "$new"
+          if npx tsx scripts/agent/compare-address.ts "$new" "$RUNNER_TEMP/lists/held/scam.txt" "$RUNNER_TEMP/lists/held/real.txt"; then
+            mv "$new" supabase/functions/_shared/scan/address-weights.ts
+          else
+            rm "$new"
+          fi
+      - name: Propose better models
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/training-agent
+          title: Use the training agent's better models
+          commit-message: Use the training agent's better models
+          body: The training agent found a model that did better on links kept out of training. The numbers are in the run summary. Merging updates the live site.
+          add-paths: |
+            supabase/functions/_shared/scan/model-weights.ts
+            supabase/functions/_shared/scan/address-weights.ts

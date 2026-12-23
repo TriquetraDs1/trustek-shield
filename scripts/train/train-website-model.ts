@@ -4,19 +4,28 @@
  *  - "Was this result right?" answers from users (feedback table)
  *
  *   npx tsx scripts/train/train-website-model.ts [--days 90] [--min-samples 200] [--from eval-results/website.json]
+ *     [--ignore no-https,http-status]
+ *
+ * --ignore leaves signals out of the model when they describe how the data was collected rather
+ * than the site. In the training agent's data, scam links come from feeds as typed (often http://)
+ * while real sites are typed bare (so https), and many listed scam pages answer 404 after being
+ * taken down. A model allowed to see those learns the lists, not scams.
  *
  * Writes supabase/functions/_shared/scan/model-weights.ts only when the model, used the way the
  * scanner uses it (it can only raise a verdict), catches more phishing than the rules alone without
- * pushing false alarms over 5% on held-out data. Otherwise it reports why and leaves the old model.
+ * pushing false alarms over 5% on held-out data. It must also beat the model already in use, if any.
+ * Otherwise it reports why and leaves the old model.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { features, predict, train, type Sample, type TrainedModel } from "../../supabase/functions/_shared/scan/model.ts";
+import { MODEL } from "../../supabase/functions/_shared/scan/model-weights.ts";
 import type { EvalSample, FeedbackRow } from "../../supabase/functions/_shared/store.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
 
 const DAYS = Number(arg("days", "90"));
 const MIN_SAMPLES = Number(arg("min-samples", "200"));
 const FROM = arg("from", "");
+const IGNORE = new Set(arg("ignore", "").split(",").filter(Boolean));
 const OUT = "supabase/functions/_shared/scan/model-weights.ts";
 const MAX_FALSE_ALARMS = 0.05;
 
@@ -30,9 +39,16 @@ interface Row {
   y: 0 | 1;
 }
 
+/**
+ * Feeds whose terms don't allow model training: abuse.ch (URLhaus) bars training AI on its data
+ * without written consent, and OpenPhish's free feed is limited and sells ML use. Their links can
+ * still test the scanner; they just never teach the model.
+ */
+export const NO_TRAINING_SOURCES = /urlhaus|abuse\.ch|openphish/i;
+
 export function fromEval(samples: EvalSample[]): Row[] {
   return samples
-    .filter((s) => s.verdict !== "error")
+    .filter((s) => s.verdict !== "error" && !NO_TRAINING_SOURCES.test(s.source ?? ""))
     .map((s) => ({ key: s.input, signals: s.signals, riskScore: s.risk_score, ruleFlagged: flagged(s.verdict), y: s.label === "phishing" ? 1 : 0 }));
 }
 
@@ -57,7 +73,7 @@ const isTest = (key: string) => {
   return (h >>> 0) % 5 === 0;
 };
 
-const toSample = (r: Row): Sample => ({ x: features(Object.entries(r.signals).map(([id, status]) => ({ id, status: status as never, category: "content", label: "", summary: "" })), Number.isNaN(r.riskScore) ? undefined : r.riskScore), y: r.y });
+const toSample = (r: Row): Sample => ({ x: features(Object.entries(r.signals).filter(([id]) => !IGNORE.has(id)).map(([id, status]) => ({ id, status: status as never, category: "content", label: "", summary: "" })), Number.isNaN(r.riskScore) ? undefined : r.riskScore), y: r.y });
 
 function rates(rows: Row[], flag: (r: Row) => boolean) {
   const pos = rows.filter((r) => r.y === 1);
@@ -68,7 +84,7 @@ function rates(rows: Row[], flag: (r: Row) => boolean) {
   };
 }
 
-export function fit(rows: Row[]): { model: TrainedModel; ok: boolean; reason: string } {
+export function fit(rows: Row[], current: TrainedModel | null = MODEL): { model: TrainedModel; ok: boolean; reason: string } {
   const trainRows = rows.filter((r) => !isTest(r.key));
   const testRows = rows.filter((r) => isTest(r.key));
   const fitted = train(trainRows.map(toSample));
@@ -106,6 +122,10 @@ export function fit(rows: Row[]): { model: TrainedModel; ok: boolean; reason: st
   if (rows.length < MIN_SAMPLES) return { model, ok: false, reason: `only ${rows.length} labelled samples; need ${MIN_SAMPLES}` };
   if (combined.falseAlarmRate > MAX_FALSE_ALARMS) return { model, ok: false, reason: `false alarms would be ${(combined.falseAlarmRate * 100).toFixed(1)}%` };
   if (combined.detectionRate <= rule.detectionRate) return { model, ok: false, reason: "doesn't catch more than the rules alone" };
+  if (current) {
+    const inUse = rates(testRows, (r) => r.ruleFlagged || predict(current, toSample(r).x) >= current.threshold);
+    if (combined.detectionRate <= inUse.detectionRate || combined.falseAlarmRate > inUse.falseAlarmRate) return { model, ok: false, reason: "isn't better than the model already in use" };
+  }
   return { model, ok: true, reason: "better than the rules on held-out data" };
 }
 

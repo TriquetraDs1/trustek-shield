@@ -235,7 +235,7 @@ describe("News check archive matching", () => {
     const { store } = memoryStore({
       factChecks: [{ claim, claimant: null, publisher: "PIB Fact Check", publisher_site: "pib.gov.in", url: "https://pib.gov.in/fc/1", title: null, rating: "false", rating_text: "Fake", review_date: null, language: "en", embedding: await embed(claim) }],
     });
-    const report = await runNewsCheck({ text: "URGENT: Government will shut down all ATMs for ten days starting Monday." }, {}, { fetch: gdelt, now: () => NOW, store, embed });
+    const report = await runNewsCheck({ text: "URGENT: Government will shut down all ATMs for ten days." }, {}, { fetch: gdelt, now: () => NOW, store, embed });
     expect(report.verdict).toBe("rated_false");
     expect(report.factChecks[0].publisher).toBe("PIB Fact Check");
   });

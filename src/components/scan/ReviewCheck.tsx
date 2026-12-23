@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { checkReviews, type ReviewReport } from "@/lib/scan/client";
+import { checkReviews, saveActivity, type ReviewReport } from "@/lib/scan/client";
+import { ShareBar } from "@/components/report/ReportExtras";
 import { readImageText } from "@/lib/scan/ocr";
 import type { ReviewVerdict } from "../../../supabase/functions/_shared/reviews/types.ts";
 import { ReportFeedback } from "./ReportFeedback";
@@ -34,7 +35,7 @@ function Stars({ value }: { value: number | null }) {
   );
 }
 
-export function ReviewReportView({ report }: { report: ReviewReport }) {
+export function ReviewReportView({ report, shared = false }: { report: ReviewReport; shared?: boolean }) {
   const style = REVIEW_VERDICTS[report.verdict];
   const totalStars = Object.values(report.stars).reduce((a, b) => a + b, 0);
   const maxDay = Math.max(1, ...report.timeline.map((d) => d.count));
@@ -175,7 +176,12 @@ export function ReviewReportView({ report }: { report: ReviewReport }) {
         any seller. Checker version {report.version}.
       </p>
 
-      <ReportFeedback tool="reviews" subject={report.productTitle ?? report.platform ?? "pasted reviews"} verdict={report.verdict} version={report.version} signals={report.signals} />
+      {!shared && (
+        <>
+          <ShareBar tool="reviews" report={report} verdictLabel={style.label} subject={report.productTitle ?? report.platform ?? "reviews"} headline={report.headline} />
+          <ReportFeedback tool="reviews" subject={report.productTitle ?? report.platform ?? "pasted reviews"} verdict={report.verdict} version={report.version} signals={report.signals} />
+        </>
+      )}
       <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
         <Printer className="mr-2 h-4 w-4" /> Print or save as PDF
       </Button>
@@ -197,7 +203,9 @@ export function ReviewCheck() {
     setError(null);
     setReport(null);
     try {
-      setReport(await checkReviews({ ...input, productTitle: productTitle.trim() || undefined, pageUrl: pageUrl.trim() || undefined }));
+      const result = await checkReviews({ ...input, productTitle: productTitle.trim() || undefined, pageUrl: pageUrl.trim() || undefined });
+      setReport(result);
+      saveActivity({ tool: "reviews", subject: result.productTitle ?? result.platform ?? "pasted reviews", verdict: result.verdict, verdictLabel: REVIEW_VERDICTS[result.verdict].label, checkedAt: new Date().toISOString() });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {

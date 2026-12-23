@@ -20,3 +20,12 @@ verify_jwt = false
 
 [functions.check-reviews]
 verify_jwt = false
+
+[functions.check-message]
+verify_jwt = false
+
+[functions.site]
+verify_jwt = false
+
+[functions.bots]
+verify_jwt = false

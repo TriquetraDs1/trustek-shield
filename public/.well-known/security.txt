@@ -1,0 +1,5 @@
+Contact: https://trustek-shield.pages.dev/security
+Expires: 2027-12-31T00:00:00.000Z
+Preferred-Languages: en, hi
+Canonical: https://trustek-shield.pages.dev/.well-known/security.txt
+Policy: https://trustek-shield.pages.dev/security

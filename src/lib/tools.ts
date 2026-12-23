@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Globe, Newspaper, Star } from "lucide-react";
+import { Globe, MessageSquareWarning, Newspaper, Star } from "lucide-react";
 
 export interface Tool {
   slug: string;
@@ -18,6 +18,19 @@ export interface Tool {
 }
 
 export const tools: Tool[] = [
+  {
+    slug: "message-check",
+    status: "beta",
+    title: "Message check",
+    description: "Check an SMS, WhatsApp message, email, phone number or UPI ID.",
+    icon: MessageSquareWarning,
+    color: "text-primary",
+    checks:
+      "Paste a message or a screenshot. It spots fake KYC, electricity, parcel, job and 'digital arrest' scams, checks every link, phone number and UPI ID inside, and tells you who really sent an email.",
+    inputLabel: "Message",
+    inputPlaceholder: "Paste the message...",
+    inputType: "text",
+  },
   {
     slug: "fake-news",
     status: "beta",

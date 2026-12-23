@@ -49,7 +49,10 @@ jobs:
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
         run: npx tsx scripts/sync/image-hashes.ts --limit 150
-      - name: Watch certificate logs
+      - name: Watch certificate logs (and registered brands)
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_FROM_EMAIL: ${{ vars.ALERT_FROM_EMAIL }}
         run: npx tsx scripts/watch/ct-watch.ts --hours 9

@@ -1,0 +1,55 @@
+name: Health check
+
+# Every 6 hours: is the site up, and does each check answer? A failure opens a GitHub issue
+# (GitHub emails you about new issues), and the issue is closed again once things recover.
+on:
+  schedule:
+    - cron: "40 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://trustek-shield.pages.dev' }}
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$SUPABASE_URL" ]; then echo "::notice::Skipping: set the VITE_SUPABASE_URL variable."; echo "ready=false" >> "$GITHUB_OUTPUT"; else echo "ready=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+      - name: Run checks
+        id: run
+        if: steps.setup.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          HEALTH_REPORT: health.md
+        run: npx --yes tsx scripts/ops/health.ts
+      - name: Open or close the outage issue
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label outage --state open --json number --jq '.[0].number')
+          if [ "${{ steps.run.outcome }}" = "failure" ]; then
+            if [ -z "$open" ]; then
+              gh label create outage --repo "$GITHUB_REPOSITORY" --color B60205 --description "Health check failing" 2>/dev/null || true
+              gh issue create --repo "$GITHUB_REPOSITORY" --label outage --title "Trustek health check failing" --body-file health.md
+            else
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file health.md
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "All checks pass again."
+          fi

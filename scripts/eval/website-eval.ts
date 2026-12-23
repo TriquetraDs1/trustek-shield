@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/eval/website-eval.ts [--phish 40] [--benign 60] [--record fixtures/new]
  *
- * Phishing cases come from public feeds (OpenPhish free feed, and URLhaus when URLHAUS_AUTH_KEY is set).
+ * Phishing cases come from public feeds (OpenPhish free feed).
  * Real sites come from scripts/eval/benign-sites.txt plus a sample of the Tranco top-sites list.
  * Writes eval-results/website.json and a Markdown summary, and exits non-zero if the
  * false-alarm rate goes over --max-false-alarms (default 5%).
@@ -32,7 +32,6 @@ const STORE = undefined;
 const env = {
   WEB_RISK_API_KEY: process.env.WEB_RISK_API_KEY,
   SAFE_BROWSING_API_KEY: process.env.SAFE_BROWSING_API_KEY,
-  URLHAUS_AUTH_KEY: process.env.URLHAUS_AUTH_KEY,
 };
 
 const shuffle = <T,>(items: T[]) => items.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
@@ -50,15 +49,6 @@ async function phishingCases(): Promise<Array<{ input: string; source: string }>
     cases.push(...feed.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("http")).map((input) => ({ input, source: "OpenPhish" })));
   } catch (error) {
     console.warn("OpenPhish feed unavailable:", (error as Error).message);
-  }
-  if (env.URLHAUS_AUTH_KEY) {
-    try {
-      const csv = await text(`https://urlhaus-api.abuse.ch/v1/urls/recent/limit/200/`, { "Auth-Key": env.URLHAUS_AUTH_KEY });
-      const body = JSON.parse(csv) as { urls?: Array<{ url: string; url_status: string }> };
-      cases.push(...(body.urls ?? []).filter((u) => u.url_status === "online").map((u) => ({ input: u.url, source: "URLhaus" })));
-    } catch (error) {
-      console.warn("URLhaus feed unavailable:", (error as Error).message);
-    }
   }
   // One case per domain, so a single big campaign doesn't dominate the sample.
   const seen = new Set<string>();
@@ -169,7 +159,7 @@ async function main() {
 
   const summary = {
     date: new Date().toISOString(),
-    keys: { webRiskOrSafeBrowsing: Boolean(env.WEB_RISK_API_KEY || env.SAFE_BROWSING_API_KEY), urlhaus: Boolean(env.URLHAUS_AUTH_KEY) },
+    keys: { webRiskOrSafeBrowsing: Boolean(env.WEB_RISK_API_KEY || env.SAFE_BROWSING_API_KEY) },
     phishing: { scanned: P.length, caught, detectionRate: P.length ? caught / P.length : 0, caughtWithoutBlocklists: caughtHeuristic },
     benign: { scanned: B.length, falseAlarms: falseAlarms.length, falseAlarmRate },
     couldNotFinish: { errors: errors.length, incomplete: incomplete.length },
@@ -201,7 +191,7 @@ async function main() {
     `| Real sites wrongly flagged | **${pct(falseAlarms.length, B.length)}** (${falseAlarms.length}/${B.length}) |`,
     `| Couldn't finish | ${errors.length} errors, ${incomplete.length} incomplete |`,
     `| Median time per check | ${summary.medianSeconds.toFixed(1)} s |`,
-    `| Blocklist keys set | Google: ${summary.keys.webRiskOrSafeBrowsing ? "yes" : "no"}, URLhaus: ${summary.keys.urlhaus ? "yes" : "no"} |`,
+    `| Blocklist keys set | Google: ${summary.keys.webRiskOrSafeBrowsing ? "yes" : "no"} |`,
     "",
     falseAlarms.length ? `**Wrongly flagged:** ${falseAlarms.map((r) => `\`${r.input}\` (${r.flags.join(", ")})`).join("; ")}` : "No real sites were flagged.",
     "",
