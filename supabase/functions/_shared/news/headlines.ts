@@ -66,24 +66,29 @@ export function toHeadline(article: FeedArticle): Headline | null {
 
 /** Fewest shared words that can count as the same story, for the database's first pass. */
 export const MIN_SHARED = 3;
+/** Share of the story's words a headline must have. Less when an established outlet published it: that isn't likely to be a twisted copy. */
+const COVERED = { anyone: 0.6, trusted: 0.4 };
 
 /**
- * Whether two headlines tell the same story: at least 5 shared words, or 4 making up 45% of the
- * shorter headline, or 3 making up 60%.
+ * Whether a headline reports this story: at least 5 shared words, or 4 making up 45% of the shorter
+ * one, or 3 making up 60%. It must also cover most of what the story says, because made-up claims are
+ * often a true story with something added ("... arrested at the mine for carrying a gun").
  */
-export function sameStory(a: string[], b: string[]): boolean {
-  const other = new Set(b);
-  const shared = a.filter((w) => other.has(w)).length;
-  const share = shared / Math.max(1, Math.min(a.length, b.length));
-  return Math.min(a.length, b.length) >= 4 && (shared >= 5 || (shared === 4 && share >= 0.45) || (shared === MIN_SHARED && share >= 0.6));
+export function sameStory(story: string[], headline: string[], from: keyof typeof COVERED = "anyone"): boolean {
+  const other = new Set(headline);
+  const shared = story.filter((w) => other.has(w)).length;
+  const shorter = Math.min(story.length, headline.length);
+  if (shorter < 4 || shared / story.length < COVERED[from]) return false;
+  const share = shared / shorter;
+  return shared >= 5 || (shared === 4 && share >= 0.45) || (shared === MIN_SHARED && share >= 0.6);
 }
 
 /** Reports of the same story in Trustek's index, or null when the index is empty. */
-export async function searchHeadlines(store: Store, texts: string[]): Promise<{ articles: CoverageArticle[]; since: string } | null> {
+export async function searchHeadlines(store: Store, texts: string[], from: keyof typeof COVERED = "anyone"): Promise<{ articles: CoverageArticle[]; since: string } | null> {
   const range = await store.headlineRange();
   if (!range) return null;
   const queries = texts.map(headlineWords).filter((words) => words.length >= 4).slice(0, 3);
-  const found = await Promise.all(queries.map(async (words) => (await store.matchHeadlines(words, MIN_SHARED)).filter((row) => sameStory(words, row.words))));
+  const found = await Promise.all(queries.map(async (words) => (await store.matchHeadlines(words, MIN_SHARED)).filter((row) => sameStory(words, row.words, from))));
   const byUrl = new Map(found.flat().map((row) => [row.url, row]));
   return {
     since: range.oldest,

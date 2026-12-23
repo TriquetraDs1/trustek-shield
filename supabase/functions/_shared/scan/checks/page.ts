@@ -95,16 +95,39 @@ const decodeEntities = (text: string) =>
     .replace(/&#(\d+);/g, (_, code) => codePoint(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => codePoint(parseInt(code, 16)));
 
+/**
+ * Replace every <tag ...>...</tag> with a space. Reads the page once from start to end: a regular
+ * expression would start over at each unclosed tag, and a hostile page could keep the scan busy for minutes.
+ */
+function withoutBlocks(html: string, tag: string): string {
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase()); // Plain toLowerCase can change the length
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = lower.indexOf(`<${tag}`, from);
+    const close = open < 0 ? -1 : lower.indexOf(`</${tag}>`, open);
+    if (close < 0) return out + html.slice(from);
+    out += `${html.slice(from, open)} `;
+    from = close + tag.length + 3;
+  }
+}
+
+/** Replace every tag with a space, also in one pass. */
+function withoutTags(html: string): string {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = html.indexOf("<", from);
+    const close = open < 0 ? -1 : html.indexOf(">", open + 1);
+    if (close < 0) return out + html.slice(from);
+    out += close === open + 1 ? html.slice(from, close + 1) : `${html.slice(from, open)} `;
+    from = close + 1;
+  }
+}
+
 export function visibleText(html: string): string {
-  return decodeEntities(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-      .replace(/<[^>]+>/g, " "),
-  )
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = withoutTags(["script", "style", "noscript"].reduce(withoutBlocks, html));
+  return decodeEntities(text).replace(/\s+/g, " ").trim();
 }
 
 /** Signals about where the link really leads and how the connection behaves. */
@@ -174,7 +197,9 @@ export function hostWarningSignal(page: FetchedPage): Signal | null {
   };
 }
 
-const PASSWORD_FIELD = /<input[^>]+type\s*=\s*["']?password/i;
+/** Lengths are capped so a page of unclosed tags can't slow the scan down. */
+const TITLE = /<title[^>]{0,200}>([\s\S]{0,1000}?)<\/title>/i;
+const PASSWORD_FIELD = /<input[^>]{1,600}type\s*=\s*["']?password/i;
 const CARD_FIELD = /autocomplete\s*=\s*["']?cc-(number|csc)|name\s*=\s*["']?(card_?number|cardnumber|cc_?num|cvv|cvc)\b/i;
 const OTP_FIELD = /name\s*=\s*["']?(otp|mpin|upi_?pin|atm_?pin)\b|autocomplete\s*=\s*["']?one-time-code/i;
 const asksForSecrets = (html: string) => PASSWORD_FIELD.test(html) || CARD_FIELD.test(html) || OTP_FIELD.test(html);
@@ -185,7 +210,7 @@ const SHARED_SIGN_IN = new Set(["shopify.com", "myshopify.com"]);
 /** Where each form that asks for a password, card or code sends it. A newsletter box on the same page doesn't count. */
 function secretFormTargets(html: string, pageUrl: string): string[] {
   const targets: string[] = [];
-  for (const [form] of html.matchAll(/<form\b[\s\S]*?(?:<\/form>|(?=<form\b)|$)/gi)) {
+  for (const [form] of html.matchAll(/<form\b(?:(?!<\/?form\b)[\s\S])*/gi)) {
     const action = form.match(/^<form[^>]*?\baction\s*=\s*["']?([^"'\s>]+)/i)?.[1];
     if (!action || !asksForSecrets(form)) continue;
     try {
@@ -209,7 +234,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
     return signals;
   }
   const finalDomain = registrableDomainOf(page.finalUrl);
-  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const title = decodeEntities(html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const text = visibleText(html);
   const textLower = `${title} ${text.slice(0, 20000)}`.toLowerCase();
 
@@ -281,7 +306,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
     signals.push({ id: "obfuscated-code", category: "content", label: "Hidden code", status: "warning", weight: 15, summary: "The page runs scrambled code, a trick phishing kits use to avoid detection." });
   }
 
-  const metaRefresh = html.match(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]+content\s*=\s*["']?\d+\s*;\s*url=([^"'>]+)/i)?.[1];
+  const metaRefresh = html.match(/<meta[^>]{1,600}http-equiv\s*=\s*["']?refresh[^>]{1,600}content\s*=\s*["']?\d+\s*;\s*url=([^"'>]+)/i)?.[1];
   const jsRedirect = /(window|document|top)\.location(\.href)?\s*=\s*["'`]https?:/i.test(html);
   if (metaRefresh || jsRedirect) {
     const target = metaRefresh ? registrableDomainOf(new URL(metaRefresh, page.finalUrl).toString()) : null;
@@ -295,7 +320,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
     });
   }
 
-  const hiddenIframes = (html.match(/<iframe[^>]+(width\s*=\s*["']?0|height\s*=\s*["']?0|display\s*:\s*none|visibility\s*:\s*hidden)/gi) ?? []).length;
+  const hiddenIframes = (html.match(/<iframe[^>]{1,600}(width\s*=\s*["']?0|height\s*=\s*["']?0|display\s*:\s*none|visibility\s*:\s*hidden)/gi) ?? []).length;
   if (hiddenIframes) {
     signals.push({ id: "hidden-iframe", category: "content", label: "Hidden frames", status: "warning", weight: 10, summary: `The page loads ${hiddenIframes} invisible frame${hiddenIframes === 1 ? "" : "s"}.` });
   }
@@ -331,7 +356,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
 /** Does the page read like known scam pages? Only for pages that loaded: error pages say nothing about the site. */
 export function wordingSignal(page: FetchedPage): Signal | null {
   if (!page.html || page.status >= 400) return null;
-  const title = decodeEntities(page.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
   return pageWordingSignal(title, visibleText(page.html));
 }
 
@@ -340,7 +365,7 @@ const sameBrand = (a: string | null, b: string | null): Brand | undefined =>
   BRANDS.find((brand) => a !== null && b !== null && brand.domains.includes(a) && brand.domains.includes(b));
 
 const pageTitle = (html: string | null) =>
-  decodeEntities(html?.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  decodeEntities(html?.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const hasPasswordField = (html: string | null) => Boolean(html && PASSWORD_FIELD.test(html));
 
 /** Whether two page titles share at least half their words, so they plausibly name the same page. */

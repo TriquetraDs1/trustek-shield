@@ -66,7 +66,7 @@ export async function findCoverage(
   story: { texts: string[]; words: string[]; ownDomain: string | null; sourceLanguage?: string },
 ): Promise<Coverage> {
   const { texts, words, ownDomain, sourceLanguage } = story;
-  const indexed = store ? await searchHeadlines(store, texts).catch(() => null) : null;
+  const indexed = store ? await searchHeadlines(store, texts, establishedOutlet(ownDomain) ? "trusted" : "anyone").catch(() => null) : null;
   if (!indexed) return summarise(words.join(" "), await searchGdelt(fetchFn, words, sourceLanguage, GDELT_TIMEOUT_MS), ownDomain, null);
   const fromIndex = summarise(words.join(" "), indexed.articles, ownDomain, indexed.since);
   if (fromIndex.independentSites >= 2) return fromIndex;

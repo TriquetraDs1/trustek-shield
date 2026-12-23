@@ -121,7 +121,7 @@ describe("runNewsCheck", () => {
 
 describe("headline index", () => {
   const article = (url: string, title: string, lang = "en") => ({ url, title, lang, date: "2026-12-18T09:00:00Z" });
-  const story = (a: string, b: string) => sameStory(headlineWords(a), headlineWords(b));
+  const story = (a: string, b: string, from?: "trusted") => sameStory(headlineWords(a), headlineWords(b), from);
 
   it("keeps news from outlets Trustek counts, and skips standing pages", () => {
     expect(toHeadline(article("https://www.thehindu.com/a", "Kenya declares end of Ebola outbreak after 42-day countdown"))?.domain).toBe("thehindu.com");
@@ -132,8 +132,9 @@ describe("headline index", () => {
 
   it("recognises the same story in other words, not just the same topic", () => {
     expect(story("Ebola virus: Kenya declares outbreak over after 42 days with no new cases", "Kenya declares end of Ebola outbreak after 42-day countdown")).toBe(true);
-    expect(story("Indian Bank restores internet banking services after a prolonged outage", "Indian Bank restores internet banking after days")).toBe(true);
+    expect(story("Indian Bank restores internet banking services after a prolonged outage", "Indian Bank restores internet banking after days", "trusted")).toBe(true);
     expect(story("RBI to shut all ATMs for ten days from Monday", "RBI raises free ATM withdrawal limit for metro customers")).toBe(false);
+    expect(story("Rahul Gandhi arrested at Chinakuri mine for carrying a gun", "'Miners were murdered': Rahul Gandhi demands action over Chinakuri mine tragedy")).toBe(false);
     expect(story("Rahul Gandhi's convoy stopped near Asansol", "Rahul Gandhi defamation case moved to Delhi")).toBe(false);
   });
 

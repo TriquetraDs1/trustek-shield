@@ -45,13 +45,16 @@ async function main() {
     .sort((a, b) => a[0] - b[0])
     .slice(0, count);
   const pages: string[] = [];
+  const stop = Date.now() + 8 * 60e3; // A few slow sites shouldn't hold up the rest
   let next = 0;
-  await Promise.all(Array.from({ length: 48 }, async () => {
-    while (next < rows.length) {
+  const work = Promise.all(Array.from({ length: 48 }, async () => {
+    while (next < rows.length && Date.now() < stop) {
       const page = await readPage(rows[next++][1]).catch(() => null);
+      if (next % 1000 === 0) console.log(`${next} tried, ${pages.length} read`);
       if (page) pages.push(JSON.stringify(page));
     }
   }));
+  await Promise.race([work, new Promise((r) => setTimeout(r, 9 * 60e3))]);
   mkdirSync(dirname(to), { recursive: true });
   writeFileSync(to, `${pages.join("\n")}\n`);
   console.log(`Read ${pages.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} Indian pages.`);
