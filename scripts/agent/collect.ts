@@ -1,9 +1,9 @@
 /**
- * Training agent: collects fresh scam links and real sites, scans them, and saves what it learns.
- * Run three times a day by .github/workflows/training-agent.yml.
+ * Daily agent (scan part): collects fresh scam links and real sites, scans them, and saves what it learns.
+ * Run once a day by .github/workflows/daily-agent.yml; Training burst runs it on 20 runners.
  *
  *   npx tsx scripts/agent/collect.ts [--scams 800] [--real 200] [--since 2026-12-22] [--goal 20000] [--dry-run]
- *     [--shard 3/20] [--concurrency 12]
+ *     [--shard 3/20] [--concurrency 12] [--skip-known false]
  *
  * --shard i/n takes only the addresses whose hash falls in slice i of n, so n runners can work in
  * parallel without scanning the same site twice. A dry run saves everything to eval-results/ so
@@ -28,6 +28,8 @@ const SCAMS = Number(arg("scams", "800"));
 const REAL = Number(arg("real", "200"));
 const SINCE = arg("since", new Date().toISOString().slice(0, 10));
 const GOAL = Number(arg("goal", "20000"));
+// The daily agent saves every listed address first, so it rescans known ones instead of skipping them.
+const SKIP_KNOWN = arg("skip-known", "true") !== "false";
 const CONCURRENCY = Number(arg("concurrency", "12"));
 const [SHARD, SHARDS] = arg("shard", "0/1").split("/").map(Number);
 
@@ -133,7 +135,7 @@ async function main() {
 
   const chrome = (await lines(`${RAW}/zakird/crux-top-lists/main/data/global/current.csv.gz`, notes)).slice(1).map((l) => l.split(",")[0].replace(/^https?:\/\/(www\.)?/, ""));
   if (!chrome.length) throw new Error("No list of real sites, so scam links can't be cross-checked. Try again later.");
-  const scams = await scamLinks(new Set(chrome), (hosts) => store.knownScamHosts(hosts), notes);
+  const scams = await scamLinks(new Set(chrome), (hosts) => (SKIP_KNOWN ? store.knownScamHosts(hosts) : Promise.resolve(new Set<string>())), notes);
   const real = realLinks(chrome);
   console.log(`Scanning ${scams.length} scam links and ${real.length} real sites`);
 
