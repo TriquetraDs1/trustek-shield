@@ -4,7 +4,7 @@
 export const KINDS = {
   "kyc-update": { title: "Fake KYC, PAN or account-blocked alert", trustek: "kyc-update" },
   "electricity-bill": { title: "Electricity disconnection threat", trustek: "electricity-bill" },
-  "gas-bill": { title: "Piped gas or LPG disconnection threat", trustek: null },
+  "gas-bill": { title: "Piped gas or LPG disconnection threat", trustek: "electricity-bill" },
   parcel: { title: "Fake parcel or courier problem", trustek: "parcel" },
   "digital-arrest": { title: "Digital arrest: fake police, CBI or customs call", trustek: "digital-arrest" },
   "job-task": { title: "Part-time job or prepaid task scam", trustek: "job-task" },
