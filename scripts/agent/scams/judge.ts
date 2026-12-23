@@ -43,7 +43,7 @@ export function judge(kind: Kind, evidence: Evidence[], lures: LureResult, argue
   if (evidence.length && !evidence.some((e) => e.authority || e.sourceClass === "official")) object("no-authority", "note", "No regulator or police force is named as the origin.");
   if (evidence.length && !lures.tried) object("no-wording", "note", "No report quotes the scam message, so Trustek couldn't be tried on it.");
   if (lures.tried > lures.caught) object("trustek-misses", "note", `Message check missed ${lures.tried - lures.caught} of ${lures.tried} quoted scam messages.`);
-  if (!SCAM_TYPES.some((type) => type.id === KINDS[kind].trustek)) object("no-rule", "note", "Message check has no rule for this kind of scam.");
+  if (!SCAM_TYPES.some((type) => type.id === KINDS[kind].trustek)) object("no-rule", "note", "Message check doesn't name this kind of scam.");
 
   const status: Status = objections.some((o) => o.severity === "blocks") ? "rejected" : objections.some((o) => o.severity === "weakens") ? "watch" : "confirmed";
   const newest = [...evidence].sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""));
