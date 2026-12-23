@@ -4,7 +4,7 @@
  *  - "Was this result right?" answers from users (feedback table)
  *
  *   npx tsx scripts/train/train-website-model.ts [--days 90] [--min-samples 200] [--from eval-results/website.json]
- *     [--ignore no-https,http-status]
+ *     [--ignore no-https,http-status]   (the default)
  *
  * --ignore leaves signals out of the model when they describe how the data was collected rather
  * than the site. In the training agent's data, scam links come from feeds as typed (often http://)
@@ -25,7 +25,9 @@ import { arg, storeFromEnv } from "../lib/env-store.ts";
 const DAYS = Number(arg("days", "90"));
 const MIN_SAMPLES = Number(arg("min-samples", "200"));
 const FROM = arg("from", "");
-const IGNORE = new Set(arg("ignore", "").split(",").filter(Boolean));
+/** Left out by default: every feed-based run has these quirks (see above). Pass --ignore none to keep them. */
+export const DEFAULT_IGNORE = "no-https,http-status";
+const IGNORE = new Set(arg("ignore", DEFAULT_IGNORE).split(",").filter((id) => id && id !== "none"));
 const OUT = "supabase/functions/_shared/scan/model-weights.ts";
 const MAX_FALSE_ALARMS = 0.05;
 
