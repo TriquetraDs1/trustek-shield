@@ -4,9 +4,9 @@ import { LanguageToggle, useLanguage, type StringKey } from "@/lib/i18n";
 const LINKS: Array<[string, StringKey]> = [
   ["/tools/message-check", "nav.message"],
   ["/tools/website-scanner", "nav.website"],
+  ["/alerts", "nav.alerts"],
   ["/tools/fake-news", "nav.news"],
   ["/tools/review-analyzer", "nav.reviews"],
-  ["/alerts", "nav.alerts"],
 ];
 
 export function SiteHeader() {

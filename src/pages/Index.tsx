@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { DemoVideo } from "@/components/DemoVideo";
 import { FeedbackForm } from "@/components/FeedbackForm";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -77,7 +78,7 @@ export default function Index() {
                   <Button type="submit" size="lg" className="bg-marigold px-10 text-marigold-foreground hover:bg-marigold/90">
                     {t("simple.check")}
                   </Button>
-                  <p>{t("home.private")}</p>
+                  <p className="max-w-sm">{t("home.private")}</p>
                 </div>
               </form>
             </div>
@@ -85,10 +86,12 @@ export default function Index() {
           </div>
         </section>
 
+        <DemoVideo title={t("home.demo")} />
+
         <section id="tools" className="container px-4 pt-14 sm:px-6">
           <h2 className="text-3xl font-bold">{t("home.tools")}</h2>
           <ul className="mt-5 grid gap-x-12 gap-y-7 sm:grid-cols-2">
-            {tools.map((tool) => (
+            {tools.filter((tool) => !tool.extra).map((tool) => (
               <li key={tool.slug}>
                 <Link to={`/tools/${tool.slug}`} className="font-display text-xl font-bold text-primary underline underline-offset-4 hover:no-underline">
                   {lang === "hi" ? tool.titleHi : tool.title}
@@ -155,6 +158,22 @@ export default function Index() {
               </div>
             )}
           </div>
+        </section>
+
+        <section className="container px-4 pt-14 sm:px-6">
+          <h2 className="text-2xl font-bold">{t("home.extras")}</h2>
+          <ul className="mt-3 grid gap-x-12 gap-y-4 text-muted-foreground sm:grid-cols-2">
+            {tools
+              .filter((tool) => tool.extra)
+              .map((tool) => (
+                <li key={tool.slug}>
+                  <Link to={`/tools/${tool.slug}`} className="font-semibold text-primary underline underline-offset-4 hover:no-underline">
+                    {lang === "hi" ? tool.titleHi : tool.title}
+                  </Link>
+                  <p>{lang === "hi" ? tool.descriptionHi : tool.description}</p>
+                </li>
+              ))}
+          </ul>
         </section>
 
         <FeedbackForm />

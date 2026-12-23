@@ -5,6 +5,8 @@ export interface Tool {
   description: string;
   titleHi: string;
   descriptionHi: string;
+  /** Not part of the main promise (links and messages), so it is listed after it. */
+  extra?: boolean;
 }
 
 export const tools: Tool[] = [
@@ -24,6 +26,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "fake-news",
+    extra: true,
     title: "News check",
     description: "For a story or a forward, before you share it. Finds what fact-checkers have said about it and who else is reporting it.",
     titleHi: "खबर की जाँच",
@@ -31,6 +34,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "review-analyzer",
+    extra: true,
     title: "Review check",
     description: "For a batch of product reviews, before you buy. Points out copied and paid reviews, and works out the rating without them.",
     titleHi: "रिव्यू की जाँच",

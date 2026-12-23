@@ -75,7 +75,7 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
   return {
     verdict: "no_red_flags",
     riskScore,
-    headline: (warnings.length ? "No major red flags, but see the notes below. This is not a guarantee." : "No red flags found. This is not a guarantee.") + note,
+    headline: (warnings.length ? "No major red flags, but see the notes below." : "No red flags found.") + note,
   };
 }
 

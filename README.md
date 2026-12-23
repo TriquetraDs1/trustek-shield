@@ -87,7 +87,7 @@ src/
   test/                   Tests
 ```
 
-To add a tool, add an entry to `src/lib/tools.ts`. To connect a tool to real analysis, replace the body of `handleSubmit` in `src/pages/tools/ToolPage.tsx` with a call to its backend.
+To add a tool, add an entry to `src/lib/tools.ts`. Then add its component to `CHECKS` in `src/pages/tools/ToolPage.tsx`. The home page leads with links and messages; give anything else `extra: true`.
 
 ## No accounts
 
