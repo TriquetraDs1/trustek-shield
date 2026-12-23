@@ -131,7 +131,7 @@ describe("collection quirks", () => {
     const { fit } = await import("../../scripts/train/train-website-model");
     const rows = Array.from({ length: 400 }, (_, i) => ({
       key: `site${i}.example`,
-      signals: i % 2 ? { "no-https": "warning", "http-status": "info", "domain-age": "warning" } : { "domain-age": "ok" },
+      signals: (i % 2 ? { "no-https": "warning", "http-status": "info", "domain-age": "warning" } : { "domain-age": "ok" }) as Record<string, string>,
       riskScore: i % 2 ? 40 : 5,
       ruleFlagged: false,
       y: (i % 2) as 0 | 1,
