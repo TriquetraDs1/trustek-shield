@@ -5,6 +5,8 @@ const SOURCES: Array<{ name: string; url: string; used: string; licence: string 
   { name: "Google Web Risk", url: "https://cloud.google.com/web-risk", used: "Known phishing and malware addresses (Website, Message check)", licence: "Google Cloud terms; commercial use allowed" },
   { name: "Phishing.Database", url: "https://github.com/Phishing-Database/Phishing.Database", used: "Reported phishing addresses (Website check, training)", licence: "MIT" },
   { name: "OpenPhish community feed", url: "https://openphish.com/phishing_feeds.html", used: "Newly reported phishing addresses (Website check, accuracy tests; never model training)", licence: "Free community feed, limited commercial use" },
+  { name: "Phishing & Malware Website Snapshots", url: "https://huggingface.co/datasets/nyuuzyou/phishing-snapshots", used: "Saved scam pages that teach Website check how scams are worded (training)", licence: "CC0 1.0" },
+  { name: "Phishing Dataset (ealvaradob)", url: "https://huggingface.co/datasets/ealvaradob/phishing-dataset", used: "Saved real pages for the same training; its scam pages are only used for testing", licence: "Apache 2.0" },
   { name: "RDAP domain registries", url: "https://about.rdap.org", used: "When a domain was registered", licence: "Public registration data" },
   { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves, its mail setup, ownership proofs for businesses", licence: "Free public service" },
   { name: "crt.sh and Cert Spotter (SSLMate)", url: "https://crt.sh", used: "Certificate history and new lookalike domains", licence: "Public Certificate Transparency logs" },

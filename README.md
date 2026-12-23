@@ -56,7 +56,7 @@ Results combine into Dangerous / Suspicious / No red flags found / Couldn't full
 
 **Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
 
-Also: an address model trained on about 358,000 scam and 1.15 million real addresses (`scripts/train/address/`), a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
+Also: a page wording model trained on about 19,000 saved scam and real pages (`scripts/train/page/`), an address model trained on about 358,000 scam and 1.15 million real addresses (`scripts/train/address/`), a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
 
 ## News check
 

@@ -1,5 +1,6 @@
 import { BRANDS, type Brand } from "../brands.ts";
 import { assertPublicHost, fetchWithTimeout } from "../net.ts";
+import { pageWordingSignal } from "../page-model.ts";
 import { analyzeText } from "../text.ts";
 import { redactUrl, registrableDomainOf } from "../url.ts";
 import type { FetchLike, Signal } from "../types.ts";
@@ -79,6 +80,8 @@ export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent 
   throw new Error(`Gave up after ${MAX_REDIRECTS} redirects.`);
 }
 
+const codePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ");
+
 const decodeEntities = (text: string) =>
   text
     .replace(/&amp;/g, "&")
@@ -87,7 +90,8 @@ const decodeEntities = (text: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+    .replace(/&#(\d+);/g, (_, code) => codePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => codePoint(parseInt(code, 16)));
 
 export function visibleText(html: string): string {
   return decodeEntities(
@@ -302,6 +306,13 @@ export function contentSignals(page: FetchedPage): Signal[] {
     });
   }
   return signals;
+}
+
+/** Does the page read like known scam pages? Only for pages that loaded: error pages say nothing about the site. */
+export function wordingSignal(page: FetchedPage): Signal | null {
+  if (!page.html || page.status >= 400) return null;
+  const title = decodeEntities(page.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  return pageWordingSignal(title, visibleText(page.html));
 }
 
 /** The brand that owns both domains, e.g. sbi.co.in and sbi.bank.in. */
