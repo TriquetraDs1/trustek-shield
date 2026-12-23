@@ -5,8 +5,8 @@
   "start_url": "/simple",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#1a327f",
+  "theme_color": "#1a327f",
   "lang": "en-IN",
   "categories": ["security", "utilities"],
   "icons": [

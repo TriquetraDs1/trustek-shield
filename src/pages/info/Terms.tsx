@@ -5,7 +5,7 @@ export default function Terms() {
   return (
     <PageShell title="Terms of use">
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Terms of use</h1>
+        <h1>Terms of use</h1>
         <p>Last updated 21 December 2026. By using Trustek Shield you agree to these terms.</p>
         <h2>What the service is</h2>
         <p>

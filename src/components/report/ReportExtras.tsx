@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Check, Copy, Loader2, MessageCircle, PhoneCall, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HELPLINES } from "@/lib/company";
 import { useLanguage } from "@/lib/i18n";
@@ -7,28 +6,18 @@ import type { Advisory } from "../../../supabase/functions/_shared/scan/types.ts
 import { shareReport, SITE_URL, type ShareTool } from "@/lib/scan/client";
 
 const SERVICE_STATUS = {
-  answered: { mark: "✓", className: "text-emerald-700 dark:text-emerald-400", label: "answered" },
-  failed: { mark: "✗", className: "text-destructive dark:text-red-400", label: "didn't answer" },
-  not_set_up: { mark: "–", className: "text-muted-foreground", label: "not set up" },
+  answered: "answered",
+  failed: "didn't answer",
+  not_set_up: "not set up",
 } as const;
 
 /** One line showing which outside sources answered during this check. */
 export function ServicesLine({ services }: { services?: Array<{ name: string; status: keyof typeof SERVICE_STATUS }> }) {
   if (!services?.length) return null;
-  return (
-    <p className="text-xs text-muted-foreground">
-      Sources:{" "}
-      {services.map((s, i) => {
-        const style = SERVICE_STATUS[s.status];
-        return (
-          <span key={s.name} title={style.label}>
-            {i > 0 && " · "}
-            {s.name} <span className={style.className} aria-label={style.label}>{style.mark}</span>
-          </span>
-        );
-      })}
-    </p>
-  );
+  const groups = (Object.keys(SERVICE_STATUS) as Array<keyof typeof SERVICE_STATUS>)
+    .map((status) => ({ status, names: services.filter((s) => s.status === status).map((s) => s.name) }))
+    .filter((g) => g.names.length);
+  return <p className="text-sm text-muted-foreground">Outside sources: {groups.map((g) => `${g.names.join(", ")} (${SERVICE_STATUS[g.status]})`).join("; ")}.</p>;
 }
 
 /** Google's credit and explanations, shown with every warning based on its threat lists. */
@@ -36,11 +25,11 @@ export function AdvisoryLine({ advisory }: { advisory?: Advisory }) {
   if (!advisory) return null;
   const links = [{ label: advisory.text, url: advisory.url }, ...advisory.learnMore];
   return (
-    <p className="mt-1 text-xs text-muted-foreground">
+    <p className="mt-1 text-sm">
       {links.map((link, i) => (
         <span key={link.label}>
-          {i > 0 && " · "}
-          <a href={link.url} target="_blank" rel="noreferrer noopener" className="underline hover:text-foreground">
+          {i > 0 && ", "}
+          <a href={link.url} target="_blank" rel="noreferrer noopener" className="underline hover:no-underline">
             {link.label}
           </a>
         </span>
@@ -54,11 +43,9 @@ export function HelpBox({ show = true }: { show?: boolean }) {
   const { t } = useLanguage();
   if (!show) return null;
   return (
-    <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
-      <p className="flex items-center gap-2 font-semibold">
-        <PhoneCall className="h-4 w-4 text-destructive" /> {t("help.title")}
-      </p>
-      <p className="mt-1 text-muted-foreground">{t("help.body")}</p>
+    <div className="border-l-4 border-destructive pl-4">
+      <p className="text-lg font-bold">{t("help.title")}</p>
+      <p className="mt-1">{t("help.body")}</p>
       <div className="mt-3 flex flex-wrap gap-2 print:hidden">
         <Button asChild size="sm" variant="destructive">
           <a href={`tel:${HELPLINES.phone}`}>Call {HELPLINES.phone}</a>
@@ -68,7 +55,7 @@ export function HelpBox({ show = true }: { show?: boolean }) {
             {t("help.report")}
           </a>
         </Button>
-        <Button asChild size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal py-1.5">
+        <Button asChild size="sm" variant="outline" className="h-auto min-h-10 whitespace-normal py-1.5">
           <a href={HELPLINES.chakshu} target="_blank" rel="noreferrer noopener">
             {t("help.chakshu")}
           </a>
@@ -136,23 +123,22 @@ export function ShareBar({ tool, report, verdictLabel, subject, headline }: { to
   if (!report.signature) return null;
   return (
     <div className="space-y-2 print:hidden">
-      <p className="text-sm font-medium">{t("share.title")}</p>
+      <p className="text-sm font-semibold">{t("share.title")}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => void whatsapp()} disabled={busy}>
-          <MessageCircle className="mr-2 h-4 w-4" /> {t("share.whatsapp")}
+          {t("share.whatsapp")}
         </Button>
         <Button variant="outline" size="sm" onClick={() => void copy()} disabled={busy}>
-          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : copied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
           {busy ? t("share.making") : copied ? t("share.copied") : t("share.link")}
         </Button>
         {typeof navigator !== "undefined" && "share" in navigator && (
           <Button variant="outline" size="sm" onClick={() => void native()} disabled={busy}>
-            <Share2 className="mr-2 h-4 w-4" /> Share…
+            Share…
           </Button>
         )}
       </div>
-      {link && <p className="break-all font-mono text-xs text-muted-foreground">{link}</p>}
-      {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
+      {link && <p className="break-all text-sm text-muted-foreground">{link}</p>}
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
     </div>
   );
 }

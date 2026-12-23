@@ -1,7 +1,8 @@
 import type { MessageReport } from "../message/types.ts";
 
-const ICON = { dangerous: "🔴", suspicious: "🟠", no_red_flags: "🟢", incomplete: "⚪" } as const;
-const LABEL = { dangerous: "Likely dangerous", suspicious: "Suspicious", no_red_flags: "No red flags found", incomplete: "Couldn't fully check" } as const;
+// No green: finding nothing isn't a promise that something is safe.
+const ICON = { dangerous: "🔴", suspicious: "🟠", no_red_flags: "🔵", incomplete: "⚪" } as const;
+const LABEL = { dangerous: "Likely dangerous", suspicious: "Suspicious", no_red_flags: "No red flags found (not a guarantee)", incomplete: "Couldn't fully check" } as const;
 
 export const WELCOME = [
   "Hi! I'm Trustek Shield. Forward me any suspicious message, link, phone number, UPI ID or screenshot and I'll check it for signs of a scam.",
