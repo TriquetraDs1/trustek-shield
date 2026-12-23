@@ -16,10 +16,10 @@
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.3.1",
     "@fontsource/mukta": "^5.3.1",
-    "@radix-ui/react-label": "^2.1.7",
-    "@radix-ui/react-slot": "^1.2.3",
-    "@radix-ui/react-tabs": "^1.1.12",
-    "@tanstack/react-query": "^5.83.0",
+    "@radix-ui/react-label": "^2.1.21",
+    "@radix-ui/react-slot": "^1.5.4",
+    "@radix-ui/react-tabs": "^1.2.6",
+    "@tanstack/react-query": "^5.108.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "jsqr": "^1.4.0",
@@ -28,7 +28,7 @@
     "react-router-dom": "^7.18.8",
     "tailwind-merge": "^2.6.0",
     "tesseract.js": "^7.0.0",
-    "tldts": "^7.6.9"
+    "tldts": "^7.6.10"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -39,10 +39,10 @@
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^4.3.3",
-    "autoprefixer": "^10.4.21",
+    "autoprefixer": "^10.7.1",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
-    "eslint-plugin-react-refresh": "^0.4.20",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^15.15.0",
     "jsdom": "^31.3.0",
     "postcss": "^8.5.6",
