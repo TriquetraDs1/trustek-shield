@@ -36,7 +36,8 @@ describe("page wording model", () => {
       fetch: async (u) => {
         if (u.includes("rdap")) return Response.json({ events: [{ eventAction: "registration", eventDate: registered }] });
         if (u.startsWith("https://dns.google")) return Response.json({ Status: 0, Answer: [{ name: "x", type: 1, data: "203.0.113.9" }] });
-        return new Response(`<title>${SCAM[0]}</title><p>${SCAM[1]}</p>`, { headers: { "content-type": "text/html" } });
+        // The visible text of a page includes its title, so this reads as exactly SCAM[1].
+        return new Response(`<title>${SCAM[0]}</title><p>${SCAM[1].slice(SCAM[0].length)}</p>`, { headers: { "content-type": "text/html" } });
       },
     });
   const wording = async (url: string, registered: string) => (await scan(url, registered)).signals.find((s) => s.id === "page-wording")?.weight ?? 0;

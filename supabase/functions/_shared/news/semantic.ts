@@ -12,22 +12,22 @@ export type Embedder = (text: string) => Promise<number[]>;
 /**
  * gte-small similarities sit high even for unrelated claims on the same topic (0.85+ is common
  * between two different Indian political claims), so similarity alone over-matches. A match needs
- * meaning AND shared content words: score = similarity + 0.1 x word overlap, and a score of 1.005
- * maps to the 0.5 relevance needed to count as "about this claim".
+ * meaning AND shared words: similarity + 0.05 x word overlap + 0.1 x the share of the visitor's words
+ * found in the fact-check's claim or web address. The address ("video-of-bird-flock-is-not-from-turkey")
+ * often names the subject in words the claim leaves out. A score of 1.02 maps to the 0.5 relevance
+ * needed to count as "about this claim".
  *
- * Tuned with scripts/eval/news-match-eval.ts on real fact-checks (Dec 2026, held-out half):
- * similarity >= 0.86 alone wrongly matched 55% of unrelated claims; this rule ~3%, while still
- * finding ~42% of reworded copies (many of the remaining "wrong" matches were the same claim).
- *
- * That test used 1,400 stored fact-checks. With 40,000 there is more to confuse a claim with: on 420
- * hand-labelled claims 0.98 gave 63 right and 31 wrong matches, and 1.005 gives 52 right and 7 wrong.
- * A wrong "rated false" does more harm than a missed match, so the stricter cut-off wins.
+ * Tuned Dec 2026 on 31,500 stored fact-checks and 513 other claims, with the closest matches read by
+ * hand: this finds 95 right and 12 wrong, where similarity + 0.1 x overlap found 88 right and 11 wrong.
+ * Trained matchers (including one taught by Nemotron) did no better than that older rule.
+ * A wrong "rated false" does more harm than a missed match, so the cut-off stays strict.
  */
-export const SEMANTIC_MATCH = 1.005;
-export const WORD_WEIGHT = 0.1;
+export const SEMANTIC_MATCH = 1.02;
+const OVERLAP_WEIGHT = 0.05;
+const FOUND_WEIGHT = 0.1;
 /** Lowest similarity that can still reach SEMANTIC_MATCH, for the database pre-filter. */
-export const MIN_SIMILARITY = SEMANTIC_MATCH - WORD_WEIGHT;
-export const semanticRelevance = (similarity: number, overlap = 0) => Math.min(1, Math.max(0, (similarity + WORD_WEIGHT * overlap - (SEMANTIC_MATCH - 0.06)) / 0.12));
+export const MIN_SIMILARITY = SEMANTIC_MATCH - OVERLAP_WEIGHT - FOUND_WEIGHT;
+export const semanticRelevance = (score: number) => Math.min(1, Math.max(0, (score - (SEMANTIC_MATCH - 0.06)) / 0.12));
 
 const STOP = new Set(
   ("the and but for with from that this these those was were are been being has have had will would can could should may might " +
@@ -48,6 +48,28 @@ export function wordOverlap(a: string, b: string): number {
   return shared / Math.min(A.size, B.size);
 }
 
+/** Words every fact-check's address has, which say nothing about the claim. */
+const ADDRESS_STOP = new Set("fact check fake false mislea news factch html old claim https php englis articl".split(" "));
+
+/** The words in a web address after the site name. */
+function addressWords(url: string): Set<string> {
+  let path = url.replace(/^https?:\/\/[^/]+/, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // Badly encoded address: read it as it is.
+  }
+  return new Set([...contentWords(path.replace(/_/g, " "))].filter((w) => !ADDRESS_STOP.has(w)));
+}
+
+/** How well a stored fact-check matches what the visitor pasted. Compare with SEMANTIC_MATCH. */
+export function matchScore(similarity: number, pasted: string, stored: { claim: string; url: string }): number {
+  const words = contentWords(pasted);
+  const known = new Set([...contentWords(stored.claim), ...addressWords(stored.url)]);
+  const found = words.size ? [...words].filter((w) => known.has(w)).length / words.size : 0;
+  return similarity + OVERLAP_WEIGHT * wordOverlap(pasted, stored.claim) + FOUND_WEIGHT * found;
+}
+
 export function cosine(a: number[], b: number[]): number {
   let dot = 0, na = 0, nb = 0;
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
@@ -58,7 +80,7 @@ export function cosine(a: number[], b: number[]): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-const fromStored = (row: StoredFactCheck, claims: string[]): FactCheck => ({
+const fromStored = (row: StoredFactCheck, claim: string): FactCheck => ({
   claim: row.claim,
   claimant: row.claimant,
   publisher: row.publisher,
@@ -68,7 +90,7 @@ const fromStored = (row: StoredFactCheck, claims: string[]): FactCheck => ({
   rating: row.rating as Rating,
   ratingText: row.rating_text,
   reviewDate: row.review_date,
-  relevance: semanticRelevance(row.similarity ?? 0, Math.max(0, ...claims.map((c) => wordOverlap(c, row.claim)))),
+  relevance: semanticRelevance(matchScore(row.similarity ?? 0, claim, row)),
 });
 
 /**
@@ -89,7 +111,7 @@ export async function semanticMatch(
   for (const f of found) {
     const vector = await embed(f.claim || f.title || "");
     const text = f.claim || f.title || "";
-    const best = Math.max(0, ...claimVectors.map((v, i) => cosine(v, vector) + WORD_WEIGHT * wordOverlap(claims[i], text)));
+    const best = Math.max(0, ...claimVectors.map((v, i) => matchScore(cosine(v, vector), claims[i], { claim: text, url: f.url })));
     // Replaces the word-overlap guess, which is right only about half the time on similar claims.
     f.relevance = semanticRelevance(best);
     newRows.push({
@@ -100,9 +122,10 @@ export async function semanticMatch(
 
   if (store) {
     const archived = await Promise.all(claimVectors.map((v) => store.matchFactChecks(v, MIN_SIMILARITY, 10).catch(() => [])));
-    for (const row of archived.flat()) {
+    // Each row is scored against the pasted claim it was found for.
+    for (const { row, claim } of archived.flatMap((rows, i) => rows.map((row) => ({ row, claim: claims[i] })))) {
       const existing = byUrl.get(row.url);
-      const candidate = fromStored(row, claims);
+      const candidate = fromStored(row, claim);
       if (!existing) byUrl.set(row.url, candidate);
       else existing.relevance = Math.max(existing.relevance, candidate.relevance);
     }

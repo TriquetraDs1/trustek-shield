@@ -204,8 +204,9 @@ export function newsBrief(report: NewsReport): ReportBrief {
   if (report.outlet.domain) context.push(`The story was published by ${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? ", an established outlet" : ""}.`);
   if (searched) context.push(onTopic.length ? `We found ${plural(onTopic.length, "published fact-check")} of this claim, from ${list(unique(onTopic.map((f) => f.publisher)).slice(0, 3))}.` : "We found no published fact-check of this exact claim.");
   if (report.coverage) {
-    const { independentSites: n, establishedSites: est } = report.coverage;
-    context.push(n ? `${sentence(plural(n, "other site"))} reported a matching story in the last three months${est.length ? `, including ${list(est.slice(0, 3))}` : ""}.` : "No other news site reported a matching story in the last three months.");
+    const { independentSites: n, establishedSites: est, since } = report.coverage;
+    const period = since ? `since ${since.slice(0, 10)}` : "in the last three months";
+    context.push(n ? `${sentence(plural(n, "other site"))} reported a matching story ${period}${est.length ? `, including ${list(est.slice(0, 3))}` : ""}.` : `${since ? "We didn't find a matching story on other news sites" : "No other news site reported a matching story"} ${period}.`);
   }
   if (!context.length) context.push("We found too little to go on.");
 
