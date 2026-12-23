@@ -26,6 +26,8 @@ const EXTRA_PLATFORMS = new Set([
   "000webhostapp.com", "weebly.com", "glitch.me", "wixstudio.io", "webflow.io", "jimdosite.com",
   "godaddysites.com", "square.site", "carrd.co", "notion.site", "ipfs.io", "dweb.link", "forms.gle",
 ]);
+/** On the public list of shared domains, but only the owner publishes there. */
+const CLOSED_PLATFORMS = new Set(["withgoogle.com"]);
 /** Platforms where the path, not the hostname, identifies the page. */
 const PATH_PLATFORMS: Array<[string, RegExp]> = [
   ["Google Forms", /^docs\.google\.com\/forms\//],
@@ -61,7 +63,9 @@ export function parseTarget(input: string): ParsedTarget {
   const privateInfo = parse(hostname, { allowPrivateDomains: true });
   let platform: string | null = null;
   let siteLabel: string | null = null;
-  if (!info.isIp && privateInfo.isPrivate && privateInfo.publicSuffix && privateInfo.domainWithoutSuffix) {
+  // Government shared domains (service.gov.uk) are on the same list as free hosting, but aren't open to anyone.
+  const government = /(^|\.)gov(\.|$)/.test(info.publicSuffix ?? "");
+  if (!info.isIp && !government && !CLOSED_PLATFORMS.has(privateInfo.publicSuffix ?? "") && privateInfo.isPrivate && privateInfo.publicSuffix && privateInfo.domainWithoutSuffix) {
     platform = privateInfo.publicSuffix;
     siteLabel = privateInfo.domainWithoutSuffix;
   } else if (info.domain && EXTRA_PLATFORMS.has(info.domain) && info.subdomain) {

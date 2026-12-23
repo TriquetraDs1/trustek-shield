@@ -167,8 +167,8 @@ Weekly loads the Tranco top-sites list and summarises function errors from Supab
 
 ## Before a public launch
 
-- **Login**: the sign-in is still the temporary one that keeps accounts in the browser
-  (kept on purpose for now). Replace it with Supabase Auth before inviting real users.
+- **Accounts**: there are none, and every check works without one. If a feature needs them later, use
+  Supabase Auth.
 - Fill in the business details (step 9) so the About, Privacy and Security pages show a real
   contact and grievance officer; India's DPDP Act and IT Rules expect one.
 - Check the first week of Accuracy runs. If real sites are wrongly flagged, fix that first.

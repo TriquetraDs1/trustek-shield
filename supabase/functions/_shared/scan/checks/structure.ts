@@ -28,6 +28,16 @@ export function structureSignals(target: ParsedTarget): Signal[] {
       summary: `This is a page on ${target.platform}, where anyone can publish for free. Scammers use these because the platform's good reputation rubs off on them.`,
       details: { platform: target.platform },
     });
+    const word = target.siteLabel?.match(/log-?in|sign-?in|verif(y|ication)|account|recover|kyc|wallet|unlock|suspend/i)?.[0];
+    if (word) {
+      add({
+        id: "hosted-account-page",
+        label: "Account page on free hosting",
+        status: "info",
+        weight: 15,
+        summary: `The page calls itself "${target.siteLabel}". Real companies don't ask you to log in or verify an account on free hosting.`,
+      });
+    }
   }
   if (target.isIp) {
     add({ id: "ip-address", label: "Raw IP address", status: "warning", weight: 20, summary: "The link uses a bare IP address instead of a domain name. Real businesses almost never do this." });

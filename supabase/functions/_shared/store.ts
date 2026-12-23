@@ -122,7 +122,30 @@ export interface BrandAlert {
   created_at?: string;
 }
 
+export interface KnownScam {
+  host: string;
+  name: string;
+  source: string;
+  reached: boolean;
+}
+
+export interface KnownScamMatch {
+  host: string;
+  source: string;
+  first_seen: string;
+  /** 1 for the same address, lower for a similar name. */
+  similarity: number;
+}
+
 export interface Store {
+  /** Remember scam addresses from public lists. Ones already saved keep their first-seen date. */
+  saveKnownScams(rows: KnownScam[]): Promise<void>;
+  /** Which of these hosts are already saved. */
+  knownScamHosts(hosts: string[]): Promise<Set<string>>;
+  /** The same address, or the closest name above the limit. */
+  matchKnownScam(host: string, name: string, minSimilarity: number): Promise<KnownScamMatch | null>;
+  /** How many links the training agent has handled since a date. */
+  trainingProgress(since: string): Promise<{ scams: number; real: number }>;
   /** Blocklist entries for any of these domains. */
   blocklist(domains: string[]): Promise<BlockEntry[]>;
   /** Queue a domain for review. Never changes an entry that already exists (e.g. one already reviewed). */
@@ -187,7 +210,41 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     });
   const list = (values: string[]) => `(${values.map((v) => `"${v.replace(/["\\]/g, "")}"`).join(",")})`;
 
+  /** Supabase returns at most 1,000 rows a request, whatever the limit says, so read page by page. */
+  async function pages<T>(path: string, max = 60000): Promise<T[]> {
+    const all: T[] = [];
+    while (all.length < max) {
+      const page = await call<T[]>(`${path}&limit=1000&offset=${all.length}`);
+      all.push(...page);
+      if (page.length < 1000) break;
+    }
+    return all;
+  }
+  async function count(path: string): Promise<number> {
+    const response = await fetchFn(`${base}${path}`, { method: "HEAD", headers: { ...headers, prefer: "count=exact" } });
+    if (!response.ok) throw new Error(`Database request failed (HTTP ${response.status})`);
+    return Number(response.headers.get("content-range")?.split("/")[1] ?? 0);
+  }
+
   return {
+    saveKnownScams: (rows) => (rows.length ? insert("known_scams?on_conflict=host", rows, "ignore").then(() => undefined) : Promise.resolve()),
+    knownScamHosts: async (hosts) => {
+      const found = new Set<string>();
+      for (let i = 0; i < hosts.length; i += 100) {
+        const rows = await call<Array<{ host: string }>>(`/known_scams?select=host&host=in.${encodeURIComponent(list(hosts.slice(i, i + 100)))}`);
+        for (const row of rows) found.add(row.host);
+      }
+      return found;
+    },
+    matchKnownScam: async (host, name, minSimilarity) =>
+      (await rpc<KnownScamMatch[]>("match_known_scam", { query_host: host, query_name: name, min_similarity: minSimilarity }))[0] ?? null,
+    trainingProgress: async (since) => {
+      const [scams, real] = await Promise.all([
+        count(`/known_scams?select=host&first_seen=gte.${since}`),
+        count(`/eval_samples?select=id&label=eq.benign&source=like.agent*&run_date=gte.${since}`),
+      ]);
+      return { scams, real };
+    },
     blocklist: (domains) =>
       domains.length ? call<BlockEntry[]>(`/blocklist_view?domain=in.${encodeURIComponent(list(domains))}&select=*`) : Promise.resolve([]),
     addBlockCandidate: (entry) => insert("blocklist?on_conflict=domain", { ...entry, status: "pending" }, "ignore").then(() => undefined),
@@ -199,9 +256,9 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     matchImage: (hash, maxDistance) => rpc<ImageMatch[]>("match_image", { query_hash: hexToSigned64(hash), max_distance: maxDistance }),
     addEvalSamples: (rows) => (rows.length ? insert("eval_samples", rows).then(() => undefined) : Promise.resolve()),
     evalSamples: (days) =>
-      call<EvalSample[]>(`/eval_samples?select=input,label,source,verdict,risk_score,signals,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&order=run_date.desc&limit=20000`),
+      pages<EvalSample>(`/eval_samples?select=input,label,source,verdict,risk_score,signals,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&order=run_date.desc,id.desc`),
     feedback: (days, tool = "website") =>
-      call<FeedbackRow[]>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.${tool}&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&limit=20000`),
+      pages<FeedbackRow>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.${tool}&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&order=id.desc`),
     rateLimited: (key, limit, windowSeconds) => rpc<boolean>("hit_rate_limit", { key_name: key, max_hits: limit, window_seconds: windowSeconds }),
     popularity: async (domain) => {
       const rows = await call<Array<{ rank: number }>>(`/popular_domains?domain=eq.${encodeURIComponent(domain)}&select=rank`);
@@ -293,7 +350,9 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     scamStats: new Map<string, number>(),
     brands: new Map<string, BrandWatch>(),
     brandAlerts: [] as BrandAlert[],
+    knownScams: [] as Array<KnownScam & { first_seen: string }>,
   };
+  const trigrams = (text: string) => new Set(text.split(/[^a-z0-9]+/).filter(Boolean).flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
   const cosine = (a: number[], b: number[]) => {
     let dot = 0, na = 0, nb = 0;
     for (let i = 0; i < a.length; i++) {
@@ -304,6 +363,20 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     return na && nb ? dot / Math.sqrt(na * nb) : 0;
   };
   const store: Store = {
+    saveKnownScams: async (rows) => {
+      for (const row of rows) if (!state.knownScams.some((k) => k.host === row.host)) state.knownScams.push({ ...row, first_seen: new Date().toISOString() });
+    },
+    knownScamHosts: async (hosts) => new Set(hosts.filter((h) => state.knownScams.some((k) => k.host === h))),
+    matchKnownScam: async (host, name, minSimilarity) => {
+      const mine = trigrams(name);
+      const scored = state.knownScams.map((k) => {
+        const theirs = trigrams(k.name);
+        const shared = [...mine].filter((t) => theirs.has(t)).length;
+        return { host: k.host, source: k.source, first_seen: k.first_seen, similarity: k.host === host ? 1 : name.length >= 10 ? shared / (mine.size + theirs.size - shared || 1) : 0 };
+      });
+      return scored.filter((k) => k.similarity >= minSimilarity).sort((a, b) => b.similarity - a.similarity)[0] ?? null;
+    },
+    trainingProgress: async () => ({ scams: state.knownScams.length, real: state.evalSamples.filter((s) => s.label === "benign" && s.source?.startsWith("agent")).length }),
     blocklist: async (domains) => state.blocklist.filter((e) => domains.includes(e.domain)),
     addBlockCandidate: async (entry) => {
       if (!state.blocklist.some((e) => e.domain === entry.domain)) {

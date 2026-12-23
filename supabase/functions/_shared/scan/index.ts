@@ -1,12 +1,14 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
-import { lookalikeSignal } from "./checks/lookalike.ts";
+import { destinationLookalikeSignal, isOfficial, lookalikeSignal } from "./checks/lookalike.ts";
+import { addressSignal } from "./address-model.ts";
 import { communitySignal } from "./checks/community.ts";
 import { popularitySignal } from "./checks/popularity.ts";
+import { knownScamSignal } from "./checks/known-scams.ts";
 import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
-import { cloakingSignal, connectionSignals, contentSignals, fetchPage, phishingKitSignal } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal } from "./checks/page.ts";
 import { googleSignal, urlhausSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
@@ -72,6 +74,20 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
   };
 }
 
+const ESTABLISHED_DAYS = 2 * 365;
+
+/** Scam domains rarely last. On a domain that has existed for years, an odd name alone isn't a warning. */
+function softenForEstablishedDomain(signals: Signal[], hosted: boolean, now: Date) {
+  const pattern = signals.find((s) => s.id === "address-pattern");
+  const registered = signals.find((s) => s.id === "domain-age")?.details?.registered;
+  if (!pattern || hosted || typeof registered !== "string") return;
+  const days = (now.getTime() - new Date(registered).getTime()) / 86_400_000;
+  if (days < ESTABLISHED_DAYS) return;
+  pattern.status = "info";
+  pattern.weight = 5;
+  pattern.summary = "The name has patterns common in scam addresses, but the domain has existed for years, which scam sites rarely do.";
+}
+
 /** Scan one website address and return a full evidence report. */
 export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { model?: TrainedModel | null }): Promise<ScanReport> {
   const started = Date.now();
@@ -88,12 +104,14 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
   const groups = await Promise.all([
     Promise.resolve(structureSignals(target)),
     Promise.resolve([lookalikeSignal(target)]),
+    Promise.resolve([isOfficial(domain) && !target.platform ? null : addressSignal(target)].filter((s): s is Signal => s !== null)),
     domain ? safely("domain-age", "domain", "Domain age", () => domainAgeSignal(fetchFn, domain, now)) : Promise.resolve([]),
     domain ? safely("dns-resolves", "domain", "DNS records", () => dnsSignals(fetchFn, target.hostname, domain)) : Promise.resolve([]),
     domain ? safely("certificate-history", "connection", "Certificate history", () => certificateHistorySignal(fetchFn, domain, now)) : Promise.resolve([]),
     safely("urlhaus", "reputation", "URLhaus malware list", () => urlhausSignal(fetchFn, env, target.hostname)),
     safely("community", "reputation", "Trustek blocklist and reports", () => communitySignal(deps.store, target.hostname, domain)),
     safely("popularity", "reputation", "How widely used", () => popularitySignal(deps.store, domain, target.platform)),
+    isOfficial(domain) ? Promise.resolve([]) : safely("known-scams", "reputation", "Public scam lists", () => knownScamSignal(deps.store, target)),
     env.SCREENSHOT_WORKER_URL
       ? safely("visual", "content", "Looks like a known login page", async () => visualSignal(await renderPage(fetchFn, env, target.url.toString()), domain))
       : Promise.resolve([]),
@@ -116,7 +134,9 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
       const kit = phishingKitSignal(page);
       // Drop the "nothing suspicious on the page" note if the kit check found something.
       const content = contentSignals(page).filter((s) => !(kit && s.id === "page-content" && s.status === "ok"));
-      return [...connectionSignals(target.url.toString(), page), ...content, ...(kit ? [kit] : [])];
+      const blocked = hostWarningSignal(page);
+      const destination = destinationLookalikeSignal(target, page.finalUrl);
+      return [...connectionSignals(target.url.toString(), page), ...content, ...[kit, blocked, destination].filter((s): s is Signal => s !== null)];
     }),
     pagePromise.then(async ({ page }) => {
       if (!page?.html) return [];
@@ -139,6 +159,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
   ]);
 
   const signals = groups.flat();
+  softenForEstablishedDomain(signals, target.platform !== null, now);
   if (target.platform) {
     // Age, DNS and mail records describe the platform, not the person who made this page.
     for (const signal of signals) {

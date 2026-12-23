@@ -1,5 +1,3 @@
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -17,8 +15,6 @@ import { tools } from '@/lib/tools';
 const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT;
 
 const Index = () => {
-  const navigate = useNavigate();
-  const { user } = useAuth();
   const { t } = useLanguage();
 
   const [isSending, setIsSending] = useState(false);
@@ -83,8 +79,8 @@ const Index = () => {
               <Button size="lg" asChild>
                 <Link to="/simple">{t('hero.simple')}</Link>
               </Button>
-              <Button size="lg" variant="outline" onClick={() => navigate(user ? '/dashboard' : '/auth', { state: { tab: 'signup' } })}>
-                {user ? t('hero.dashboard') : t('hero.account')}
+              <Button size="lg" variant="outline" asChild>
+                <Link to="/dashboard">{t('hero.dashboard')}</Link>
               </Button>
             </div>
             <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">

@@ -1,8 +1,7 @@
-import { startTransition, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { AlertTriangle, ArrowRight, LogOut, Shield, Smartphone } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Shield, Smartphone } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { tools } from '@/lib/tools';
@@ -24,8 +23,6 @@ const VERDICT_TONE: Record<string, string> = {
 };
 
 const Dashboard = () => {
-  const navigate = useNavigate();
-  const { user, logout } = useAuth();
   const { t } = useLanguage();
   const [activity, setActivity] = useState<ActivityEntry[]>(loadActivity);
   const [watchlist, setWatchlist] = useState<WatchEntry[]>(loadWatchlist);
@@ -38,15 +35,6 @@ const Dashboard = () => {
       .then((list) => setWatchlist([...list]))
       .finally(() => setRechecking(false));
   }, []);
-
-  const handleLogout = () => {
-    // Log out and leave in the same update; otherwise the dashboard's login guard
-    // sees the logged-out user first and redirects to /auth instead of home.
-    startTransition(() => {
-      logout();
-      navigate('/');
-    });
-  };
 
   const unwatch = (url: string) => {
     const next = watchlist.filter((w) => w.url !== url);
@@ -63,21 +51,14 @@ const Dashboard = () => {
             Trustek Shield
           </Link>
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-muted-foreground sm:inline">{user?.email}</span>
             <LanguageToggle />
             <ThemeToggle />
-            <Button variant="ghost" size="sm" onClick={handleLogout}>
-              <LogOut className="mr-2 h-4 w-4" />
-              Log out
-            </Button>
           </div>
         </div>
       </header>
 
       <main className="container mx-auto max-w-4xl flex-1 px-4 py-12">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {t('dash.hi')} {user?.name}
-        </h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{t('dash.title')}</h1>
         <p className="mt-2 text-muted-foreground">{t('dash.pick')}</p>
 
         <ul className="mt-10 divide-y divide-border rounded-lg border border-border bg-card">

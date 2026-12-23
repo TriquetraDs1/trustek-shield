@@ -1,5 +1,5 @@
 import { BRANDS, OFFICIAL_DOMAINS, type Brand } from "../brands.ts";
-import type { ParsedTarget } from "../url.ts";
+import { parseTarget, type ParsedTarget } from "../url.ts";
 import type { Signal } from "../types.ts";
 
 /** Words phishing domains add to a brand name to look official. */
@@ -46,6 +46,9 @@ export function levenshtein(a: string, b: string): number {
 export const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
   domain !== null && (brands === BRANDS ? OFFICIAL_DOMAINS.has(domain) : brands.some((b) => b.domains.includes(domain)));
 
+/** Endings that only checked organisations can register: Indian banks (RBI rule), government, and brands' own endings. */
+const RESTRICTED_SUFFIXES = new Set(["bank.in", "gov.in", "microsoft", "google", "apple", "amazon", "sbi"]);
+
 interface Match {
   brand: Brand;
   reason: string;
@@ -54,6 +57,7 @@ interface Match {
 
 export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): Match | null {
   if (target.isIp || !target.domainLabel) return null;
+  if (target.publicSuffix && RESTRICTED_SUFFIXES.has(target.publicSuffix)) return null;
   const onPlatform = Boolean(target.platform && target.siteLabel);
   if (isOfficial(target.registrableDomain, brands) && !onPlatform) return null;
 
@@ -74,9 +78,30 @@ export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): M
   for (const brand of brands) {
     const keyword = brand.keyword;
 
+    // A real address used as a prefix: office.com.go.example.com
+    const embedded = brand.domains.find((d) => d.split(".")[0].length >= 4 && `.${host}`.includes(`.${d}.`));
+    if (embedded) {
+      consider({ brand, severity: "danger", reason: `The address starts like ${brand.name}'s real site (${embedded}), but it really belongs to ${target.registrableDomain}.` });
+      continue;
+    }
+
+    // Everyday words need more evidence than the word itself.
+    if (brand.commonWord) {
+      if (hasDeceptiveWord && [...labelTokens, ...subTokens].includes(keyword)) {
+        consider({ brand, severity: onPlatform ? "danger" : "warning", reason: `Uses the name "${brand.name}" together with words like login, verify or help, on a domain ${brand.name} doesn't use.` });
+      }
+      continue;
+    }
+
     // Brand name in the subdomain of someone else's domain: paypal.com.secure-check.xyz
     if (subTokens.some((token) => deconfuse(token) === keyword)) {
       consider({ brand, severity: "danger", reason: `"${brand.name}" appears in the subdomain, but the site is really ${target.registrableDomain}.` });
+      continue;
+    }
+
+    // Misspelt brand in the subdomain, next to a scam word: amazonn.com-verification.example.site
+    if (keyword.length >= 6 && hasDeceptiveWord && subTokens.some((token) => levenshtein(deconfuse(token), keyword) === 1)) {
+      consider({ brand, severity: "danger", reason: `A misspelling of "${brand.name}" appears in the subdomain, but the site is really ${target.registrableDomain}.` });
       continue;
     }
 
@@ -140,6 +165,28 @@ export function lookalikeSignal(target: ParsedTarget): Signal {
     status: match.severity,
     summary: match.reason,
     details: { impersonates: match.brand.name, realDomains: match.brand.domains },
+    weight: match.severity === "danger" ? 45 : 20,
+  };
+}
+
+/** When a harmless-looking link lands on another domain, judge that address too. */
+export function destinationLookalikeSignal(target: ParsedTarget, finalUrl: string): Signal | null {
+  let destination: ParsedTarget;
+  try {
+    destination = parseTarget(finalUrl);
+  } catch {
+    return null; // Not a normal public address; other checks cover that.
+  }
+  if (destination.hostname === target.hostname || findLookalike(target)) return null;
+  const match = findLookalike(destination);
+  if (!match) return null;
+  return {
+    id: "lookalike-destination",
+    category: "address",
+    label: "Ends up on a lookalike address",
+    status: match.severity,
+    summary: `The link leads to ${destination.hostname}. ${match.reason}`,
+    details: { impersonates: match.brand.name, realDomains: match.brand.domains.slice(0, 5) },
     weight: match.severity === "danger" ? 45 : 20,
   };
 }

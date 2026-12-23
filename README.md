@@ -2,13 +2,13 @@
 
 Trustek Shield helps people spot digital deception: fake news, fraudulent websites and fake reviews.
 
-The app is a React single-page app with a landing page, a login, a dashboard and one page per tool:
+The app is a React single-page app with a landing page, a dashboard and one page per tool:
 
 | Tool | Route | Status |
 | --- | --- | --- |
-| News check | `/tools/fake-news` | Input form only, analysis not connected yet |
+| News check | `/tools/fake-news` | Beta: published fact-checks, outlet and coverage evidence |
 | Website check | `/tools/website-scanner` | Working: link scan with full evidence report, plus screenshot check |
-| Review check | `/tools/review-analyzer` | Input form only, analysis not connected yet |
+| Review check | `/tools/review-analyzer` | Beta: finds copied, timed and rewarded reviews |
 
 ## Getting started
 
@@ -56,7 +56,7 @@ Results combine into Dangerous / Suspicious / No red flags found / Couldn't full
 
 **Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
 
-Also: a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
+Also: an address model trained on about 358,000 scam and 1.15 million real addresses (`scripts/train/address/`), a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
 
 ## News check
 
@@ -66,7 +66,7 @@ Claim matching is tested on real fact-checks by `scripts/eval/news-match-eval.ts
 
 ## Review check
 
-Engine in `supabase/functions/_shared/reviews/`, function `check-reviews`. Paste reviews copied from Amazon, Flipkart or any shop, upload up to 10 screenshots (read on the device), or use the browser extension in `extension/`. It looks at the batch as a whole: copied or reworded reviews, phrases repeated across reviewers, bursts of 5-star reviews on the same days, an unusual star shape, short 5-star reviews, unverified buyers, one-review accounts. Each review is also checked for free-product or reward mentions, contact details, links and promo codes, competitor plugs, wording that fits any product, and reviews about a different product. The report gives a verdict (Signs of coordinated reviews / Some warning signs / No unusual patterns / Too few reviews), the rating with flagged reviews left out, a timeline, the flagged reviews with reasons, and what real buyers praise and complain about. A pasted "earn money by posting reviews" message gets its own job-scam verdict, and a shop's own site is run through Website check. An optional AI summary uses Gemini when `GEMINI_API_KEY` is set.
+Engine in `supabase/functions/_shared/reviews/`, function `check-reviews`. Paste reviews copied from Amazon, Flipkart or any shop, upload up to 10 screenshots (read on the device), or use the browser extension in `extension/`. It looks at the batch as a whole: copied or reworded reviews, phrases repeated across reviewers, bursts of 5-star reviews on the same days, an unusual star shape, short 5-star reviews, unverified buyers, one-review accounts. Each review is also checked for free-product or reward mentions, contact details, links and promo codes, competitor plugs, wording that fits any product, and reviews about a different product. A model trained on about 65,000 AI-written and 16,000 human reviews (`scripts/train/reviews/`) warns when many reviews read like AI wrote them. The report gives a verdict (Signs of coordinated reviews / Some warning signs / No unusual patterns / Too few reviews), the rating with flagged reviews left out, a timeline, the flagged reviews with reasons, and what real buyers praise and complain about. A pasted "earn money by posting reviews" message gets its own job-scam verdict, and a shop's own site is run through Website check. An optional AI summary uses Gemini when `GEMINI_API_KEY` is set.
 
 Accuracy: `npx tsx scripts/eval/review-eval.ts` (saved batches in `fixtures/reviews/`, plus `--data` for a labelled file). Training: `scripts/train/train-review-model.ts` (hand labels or users' answers), run monthly by `.github/workflows/training.yml`.
 
@@ -79,20 +79,19 @@ See [DEPLOY.md](DEPLOY.md). Everything runs on free plans (Cloudflare Pages, Sup
 ```
 src/
   App.tsx                 Routes
-  components/             ProtectedRoute, theme provider and toggle
+  components/             Theme provider and toggle
   components/ui/          shadcn/ui components (add more with the shadcn CLI)
-  contexts/AuthContext    Temporary login (see below)
   lib/tools.ts            The list of tools shown on the landing page and dashboard
-  pages/                  Landing, Auth, Dashboard, NotFound
+  pages/                  Landing, Dashboard, NotFound
   pages/tools/ToolPage    Shared page for every tool
   test/                   Tests
 ```
 
 To add a tool, add an entry to `src/lib/tools.ts`. To connect a tool to real analysis, replace the body of `handleSubmit` in `src/pages/tools/ToolPage.tsx` with a call to its backend.
 
-## Known limitation: temporary login
+## No accounts
 
-Login is a placeholder that runs entirely in the browser. Accounts are stored in `localStorage`, **passwords are stored unhashed**, and accounts don't carry over between browsers or devices. It must be replaced with a real auth provider (for example Supabase Auth, Firebase Auth or Clerk) before the site handles real users.
+Every check works without signing in, and Trustek never asks for a password. An earlier version had a placeholder login that kept unhashed passwords in `localStorage`; `src/main.tsx` deletes that data on the next visit. If a feature needs accounts later, use a real provider such as Supabase Auth.
 
 ## Built with
 
