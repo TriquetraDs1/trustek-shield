@@ -4,7 +4,8 @@
  * credit "Data Commons ClaimReview feed" wherever the archive's matches are shown.
  * https://datacommons.org/factcheck/download
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
 import type { StoredFactCheck } from "../../supabase/functions/_shared/store.ts";
 
@@ -78,6 +79,7 @@ export function parseFeed(feed: unknown): FeedClaim[] {
 /** Reads the feed from a local copy, downloading it first if needed (about 200 MB). */
 export async function loadFeed(path = "eval-results/claimreview.json"): Promise<FeedClaim[]> {
   if (!existsSync(path)) {
+    mkdirSync(dirname(path) || ".", { recursive: true });
     const response = await fetch(FEED_URL, { signal: AbortSignal.timeout(300_000) });
     if (!response.ok) throw new Error(`ClaimReview feed: HTTP ${response.status}`);
     writeFileSync(path, Buffer.from(await response.arrayBuffer()));
