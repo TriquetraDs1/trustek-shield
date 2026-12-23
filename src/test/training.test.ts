@@ -112,3 +112,16 @@ describe("training burst", () => {
     expect(run.samples).toEqual([{ input: "https://bad.example/", label: "phishing", source: "agent: x", verdict: "dangerous", risk_score: 80, signals: {} }]);
   });
 });
+
+describe("training data licences", () => {
+  it("never trains the scoring model on URLhaus or OpenPhish links", async () => {
+    const { fromEval } = await import("../../scripts/train/train-website-model");
+    const base = { label: "phishing" as const, verdict: "dangerous", risk_score: 80, signals: {} };
+    const rows = fromEval([
+      { ...base, input: "a", source: "agent: OpenPhish" },
+      { ...base, input: "b", source: "URLhaus" },
+      { ...base, input: "c", source: "agent: Phishing.Database" },
+    ]);
+    expect(rows.map((r) => r.key)).toEqual(["c"]);
+  });
+});

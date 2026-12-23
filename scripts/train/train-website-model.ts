@@ -39,9 +39,16 @@ interface Row {
   y: 0 | 1;
 }
 
+/**
+ * Feeds whose terms don't allow model training: abuse.ch (URLhaus) bars training AI on its data
+ * without written consent, and OpenPhish's free feed is limited and sells ML use. Their links can
+ * still test the scanner; they just never teach the model.
+ */
+export const NO_TRAINING_SOURCES = /urlhaus|abuse\.ch|openphish/i;
+
 export function fromEval(samples: EvalSample[]): Row[] {
   return samples
-    .filter((s) => s.verdict !== "error")
+    .filter((s) => s.verdict !== "error" && !NO_TRAINING_SOURCES.test(s.source ?? ""))
     .map((s) => ({ key: s.input, signals: s.signals, riskScore: s.risk_score, ruleFlagged: flagged(s.verdict), y: s.label === "phishing" ? 1 : 0 }));
 }
 

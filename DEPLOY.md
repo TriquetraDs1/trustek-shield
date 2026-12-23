@@ -156,7 +156,7 @@ Add these in GitHub → Settings → Secrets and variables → Actions, then run
 | Business details on About/footer | Variables | `OWNER_NAME`, `CONTACT_EMAIL`, `BUSINESS_ADDRESS`, `UDYAM_NUMBER`, `DPIIT_NUMBER`, `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Empty ones are hidden |
 | News check v2, screenshot reading in bots | Secret | `GEMINI_API_KEY` | Free key from aistudio.google.com |
 | Telegram bot | Secrets | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Token from @BotFather; webhook secret = any long random string. Deploy connects the webhook. Variable `TELEGRAM_BOT_USERNAME` shows the button on the site |
-| WhatsApp bot | Secrets `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; variables `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER` | Meta for Developers → WhatsApp → API setup. Webhook URL: `<SUPABASE_URL>/functions/v1/bots/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to `messages` |
+| WhatsApp bot | Secrets `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; variables `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER` | Not fully free: since 1 October 2026 Meta charges for service messages beyond the first 1,000 a month per number. Meta for Developers → WhatsApp → API setup. Webhook URL: `<SUPABASE_URL>/functions/v1/bots/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to `messages` |
 | Brand-protection emails | Secret `RESEND_API_KEY`, variable `ALERT_FROM_EMAIL` | Resend free plan (3,000 emails/month); needs your own domain verified there |
 | Daily cap per tool | Variable | `DAILY_CHECK_LIMIT` | Default 3000 |
 | Visit counts without cookies | Variable | `CF_ANALYTICS_TOKEN` | Cloudflare → Web Analytics → add site |
@@ -166,6 +166,11 @@ The `Health check` workflow (every 6 hours) and `Weekly` workflow (Mondays) need
 Weekly loads the Tranco top-sites list and summarises function errors from Supabase's logs.
 
 ## Before a public launch
+
+- **Data licences**: URLhaus (abuse.ch) data may not be used to train AI models without written
+  consent, and its free access is for not-for-profit use; OpenPhish's free feed allows only limited
+  commercial use and sells ML use. The model training scripts skip both sources (they still test
+  the scanner). Before charging money, get a licence or drop them from live checks too.
 
 - **Accounts**: there are none, and every check works without one. If a feature needs them later, use
   Supabase Auth.
