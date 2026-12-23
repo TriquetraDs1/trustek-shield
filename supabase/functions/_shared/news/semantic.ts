@@ -18,7 +18,7 @@ export type Embedder = (text: string) => Promise<number[]>;
  * needed to count as "about this claim".
  *
  * Tuned Dec 2026 on 31,500 stored fact-checks and 513 other claims, with the closest matches read by
- * hand: this finds 95 right and 12 wrong, where similarity + 0.1 x overlap found 88 right and 11 wrong.
+ * hand: this finds 98 right and 13 wrong, where similarity + 0.1 x overlap found 88 right and 11 wrong.
  * Trained matchers (including one taught by Nemotron) did no better than that older rule.
  * A wrong "rated false" does more harm than a missed match, so the cut-off stays strict.
  */
