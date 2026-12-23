@@ -19,6 +19,7 @@ export interface ScamType {
   patterns?: RegExp[];
 }
 
+/** Most common first: the home page shows the first five. */
 export const SCAM_TYPES: ScamType[] = [
   {
     id: "kyc-update",
@@ -26,6 +27,20 @@ export const SCAM_TYPES: ScamType[] = [
     weight: 80,
     advice: "Banks and phone companies never ask you to update KYC through a message link or a personal number. Open the company's own app or visit the branch.",
     next: "The link or caller collects your card number and OTP, then empties the account.",
+  },
+  {
+    id: "upi-refund",
+    label: "UPI refund or \"sent by mistake\" trick",
+    weight: 85,
+    advice: "You never need a UPI PIN, a QR code or an approval to receive money. If money really came by mistake, don't send it back yourself: ask your bank to reverse it.",
+    next: "The \"payment\" is a fake SMS or a request in disguise, so whatever you send or approve is your own money.",
+  },
+  {
+    id: "job-task",
+    label: "Fake job or part-time task offer",
+    weight: 85,
+    advice: "Real employers never charge you to join, and nobody pays you to like videos or rate hotels. Don't pay any fee or deposit.",
+    next: "They pay you a little first, then ask for bigger and bigger deposits that you never get back.",
   },
   {
     id: "electricity-bill",
@@ -47,20 +62,6 @@ export const SCAM_TYPES: ScamType[] = [
     weight: 85,
     advice: "There is no such thing as a 'digital arrest'. Police never investigate over video calls or ask for money to clear your name. Hang up and call 1930.",
     next: "They keep you on a video call, show fake papers, and make you transfer your savings to be \"verified\".",
-  },
-  {
-    id: "job-task",
-    label: "Fake job or part-time task offer",
-    weight: 85,
-    advice: "Real employers never charge you to join, and nobody pays you to like videos or rate hotels. Don't pay any fee or deposit.",
-    next: "They pay you a little first, then ask for bigger and bigger deposits that you never get back.",
-  },
-  {
-    id: "upi-refund",
-    label: "UPI refund or \"sent by mistake\" trick",
-    weight: 85,
-    advice: "You never need a UPI PIN, a QR code or an approval to receive money. If money really came by mistake, don't send it back yourself: ask your bank to reverse it.",
-    next: "The \"payment\" is a fake SMS or a request in disguise, so whatever you send or approve is your own money.",
   },
   {
     id: "investment",
