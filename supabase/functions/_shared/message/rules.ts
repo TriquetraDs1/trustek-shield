@@ -33,6 +33,8 @@ function asks(f: MessageFacts): string[] {
 
 /** A small "verification" payment, whose only purpose is to capture card or UPI details. */
 const TOKEN_FEE = /(\brs\.?|₹|\binr) ?\d{1,2}\b(?![,.\d])|\b\d{1,2} ?(rs|rupees?|rupa?y\w*)\b|\b\d{1,2} (रुपये|रुपए)/;
+/** Pushes the reader to phone someone. News reports and warnings often leave the number itself out. */
+const CALL_NOW = /\b(call|contact)\b.{0,25}\b(immediately|now|officer|this number|at once)\b|\bimmediately (call|contact)\b/;
 const FEE = /\b(fees?|charges?|deposit|security|advance)\b|(शुल्क|फीस|चार्ज|जमा कर)/;
 
 const kyc: Rule = (f) => {
@@ -41,6 +43,9 @@ const kyc: Rule = (f) => {
     /\b(kyc|pan|aadhaa?r|adhaa?r|account|a\/c|khata|khaata|(debit|credit|atm|bank|sim) ?card|atm|sim|net ?banking|wallet|fastag|yono|bank manager|bank)\b/,
     /(केवाईसी|पैन|आधार|खाता|खाते|एटीएम|कार्ड|सिम|बैंक)/,
   );
+  if (has(f, /\b(voter ?id|aadhaa?r|pan card|ration card)\b/) && has(f, /\bscan\b.{0,15}\bqr\b/, /\b(download|install)\b.{0,45}\bapp\b/) && has(f, /\b(activate|update|verify)\b/) && !f.realLinks.length) {
+    return { strength: "weak", reasons: ["wants you to scan a code or install an app to update an ID card"] };
+  }
   if (!account || has(f, /\b(electricity|bijli|meter|gas (supply|connection)|parcel|courier)\b/, /(बिजली|मीटर|पार्सल|कूरियर)/)) return null;
   const threat = has(
     f,
@@ -55,6 +60,10 @@ const kyc: Rule = (f) => {
   if (!threat && !(poses && f.asksSecret)) return null;
   // Refund and prize stories also mention accounts; they have their own rules.
   if (how.length) return { strength: "strong", reasons: found(threat ? "says your account, card or SIM will be blocked or has a KYC problem" : "claims to call from your bank", ...how) };
+  const toUpdate = /\b(kyc|pan|aadhaa?r)\b/.test(f.words) && !f.realLinks.length;
+  if (toUpdate && (CALL_NOW.test(f.words) || /\b(link|click)\b/.test(f.words)) && /\b(closed|blocked|suspended|deactivated)\b/.test(f.words) && !has(f, /\bbranch\b/)) {
+    return { strength: "strong", reasons: ["says your account, card or SIM is blocked over KYC, PAN or Aadhaar details, and tells you to call or open a link"] };
+  }
   const branch = has(f, /\b(branch|bank'?s (official )?app|as per your request|not requested by you|official app)\b/, /(शाखा)/);
   const willClose = has(f, /\b(will|shall) be (blocked|suspended|closed|deactivated|frozen)\b|\b(band|block|freeze) ho jay\w*/, /(बंद|ब्लॉक|फ्रीज) (हो|कर)/);
   if ((f.urgent || willClose) && !branch && !f.realLinks.length && has(f, /\b(update|verify|re-?verify|complete|submit|click|call|contact|link)\b/, /(अपडेट|सत्यापन|क्लिक|कॉल|पूरा)/)) {
@@ -83,6 +92,7 @@ const electricity: Rule = (f) => {
   if (how.length || (TOKEN_FEE.test(f.words) && f.tapsLink)) {
     return { strength: "strong", reasons: found("threatens to cut your electricity or gas", ...how, TOKEN_FEE.test(f.words) && "asks for a tiny payment, which is how they capture your card or UPI details") };
   }
+  if ((CALL_NOW.test(f.words) || has(f, /\b(electricity|power|gas) officer\b/)) && f.urgent && !f.realLinks.length) return { strength: "strong", reasons: ["threatens to cut your electricity or gas and tells you to call an \"officer\" or a number"] };
   if (has(f, /\b(tonight|officer|immediately|in \d+ (hours?|min\w*))\b/, /\baaj raat\b/, /(आज रात|अधिकारी)/) && !f.realLinks.length) {
     return { strength: "weak", reasons: ["threatens to cut your electricity or gas within hours"] };
   }
@@ -102,7 +112,7 @@ const parcel: Rule = (f) => {
     f,
     /\b(on hold|hold (hai|par)|held|detained|undelivered|pending|return(ed)?|go back|re-?deliver\w*)\b/,
     /\b(could not|couldn'?t|unable|not able|failed|attempted)\b.{0,30}\b(deliver\w*|to|twice)\b/,
-    /\b(address|house number|pin code)\b.{0,30}\b(incomplete|incorrect|wrong|missing|not clear|update|details|galat)\b|\b(incomplete|incorrect|wrong|missing|update|correct|confirm|fix)\b.{0,20}\b(address|house number|pin code)\b/,
+    /\b(address|house number|pin code)\b.{0,30}\b(incomplete|incorrect|wrong|missing|not clear|update|details|galat)\b|\b(incomplete|incorrect|wrong|missing|update|correct|confirm|fix)\b.{0,20}\b(address|delivery location|house number|pin code)\b/,
     /\b(pata|ghar ka number|address)\b.{0,12}\bgalat\b|\bwapas ja\b|\bdobara deliver\w*/,
     /(रुका|अटका|अधूरा|गलत|वापस भेज|पता.{0,10}(अपडेट|ठीक)|असफल)/,
   );
@@ -114,7 +124,7 @@ const parcel: Rule = (f) => {
   if (f.callForwarding || (f.asksSecret && !has(f, /\bagent only\b/))) return { strength: "strong", reasons: ["uses a delivery as an excuse", ...how] };
   if (fee && (customs || problem)) return { strength: "strong", reasons: found("says a parcel is stuck", "asks for a fee to release or redeliver it", ...how) };
   if (problem && (how.length || TOKEN_FEE.test(f.words))) return { strength: "strong", reasons: found("says a delivery failed or an address is wrong", ...how, TOKEN_FEE.test(f.words) && "asks for a tiny payment, which is how they capture your card or UPI details") };
-  if (problem && has(f, /\b(address|pata)\b/, /(पता)/) && f.urgent && f.tapsLink && !f.realLinks.length) return { strength: "weak", reasons: ["says an address is wrong and rushes you to a link"] };
+  if (has(f, /\bupdate\b.{0,30}\b(address|location)\b/, /\bpata\b.{0,12}\bgalat\b/, /पता/) && problem && f.urgent && !f.realLinks.length) return { strength: "weak", reasons: ["says an address is wrong and rushes you to a link"] };
   return null;
 };
 
@@ -149,7 +159,7 @@ const job: Rule = (f) => {
   );
   const contact = f.chatLink || f.mobile || f.foreignNumber || f.unknownLinks.length > 0 || has(f, /\b(telegram|whats ?app|msg karo|reply yes)\b/, /(टेलीग्राम|व्हाट्सएप)/);
   if (upfront) return { strength: "strong", reasons: ["asks you to pay before you start work"] };
-  if (clicks && (quickPay || f.money)) return { strength: "strong", reasons: ["offers money for liking, rating or following things online"] };
+  if (clicks && (quickPay || f.money || has(f, /\b(get paid|paid per|salary|earn)\b/))) return { strength: "strong", reasons: ["offers money for liking, rating or following things online"] };
   if (quickPay && contact) return { strength: "strong", reasons: found("promises easy daily money", f.foreignNumber ? "contacts you from a foreign number" : "moves you to WhatsApp, Telegram or a personal number") };
   if (work && f.foreignNumber) return { strength: "weak", reasons: ["offers a job from a foreign number"] };
   if (quickPay && has(f, /\b(no experience|from home|ghar baithe|guaranteed)\b/, /(घर बैठे)/)) return { strength: "weak", reasons: ["promises easy daily money from home"] };

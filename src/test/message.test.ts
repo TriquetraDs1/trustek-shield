@@ -123,6 +123,12 @@ describe("common Indian scams", () => {
     expect(results.filter((r) => r.verdict !== "dangerous" || !r.found.includes(r.type)).map((r) => r.text)).toEqual([]);
   });
 
+  it("warns about scam messages quoted in the news, even when the link or number is left out", async () => {
+    const results = await evaluate(readCases("quoted"));
+    expect(results.length).toBeGreaterThan(5);
+    expect(results.filter((r) => !r.flagged || !r.found.includes(r.type)).map((r) => r.text)).toEqual([]);
+  });
+
   it("doesn't warn about genuine messages that use the same words", async () => {
     const results = await evaluate(readCases("genuine"));
     expect(results.length).toBeGreaterThan(100);
