@@ -28,7 +28,7 @@ jobs:
           SCREENSHOT_WORKER_URL: ${{ vars.SCREENSHOT_WORKER_URL }}
           SCREENSHOT_WORKER_SECRET: ${{ secrets.SCREENSHOT_WORKER_SECRET }}
         run: npx tsx scripts/brands/build-refs.ts
-      - uses: peter-evans/create-pull-request@v7
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: automation/brand-refs
           title: Refresh brand icon and login page fingerprints
