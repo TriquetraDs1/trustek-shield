@@ -3,21 +3,8 @@ import { Check, Copy, Loader2, MessageCircle, PhoneCall, Share2 } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { HELPLINES } from "@/lib/company";
 import { useLanguage } from "@/lib/i18n";
+import type { Advisory } from "../../../supabase/functions/_shared/scan/types.ts";
 import { shareReport, SITE_URL, type ShareTool } from "@/lib/scan/client";
-
-/** The three plain lines at the top of a report. */
-export function SummaryBox({ lines }: { lines?: string[] }) {
-  if (!lines?.length) return null;
-  return (
-    <ol className="space-y-1 rounded-lg border border-border bg-card p-4 text-sm">
-      {lines.map((line, i) => (
-        <li key={i} className={i === 0 ? "font-medium" : "text-muted-foreground"}>
-          {line}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 const SERVICE_STATUS = {
   answered: { mark: "✓", className: "text-emerald-700 dark:text-emerald-400", label: "answered" },
@@ -44,6 +31,24 @@ export function ServicesLine({ services }: { services?: Array<{ name: string; st
   );
 }
 
+/** Google's credit and explanations, shown with every warning based on its threat lists. */
+export function AdvisoryLine({ advisory }: { advisory?: Advisory }) {
+  if (!advisory) return null;
+  const links = [{ label: advisory.text, url: advisory.url }, ...advisory.learnMore];
+  return (
+    <p className="mt-1 text-xs text-muted-foreground">
+      {links.map((link, i) => (
+        <span key={link.label}>
+          {i > 0 && " · "}
+          <a href={link.url} target="_blank" rel="noreferrer noopener" className="underline hover:text-foreground">
+            {link.label}
+          </a>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /** Where to go after a scam. Shown with dangerous and suspicious results. */
 export function HelpBox({ show = true }: { show?: boolean }) {
   const { t } = useLanguage();
@@ -63,7 +68,7 @@ export function HelpBox({ show = true }: { show?: boolean }) {
             {t("help.report")}
           </a>
         </Button>
-        <Button asChild size="sm" variant="outline">
+        <Button asChild size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal py-1.5">
           <a href={HELPLINES.chakshu} target="_blank" rel="noreferrer noopener">
             {t("help.chakshu")}
           </a>

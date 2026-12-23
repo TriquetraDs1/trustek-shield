@@ -125,3 +125,19 @@ describe("training data licences", () => {
     expect(rows.map((r) => r.key)).toEqual(["c"]);
   });
 });
+
+describe("collection quirks", () => {
+  it("keeps typed-http and page-status signals out of the scoring model by default", async () => {
+    const { fit } = await import("../../scripts/train/train-website-model");
+    const rows = Array.from({ length: 400 }, (_, i) => ({
+      key: `site${i}.example`,
+      signals: (i % 2 ? { "no-https": "warning", "http-status": "info", "domain-age": "warning" } : { "domain-age": "ok" }) as Record<string, string>,
+      riskScore: i % 2 ? 40 : 5,
+      ruleFlagged: false,
+      y: (i % 2) as 0 | 1,
+    }));
+    const { model } = fit(rows, null);
+    expect(model.features.some((f) => f.startsWith("no-https") || f.startsWith("http-status"))).toBe(false);
+    expect(model.features).toContain("domain-age:warning");
+  });
+});

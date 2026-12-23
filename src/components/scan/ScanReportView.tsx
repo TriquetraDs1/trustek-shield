@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { AlertOctagon, AlertTriangle, CheckCircle2, CircleDashed, Download, Eye, EyeOff, HelpCircle, Info, Printer, ShieldAlert, ShieldCheck, ShieldQuestion, XCircle } from "lucide-react";
+import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, CircleDashed, Download, Eye, EyeOff, HelpCircle, Info, Printer, ShieldAlert, ShieldCheck, ShieldQuestion, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isWatched, toggleWatch, type ScanReport } from "@/lib/scan/client";
-import { HelpBox, ServicesLine, ShareBar, SummaryBox } from "@/components/report/ReportExtras";
+import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
+import { AdvisoryLine, HelpBox, ServicesLine, ShareBar } from "@/components/report/ReportExtras";
+import { websiteBrief } from "@/lib/report/brief";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 
 export const VERDICT_STYLES: Record<Verdict, { label: string; className: string; bar: string; icon: typeof ShieldAlert }> = {
-  dangerous: { label: "Dangerous", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: ShieldAlert },
+  dangerous: { label: "Likely dangerous", className: "border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400", bar: "bg-destructive", icon: ShieldAlert },
   suspicious: { label: "Suspicious", className: "border-highlight/50 bg-highlight/10 text-highlight", bar: "bg-highlight", icon: AlertTriangle },
   no_red_flags: { label: "No red flags found", className: "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400", bar: "bg-emerald-600", icon: ShieldCheck },
   incomplete: { label: "Couldn't fully check", className: "border-border bg-muted text-muted-foreground", bar: "bg-muted-foreground", icon: ShieldQuestion },
@@ -65,6 +67,7 @@ export function SignalRow({ signal }: { signal: Signal }) {
           )}
         </div>
         <p className="mt-0.5 text-sm text-muted-foreground">{signal.summary}</p>
+        <AdvisoryLine advisory={signal.advisory} />
         {details.length > 0 && (
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Evidence</summary>
@@ -118,8 +121,6 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
       .sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)),
   })).filter((group) => group.signals.length);
 
-  const counts = STATUS_ORDER.map((status) => [status, report.signals.filter((s) => s.status === status).length] as const).filter(([, n]) => n);
-
   const download = () => {
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
@@ -131,10 +132,10 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
 
   return (
     <section aria-label="Scan report" className="space-y-6">
-      <VerdictBanner verdict={report.verdict} riskScore={report.riskScore} headline={report.headline} />
-      <SummaryBox lines={report.summary} />
+      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} />
       <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
 
+      <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
         <dt className="text-muted-foreground">Checked</dt>
         <dd className="break-all font-mono">{report.url}</dd>
@@ -150,17 +151,6 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         <dd>
           {new Date(report.checkedAt).toLocaleString()} · {(report.durationMs / 1000).toFixed(1)} s · {report.signals.length} checks
         </dd>
-        <dt className="text-muted-foreground">Findings</dt>
-        <dd className="flex flex-wrap gap-3">
-          {counts.map(([status, n]) => {
-            const s = STATUS[status];
-            return (
-              <span key={status} className="inline-flex items-center gap-1">
-                <s.icon className={cn("h-4 w-4", s.className)} /> {n} {s.label.toLowerCase()}
-              </span>
-            );
-          })}
-        </dd>
         {report.model && (
           <>
             <dt className="text-muted-foreground">Model estimate</dt>
@@ -173,18 +163,28 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
       </dl>
       <ServicesLine services={report.services} />
 
-      {grouped.map((group) => (
-        <div key={group.category} className="break-inside-avoid">
-          <h3 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            {CATEGORY_LABELS[group.category]}
-          </h3>
-          <ul className="divide-y divide-border">
-            {group.signals.map((signal) => (
-              <SignalRow key={`${signal.id}-${signal.label}`} signal={signal} />
-            ))}
-          </ul>
-        </div>
-      ))}
+      {grouped.map((group) => {
+        const problems = group.signals.filter((s) => s.status === "danger" || s.status === "warning").length;
+        const unanswered = group.signals.filter((s) => s.status === "error" || s.status === "skipped").length;
+        const total = `${group.signals.length} ${group.signals.length === 1 ? "check" : "checks"}`;
+        return (
+          // Groups with nothing to worry about start closed, so the problems are easy to find.
+          <details key={group.category} open={problems > 0} className="report-group group">
+            <summary className="flex cursor-pointer items-baseline gap-2 border-b border-border pb-2 text-sm">
+              <ChevronRight className="h-4 w-4 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90 print:hidden" aria-hidden="true" />
+              <h3 className="flex-1 font-semibold uppercase tracking-wide text-muted-foreground">{CATEGORY_LABELS[group.category]}</h3>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {total}, {problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns"}
+              </span>
+            </summary>
+            <ul className="divide-y divide-border">
+              {group.signals.map((signal) => (
+                <SignalRow key={`${signal.id}-${signal.label}`} signal={signal} />
+              ))}
+            </ul>
+          </details>
+        );
+      })}
 
       <div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
         <HelpCircle className="mt-0.5 h-4 w-4 shrink-0" />

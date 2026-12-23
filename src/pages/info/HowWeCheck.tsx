@@ -2,11 +2,13 @@ import { Link } from "react-router-dom";
 import { PageShell, Prose } from "@/components/layout/PageShell";
 
 const SOURCES: Array<{ name: string; url: string; used: string; licence: string }> = [
-  { name: "Google Web Risk", url: "https://cloud.google.com/web-risk", used: "Known phishing and malware addresses (Website, Message check)", licence: "Google Cloud terms; commercial use allowed" },
+  { name: "Google Safe Browsing", url: "https://safebrowsing.google.com", used: "Suspected phishing and malware addresses (Website, Message and Review check, browser extension)", licence: "Free, non-commercial use only" },
+  { name: "Google Web Risk", url: "https://cloud.google.com/web-risk", used: "The same lists for commercial use. Replaces Safe Browsing when it's set up", licence: "Google Cloud terms; commercial use allowed" },
   { name: "Phishing.Database", url: "https://github.com/Phishing-Database/Phishing.Database", used: "Reported phishing addresses (Website check, training)", licence: "MIT" },
   { name: "OpenPhish community feed", url: "https://openphish.com/phishing_feeds.html", used: "Newly reported phishing addresses (Website check, accuracy tests; never model training)", licence: "Free community feed, limited commercial use" },
   { name: "Phishing & Malware Website Snapshots", url: "https://huggingface.co/datasets/nyuuzyou/phishing-snapshots", used: "Saved scam pages that teach Website check how scams are worded (training)", licence: "CC0 1.0" },
   { name: "Phishing Dataset (ealvaradob)", url: "https://huggingface.co/datasets/ealvaradob/phishing-dataset", used: "Saved real pages for the same training; its scam pages are only used for testing", licence: "Apache 2.0" },
+  { name: "The Block List Project", url: "https://github.com/blocklistproject/Lists", used: "Listed phishing, scam, fraud and betting addresses, refreshed daily (Website check)", licence: "Unlicense (public domain)" },
   { name: "RDAP domain registries", url: "https://about.rdap.org", used: "When a domain was registered", licence: "Public registration data" },
   { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves, its mail setup, ownership proofs for businesses", licence: "Free public service" },
   { name: "crt.sh and Cert Spotter (SSLMate)", url: "https://crt.sh", used: "Certificate history and new lookalike domains", licence: "Public Certificate Transparency logs" },
@@ -33,7 +35,7 @@ export default function HowWeCheck() {
         <h2>How the verdict is worked out</h2>
         <ul>
           <li>
-            <strong>Dangerous:</strong> on a known-threat list, or several strong signs together (like a new lookalike domain asking for passwords).
+            <strong>Likely dangerous:</strong> on a known-threat list, or several strong signs together (like a new lookalike domain asking for passwords).
           </li>
           <li>
             <strong>Suspicious:</strong> at least one serious sign, or several smaller ones.
@@ -48,6 +50,12 @@ export default function HowWeCheck() {
         <p>
           The weights come from testing against fresh phishing links and real sites every night. See the <Link to="/accuracy">accuracy page</Link>. Reports from
           users never block anything on their own: they appear as a warning until someone reviews them, and site owners can <Link to="/appeal">appeal</Link>.
+        </p>
+        <h2>About Google's threat lists</h2>
+        <p>
+          Google works to provide the most accurate and up-to-date information about unsafe web resources. However, Google cannot guarantee that its information is
+          comprehensive and error-free: some risky sites may not be identified, and some safe sites may be identified in error. Warnings based on these lists say
+          "Advisory provided by Google".
         </p>
         <h2>Every source we use</h2>
       </Prose>

@@ -31,7 +31,7 @@ async function answer(text: string, sender: string): Promise<string> {
   if (await rateLimited(store, `bot:${who}`, 20, 3600)) return "You've sent a lot of checks in the last hour. Please try again a bit later.";
   if (await rateLimited(store, "bot:all", Number(env("DAILY_CHECK_LIMIT")) || 3000, 86400)) return "Trustek has reached today's limit for free checks. Please try again tomorrow.";
   try {
-    const report = await runAutoCheck(trimmed.slice(0, 20000), { WEB_RISK_API_KEY: env("WEB_RISK_API_KEY") }, { fetch, store, hash: hashValue });
+    const report = await runAutoCheck(trimmed.slice(0, 20000), { WEB_RISK_API_KEY: env("WEB_RISK_API_KEY"), SAFE_BROWSING_API_KEY: env("SAFE_BROWSING_API_KEY") }, { fetch, store, hash: hashValue });
     if (store && report.scamTypes.length) await store.bumpScamStats(report.scamTypes).catch(() => undefined);
     let url: string | null = null;
     if (store) {
