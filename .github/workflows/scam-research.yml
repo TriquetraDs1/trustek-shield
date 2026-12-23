@@ -35,13 +35,14 @@ jobs:
           cache: npm
       - run: npm ci
       # Only needed here, so it isn't a project dependency.
+      - run: npx tsx scripts/agent/scams/research.ts --list # TEMPORARY probe
       - run: npm install --no-save node-llama-cpp@3.22.5
-      - name: Get the model (NVIDIA Nemotron 3 Nano 4B, open licence)
+      - name: Get the model (Qwen3 1.7B, Apache 2.0)
         run: |
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/model.gguf" https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf
-          echo "be5d9a656a51922f24f1f09a759cebb694e1f5d9728bf0ef9f8c972c5a0b5ef2  $RUNNER_TEMP/model.gguf" | sha256sum -c
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/model.gguf" https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
+          echo "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a  $RUNNER_TEMP/model.gguf" | sha256sum -c
       - name: Research and challenge
-        run: npx tsx scripts/agent/scams/research.ts --model "$RUNNER_TEMP/model.gguf" --out findings.json --days 8 --max 18 --minutes 22
+        run: npx tsx scripts/agent/scams/research.ts --model "$RUNNER_TEMP/model.gguf" --out findings.json --days 8 --max 24 --minutes 18
       - uses: actions/upload-artifact@v4
         with:
           name: scam-findings

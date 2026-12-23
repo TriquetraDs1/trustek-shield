@@ -31,6 +31,7 @@ const EXTRA_OUTLETS: Record<string, string> = {
   "greaterkashmir.com": "Greater Kashmir",
   "newsx.com": "NewsX",
   "newsmeter.in": "NewsMeter",
+  "telanganatoday.com": "Telangana Today",
   "factcrescendo.com": "Fact Crescendo",
   "myfactree.org": "Fact Crescendo",
 };
@@ -88,6 +89,9 @@ export const KIND_WORDS: Record<Kind, RegExp> = {
 export interface Lead {
   url: string;
   title: string;
+  /** From feeds that carry the whole article. */
+  text?: string;
+  published?: string | null;
 }
 
 const SCAM_TITLE = /\b(scams?|fraud\w*|cyber\w*|dup(ed|es|ing)|cheat\w*|fake|phish\w*|apk|digital arrest|sextortion|mules?|impersonat\w*|swindl\w*|conned|fraudsters?)\b/i;
@@ -105,11 +109,30 @@ const FEEDS = [
   "https://www.medianama.com/feed/",
   "https://www.thehindu.com/sci-tech/technology/feeder/default.rss",
   "https://www.thehindu.com/news/cities/feeder/default.rss",
-  "https://indianexpress.com/section/technology/feed/",
-  "https://indianexpress.com/section/cities/feed/",
+  "https://www.thehindu.com/news/national/feeder/default.rss",
+  "https://feeds.feedburner.com/ndtvnews-india-news",
+  "https://feeds.feedburner.com/ndtvnews-cities-news",
+  "https://www.hindustantimes.com/feeds/rss/cities/rssfeed.xml",
+  "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+  "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+  "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+  "https://www.indiatoday.in/rss/1206514",
+  "https://www.deccanherald.com/stories.rss",
+  "https://www.freepressjournal.in/stories.rss",
+  "https://www.tribuneindia.com/rss/feed?catId=11",
+  "https://www.business-standard.com/rss/finance/personal-finance-10313.rss",
+  "https://www.livemint.com/rss/money",
+  "https://www.outlookmoney.com/feed",
+  "https://theprint.in/category/india/feed/",
+  "https://www.thestatesman.com/feed",
+  "https://telanganatoday.com/feed",
+  "https://www.greaterkashmir.com/feed/",
+  "https://www.newsx.com/feed/",
+  "https://newsmeter.in/feed",
   "https://www.boomlive.in/feed",
   "https://factly.in/feed/",
   "https://newschecker.in/feed",
+  "https://english.factcrescendo.com/feed/",
 ];
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -129,7 +152,10 @@ export function feedItems(xml: string): Lead[] {
   return [...xml.matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/g)].flatMap(([block]) => {
     const title = unescape(block.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "");
     const url = unescape(block.match(/<link[^>]*>([^<]*(?:<!\[CDATA\[[\s\S]*?\]\]>)?)<\/link>/)?.[1] ?? "") || (block.match(/<link[^>]+href="([^"]+)"/)?.[1] ?? "");
-    return title && url ? [{ title, url }] : [];
+    const whole = block.match(/<content:encoded>([\s\S]*?)<\/content:encoded>/)?.[1];
+    const text = whole ? unescape(whole.replace(/<\/p>/g, "\n")) : "";
+    const published = block.match(/<(?:pubDate|published)>([^<]+)</)?.[1] ?? null;
+    return title && url ? [{ title, url, ...(text.length > 800 ? { text, published } : {}) }] : [];
   });
 }
 
@@ -147,13 +173,13 @@ export async function findLeads(days: number, notes: string[]): Promise<Lead[]> 
   });
   for (const query of GDELT_QUERIES) {
     const params = new URLSearchParams({ query, mode: "artlist", format: "json", maxrecords: "250", sort: "datedesc", timespan: `${days}d` });
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const raw = await get(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`, 45_000);
+        const raw = await get(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`, 20_000);
         leads.push(...((JSON.parse(raw) as { articles?: Lead[] }).articles ?? []).map(({ url, title }) => ({ url, title })));
         break;
       } catch (error) {
-        if (attempt === 3) notes.push(`GDELT search: ${(error as Error).message.slice(0, 100)}`);
+        if (attempt === 2) notes.push(`GDELT search: ${(error as Error).message.slice(0, 100)}`);
       }
       await pause(6000); // GDELT asks for at most one search every five seconds.
     }
@@ -219,7 +245,9 @@ export interface Page extends Lead {
 
 /** Read one report. Null when the site doesn't want it read, or there's no article text. */
 export async function readReport(lead: Lead): Promise<Page | null> {
-  if (!publisherOf(lead.url) || !(await allowed(lead.url))) return null;
+  if (!publisherOf(lead.url)) return null;
+  if (lead.text) return { url: lead.url, title: lead.title, published: lead.published ?? null, text: `${lead.title}\n${lead.text}` };
+  if (!(await allowed(lead.url))) return null;
   const article = extractArticle(await get(lead.url), lead.url);
   const text = `${article.title || lead.title}\n${article.body}`.replace(/[ \t]+/g, " ");
   return text.length < 400 ? null : { url: lead.url, title: article.title || lead.title, published: article.published, text };
