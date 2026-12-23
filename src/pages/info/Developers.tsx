@@ -14,7 +14,7 @@ const ENDPOINTS = [
   { path: "check-reviews", body: '{"text":"★★★★★ Great product…"}', what: "Review check for a batch of reviews.", limit: "10 a minute" },
 ];
 
-const Code = ({ children }: { children: string }) => <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs text-foreground">{children}</pre>;
+const Code = ({ children }: { children: string }) => <pre className="overflow-x-auto rounded bg-muted p-3 text-sm text-foreground">{children}</pre>;
 
 export default function Developers() {
   const [domain, setDomain] = useState("yourshop.in");
@@ -22,7 +22,7 @@ export default function Developers() {
   return (
     <PageShell title="API and badge" wide>
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Free API and badge</h1>
+        <h1>Free API and badge</h1>
         <p>
           The same checks the site uses are available as a free JSON API, for apps, bots, newsrooms and researchers. No sign-up: send the public key below with each
           request. Each tool also has a site-wide daily cap, so please cache results and don't send the same address again and again.
@@ -33,7 +33,7 @@ export default function Developers() {
         {ENDPOINTS.map((e) => (
           <div key={e.path} className="space-y-2">
             <p className="text-sm">
-              <code className="font-semibold">POST /{e.path}</code> · {e.what} · Limit {e.limit} per address.
+              <code className="font-semibold">POST /{e.path}</code>. {e.what} Limit: {e.limit} per address.
             </p>
             <Code>{`curl -X POST ${API}/${e.path} \\\n  -H "apikey: ${KEY}" -H "content-type: application/json" \\\n  -d '${e.body}'`}</Code>
           </div>

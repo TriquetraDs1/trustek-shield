@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { MessageReportView } from "@/components/scan/MessageCheck";
 import { ScanReportView } from "@/components/scan/ScanReportView";
+import { fullLabel, VERDICT_STYLES } from "@/lib/report/verdict";
 import { briefText, messageBrief, newsBrief, reviewBrief, websiteBrief } from "@/lib/report/brief";
 import type { NewsReport, ScanReport } from "@/lib/scan/client";
-import { runMessageCheck } from "../../supabase/functions/_shared/message/index.ts";
+import { runIdentifierCheck, runMessageCheck } from "../../supabase/functions/_shared/message/index.ts";
 import { runReviewCheck } from "../../supabase/functions/_shared/reviews/index.ts";
 import type { Signal } from "../../supabase/functions/_shared/scan/types.ts";
 
@@ -78,6 +79,28 @@ describe("website report", () => {
     expect(text).toMatch(/Result: Dangerous/);
     expect(text).toContain("paypa1-login[.]xyz");
     expect(text).not.toMatch(/https:|example\.net/);
+  });
+});
+
+describe("a result with no red flags", () => {
+  const clean = scan({ verdict: "no_red_flags", riskScore: 0, signals: [signal("https", "ok"), signal("google-threats", "error", { label: "Google threat lists" })] });
+
+  it("says it isn't a guarantee, and shows no score that could read as zero risk", () => {
+    render(<MemoryRouter><ScanReportView report={clean} shared /></MemoryRouter>);
+    expect(screen.getByText("This is not a guarantee that it's safe.")).toBeInTheDocument();
+    expect(screen.queryByText(/out of 100/)).toBeNull();
+  });
+
+  it("keeps the caveat when the label is copied or shared, and says when Google's list was missing", () => {
+    const text = briefText(websiteBrief(clean), fullLabel(VERDICT_STYLES.no_red_flags));
+    expect(text).toContain("Result: No red flags found (not a guarantee)");
+    expect(text).toMatch(/weaker than usual/);
+  });
+
+  it("doesn't treat an unreported number as a good sign", async () => {
+    const report = await runIdentifierCheck("9876543210", { fetch: offline });
+    if (report.verdict === "no_red_flags") expect(messageBrief(report).answer).toMatch(/tells you very little/);
+    else throw new Error(`expected a clean number, got ${report.verdict}`);
   });
 });
 

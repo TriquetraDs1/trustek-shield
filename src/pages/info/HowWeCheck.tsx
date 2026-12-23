@@ -25,7 +25,7 @@ export default function HowWeCheck() {
   return (
     <PageShell title="How we check" wide>
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">How we check</h1>
+        <h1>How we check</h1>
         <p>
           Each check looks at many separate signals, shows every one of them, and links to where the evidence came from. No single signal decides the result, except
           being on a reviewed list of known dangerous sites.
@@ -58,12 +58,12 @@ export default function HowWeCheck() {
         <h2>Every source we use</h2>
       </Prose>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-left">
           <thead className="border-b border-border text-muted-foreground">
             <tr>
-              <th className="py-2 pr-4 font-medium">Source</th>
-              <th className="py-2 pr-4 font-medium">What we use it for</th>
-              <th className="py-2 font-medium">Licence or terms</th>
+              <th className="py-2 pr-4 font-semibold">Source</th>
+              <th className="py-2 pr-4 font-semibold">What we use it for</th>
+              <th className="py-2 font-semibold">Licence or terms</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
