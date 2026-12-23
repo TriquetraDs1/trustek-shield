@@ -8,8 +8,8 @@ name: Training burst
 # artifact; after go-live, load it with: npx tsx scripts/agent/import.ts <unzipped folder>
 # Better models are committed to the branch that started the run, for review in its pull request.
 #
-# A branch named training/retrain-* skips collecting and retrains on the run whose id is in
-# scripts/agent/reuse-run.txt (artifacts last 90 days).
+# Runs listed in scripts/agent/reuse-run.txt (one id per line; artifacts last 90 days) are added
+# to the training data. A branch named training/retrain-* skips collecting and only retrains on them.
 on:
   push:
     branches: ["training/burst-*", "training/retrain-*"]
@@ -52,9 +52,11 @@ jobs:
         env:
           SCAMS: ${{ inputs.scams || '900' }}
           REAL: ${{ inputs.real || '150' }}
-        run: >
-          npx tsx scripts/agent/collect.ts --dry-run --scams "$SCAMS" --real "$REAL"
-          --shard "${{ matrix.shard }}/$SHARDS" --concurrency 32 --goal 20000
+        # A branch can set its own SCAMS= and REAL= in scripts/agent/burst.env.
+        run: |
+          [ -f scripts/agent/burst.env ] && source scripts/agent/burst.env
+          npx tsx scripts/agent/collect.ts --dry-run --scams "$SCAMS" --real "$REAL" \
+            --shard "${{ matrix.shard }}/$SHARDS" --concurrency 32 --goal 20000
       - uses: actions/upload-artifact@v4
         with:
           name: shard-${{ matrix.shard }}
@@ -73,24 +75,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - id: reuse
+      # This run's slices, plus any earlier runs listed in scripts/agent/reuse-run.txt (one id per line).
+      - name: Download results
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_REF_NAME" == training/retrain-* ]]; then
-            echo "run=$(tr -d '[:space:]' < scripts/agent/reuse-run.txt)" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=${{ github.run_id }}" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: shard-*
-          path: run
-          run-id: ${{ steps.reuse.outputs.run }}
-          github-token: ${{ github.token }}
+          ids=""
+          [[ "$GITHUB_REF_NAME" == training/retrain-* ]] || ids="${{ github.run_id }}"
+          [ -f scripts/agent/reuse-run.txt ] && ids="$ids $(tr -s '[:space:]' ' ' < scripts/agent/reuse-run.txt)"
+          for id in $ids; do
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'shard-*' --dir "run/$id"
+          done
       - name: Combine the slices
         run: |
           npx tsx scripts/agent/import.ts run --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -s '{results: (map(.results) | add)}' run/*/agent-samples.json > run/all-samples.json
-          cat run/*/agent-scams.txt | sort -u > run/all-scams.txt
+          find run -name agent-samples.json -print0 | xargs -0 jq -s '{results: (map(.results) | add | unique_by(.input))}' > run/all-samples.json
+          find run -name agent-scams.txt -exec cat {} + | sort -u > run/all-scams.txt
           scams=$(wc -l < run/all-scams.txt)
           real=$(jq '[.results[] | select(.label == "benign")] | length' run/all-samples.json)
           online=$(jq '[.results[] | select(.label == "phishing")] | length' run/all-samples.json)

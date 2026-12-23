@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/agent/import.ts <folder> [--dry-run]
  *
- * <folder> holds one subfolder per runner, each with agent-known-scams.json and agent-samples.json.
+ * <folder> holds one subfolder per runner (at any depth), each with agent-known-scams.json and agent-samples.json.
  * Running it twice is safe for known_scams (same address, one row); eval_samples would get the
  * links twice, so it's meant to run once per training run.
  */
@@ -16,7 +16,12 @@ import { storeFromEnv } from "../lib/env-store.ts";
 const BATCH = 500;
 
 export function readRun(folder: string): { scams: KnownScam[]; samples: EvalSample[] } {
-  const dirs = [folder, ...readdirSync(folder).map((d) => join(folder, d)).filter((d) => statSync(d).isDirectory())];
+  const dirs: string[] = [];
+  const walk = (dir: string) => {
+    dirs.push(dir);
+    for (const d of readdirSync(dir)) if (statSync(join(dir, d)).isDirectory()) walk(join(dir, d));
+  };
+  walk(folder);
   const scams = new Map<string, KnownScam>();
   const samples = new Map<string, EvalSample>();
   for (const dir of dirs) {
