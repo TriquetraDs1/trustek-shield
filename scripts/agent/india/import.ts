@@ -62,6 +62,17 @@ export function summary({ tried, skipped, rows }: Part): string {
   ].join("\n");
 }
 
+/** For the log: what raised warnings, and every flagged site outside the scam list, to look for false alarms. */
+export function details(rows: SiteScan[]): string {
+  const raised = (r: SiteScan) => Object.keys(r.signals).filter((id) => r.signals[id] === "warning" || r.signals[id] === "danger");
+  const totals = new Map<string, number>();
+  for (const r of rows) if (r.kind !== "scam_list") for (const id of raised(r)) totals.set(id, (totals.get(id) ?? 0) + 1);
+  return [
+    `Warnings on sites not on a scam list: ${[...totals].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${id} ${n}`).join(", ")}`,
+    ...rows.filter((r) => r.kind !== "scam_list" && (r.verdict === "dangerous" || r.verdict === "suspicious")).map((r) => `FLAGGED ${r.kind} ${r.host} ${r.verdict} ${r.risk_score} ${raised(r).join(",")}`),
+  ].join("\n");
+}
+
 export async function importSites(store: Store, rows: SiteScan[]): Promise<number> {
   const size = await store.databaseSize();
   if (size > MAX_DATABASE) throw new Error(`The database is already ${Math.round(size / 1e6)} MB. The free plan stops at 500 MB, so nothing was added.`);
@@ -76,7 +87,7 @@ async function main() {
   console.log(summary(all));
   const out = arg("out", "");
   if (out) writeFileSync(out, JSON.stringify(all.rows));
-  if (process.argv.includes("--dry-run")) return;
+  if (process.argv.includes("--dry-run")) return console.error(details(all.rows));
   if (!all.rows.length) throw new Error("No results found in that folder.");
   const store = storeFromEnv();
   if (!store) throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");

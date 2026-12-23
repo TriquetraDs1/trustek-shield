@@ -23,9 +23,9 @@ export const QUOTAS: Record<SiteKind, number> = {
   government: 11_000,
   education: 9_000,
   organisation: 3_000,
-  news: 4_000,
-  shop: 5_000,
-  general: 20_000,
+  news: 5_000,
+  shop: 7_000,
+  general: 30_000,
   free_hosted: 6_000,
   scam_list: 3_000,
 };
