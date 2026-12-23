@@ -7,10 +7,6 @@ on:
       phish:
         description: Scam links to test (each uses the live site's daily Google lookups)
         default: "300"
-  # Temporary, while the false alarms are being fixed.
-  push:
-    branches: [claude/project-thread-f9zhgc]
-    paths: [scripts/eval/whole-check.run]
 
 permissions:
   contents: read
@@ -42,7 +38,6 @@ jobs:
           ln -s "$PWD/node_modules" ../before/node_modules
           npx tsx scripts/eval/compare-versions.ts ../before real/indian-sites.json
       - name: Measure
-        if: github.event_name == 'workflow_dispatch'
         env:
           WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}

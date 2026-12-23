@@ -29,8 +29,8 @@ Every page was scored by a model that never saw it, and copies made with one phi
 
 | Cut-off | Scam pages, unseen kits | Older collection, never trained on | Real pages flagged | Real Indian pages flagged |
 | --- | --- | --- | --- | --- |
-| Strong ("Suspicious" on its own) | 71% | 33% | 0.3% | 0.0% |
-| Mild (needs another sign too) | 81% | 51% | 1.0% | 0.4% |
+| Strong ("Suspicious" on its own) | 71% | 32% | 0.3% | 0.1% |
+| Mild (needs another sign too) | 81% | 51% | 1.0% | 0.5% |
 
 What the page checks caught between them before the Indian pages were added, on pages with no address, domain age or blocklist to help:
 
@@ -39,6 +39,15 @@ What the page checks caught between them before the Indian pages were added, on 
 | Scam pages, unseen kits (678) | 15.6% | 73.9% |
 | Older collection (2,457) | 19.9% | 44.5% |
 | Real pages flagged (1,611) | 3.4% | 3.7% |
+
+The whole Website check, before this model and the false-alarm fixes that came with it and after, on the same links
+and pages on 23 December 2026 (`scripts/eval/compare-versions.ts`). No Google lists or known-scam list were used:
+
+| | Before | After |
+| --- | --- | --- |
+| OpenPhish links still online (98) | 70.4% | 76.5% |
+| Random real Indian sites flagged (1,440) | 1.8% | 0.8% |
+| Indian government and bank sites flagged (268) | 0.4% | 0.0% |
 
 ## Transformers models tried
 

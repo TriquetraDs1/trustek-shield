@@ -8,10 +8,6 @@ on:
       pages:
         description: Indian home pages to read
         default: "9000"
-  # Temporary, while the false alarms are being fixed.
-  push:
-    branches: [claude/project-thread-f9zhgc]
-    paths: [scripts/train/page/train.run]
 
 permissions:
   contents: write
