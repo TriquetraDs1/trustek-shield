@@ -4,6 +4,7 @@ import { shareId, signReport, verifyReport } from "../../supabase/functions/_sha
 import { buildAlerts, defang } from "../../supabase/functions/_shared/site/alerts.ts";
 import { computeAccuracy } from "../../supabase/functions/_shared/site/accuracy.ts";
 import { quickCheck } from "../../supabase/functions/_shared/site/quick.ts";
+import { runAutoCheck } from "../../supabase/functions/_shared/message/index.ts";
 import { formatReply } from "../../supabase/functions/_shared/bots/reply.ts";
 import { score, serviceStatus, summarize } from "../../supabase/functions/_shared/scan/index.ts";
 import { popularitySignal } from "../../supabase/functions/_shared/scan/checks/popularity.ts";
@@ -46,7 +47,7 @@ describe("Website check verdicts and summary", () => {
     expect(summarize("suspicious", signals)).toHaveLength(3);
     expect(summarize("suspicious", signals)[1]).toContain("lookalike");
     expect(serviceStatus(signals)).toEqual([
-      { name: "Google Web Risk", status: "not_set_up" },
+      { name: "Google threat lists", status: "not_set_up" },
       { name: "Domain registry (RDAP)", status: "answered" },
       { name: "Certificate logs", status: "failed" },
     ]);
@@ -98,13 +99,38 @@ describe("extension quick check", () => {
   });
 });
 
+describe("Google's credit", () => {
+  const listed = async (url: string) => {
+    if (url.startsWith("https://safebrowsing.googleapis.com/")) return new Response(JSON.stringify({ threats: [{ url: "old-shop.com/", threatTypes: ["SOCIAL_ENGINEERING"] }], cacheDuration: "300s" }));
+    throw new TypeError("offline");
+  };
+  const env = { SAFE_BROWSING_API_KEY: "k" };
+  const credit = "Advisory provided by Google";
+
+  it("reaches the browser extension", async () => {
+    const result = await quickCheck("old-shop.com", env, { fetch: listed, store: memoryStore().store });
+    expect(result).toMatchObject({ status: "danger", advisory: { text: credit } });
+  });
+  it("reaches message reports and bot replies, for a single link and for a link in a message", async () => {
+    for (const text of ["https://old-shop.com/", "Hello, see https://old-shop.com/ for the photos"]) {
+      const report = await runAutoCheck(text, env, { fetch: listed });
+      expect(report.links[0].advisory?.text).toBe(credit);
+      expect(formatReply(report, null)).toContain(`${credit}: https://`);
+    }
+  });
+  it("is left out when the warning isn't Google's", async () => {
+    const report = await runAutoCheck("https://paypa1-login.com/", {}, { fetch: listed });
+    expect(formatReply(report, null)).not.toContain(credit);
+  });
+});
+
 describe("bot reply", () => {
   it("is short, defangs links and points to 1930 for scams", () => {
     const text = formatReply(
       { kind: "message", verdict: "dangerous", riskScore: 90, headline: "", summary: ["Scam.", "Reasons.", "Advice."], signals: [], scamTypes: [], links: [{ url: "https://a.top/x", verdict: "dangerous", riskScore: 90, headline: "" }, { url: "https://b.top", verdict: "suspicious", riskScore: 40, headline: "" }], identifiers: [], checkedAt: "", durationMs: 0, version: "1" },
       "https://trustek-shield.pages.dev/r/abc",
     );
-    expect(text).toContain("Dangerous");
+    expect(text).toContain("Likely dangerous");
     expect(text).toContain("a[.]top");
     expect(text).toContain("1930");
     expect(text).toContain("/r/abc");

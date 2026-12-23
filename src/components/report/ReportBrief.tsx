@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { AlertOctagon, AlertTriangle, Check, CheckCircle2, Copy, Info, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { briefText, type Finding, type ReportBrief as Brief } from "@/lib/report/brief";
+import { AdvisoryLine } from "./ReportExtras";
 import { cn } from "@/lib/utils";
 
 export interface VerdictStyle {
@@ -33,9 +34,10 @@ function Findings({ items }: { items: Finding[] }) {
         return (
           <li key={`${f.label}-${i}`} className="flex gap-3">
             <mark.icon className={cn("mt-0.5 h-4 w-4 shrink-0", mark.className)} aria-label={mark.label} />
-            <p className="min-w-0 [overflow-wrap:anywhere]">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <span className="font-medium">{f.label}.</span> <span className="text-muted-foreground">{f.text}</span>
-            </p>
+              <AdvisoryLine advisory={f.advisory} />
+            </div>
           </li>
         );
       })}
