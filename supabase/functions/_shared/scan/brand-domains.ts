@@ -5,6 +5,9 @@
  * servers answered for it when asked directly. The second step matters: anyone can claim to use FedEx's
  * name servers, but only FedEx can make them answer. Don't add an address because it redirects to
  * the brand, since scam sites do that too.
+ *
+ * LinkedIn's use outside name servers. Theirs were confirmed by valid certificates issued to
+ * "LinkedIn Corporation", a name the certificate company has to check.
  */
 export const OWNED_DOMAINS: Record<string, string[]> = {
   "Google": (
@@ -28,7 +31,12 @@ export const OWNED_DOMAINS: Record<string, string[]> = {
     "facebook.eu facebook.fi facebook.fr facebook.gr facebook.hk facebook.hr facebook.hu facebook.id facebook.ie facebook.in facebook.it facebook.jp " +
     "facebook.lu facebook.lv facebook.net facebook.nl facebook.no facebook.org facebook.pl facebook.se facebook.us facebook.vn"
   ).split(" "),
+  "LinkedIn": (
+    "linkedin.at linkedin.be linkedin.ca linkedin.ch linkedin.cn linkedin.co linkedin.co.nz linkedin.co.uk linkedin.com.ar linkedin.com.au linkedin.com.br linkedin.com.hk " +
+    "linkedin.com.mx linkedin.cz linkedin.de linkedin.dev linkedin.dk linkedin.es linkedin.fi linkedin.fr linkedin.hk linkedin.in linkedin.it linkedin.jp linkedin.la linkedin.nl linkedin.no linkedin.pk linkedin.pt linkedin.us linkedin-ei.com"
+  ).split(" "),
   "FedEx": (
+    "fedex.com.mt fedexalertline.com " +
     "fedex.ae fedex.as fedex.asia fedex.at fedex.be fedex.bg fedex.ca fedex.ch fedex.co fedex.co.at fedex.co.ck fedex.co.id fedex.co.il fedex.co.in " +
     "fedex.co.jp fedex.co.nz fedex.co.th fedex.co.uk fedex.com.au fedex.com.bd fedex.com.bn fedex.com.br fedex.com.cn fedex.com.hk fedex.com.kw " +
     "fedex.com.my fedex.com.ng fedex.com.om fedex.com.ph fedex.com.pk fedex.com.sg fedex.com.tw fedex.com.vn fedex.de fedex.dk fedex.eu fedex.fr fedex.gr " +
