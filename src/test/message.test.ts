@@ -129,6 +129,14 @@ describe("common Indian scams", () => {
     expect(results.filter((r) => !r.flagged || !r.found.includes(r.type)).map((r) => r.text)).toEqual([]);
   });
 
+  it("tells a shop's spend-and-earn offer from fake reward points", async () => {
+    const check = async (text: string) => (await runMessageCheck(text, {}, deps)).verdict;
+    expect(await check("Redeem 300 Bonus Points on Rs 1500 shopping at store or bit.ly/example till 24 Nov. TnC")).toBe("no_red_flags");
+    expect(await check("Your 9,850 reward points worth Rs 9,850 expire today. Redeem now: bit.ly/example")).toBe("dangerous");
+    // Adding a purchase amount doesn't help a message that asks for a PIN.
+    expect(await check("Redeem 300 bonus points on Rs 1500 shopping. Click bit.ly/example and enter your UPI PIN")).toBe("dangerous");
+  });
+
   it("doesn't warn about genuine messages that use the same words", async () => {
     const results = await evaluate(readCases("genuine"));
     expect(results.length).toBeGreaterThan(100);
