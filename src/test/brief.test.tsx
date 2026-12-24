@@ -35,6 +35,12 @@ describe("website report", () => {
     signal("google-threats", "error", { label: "Google threat lists" }),
   ];
 
+  it("doesn't sound reassuring when the page never opened", () => {
+    const brief = websiteBrief(scan({ verdict: "no_red_flags", signals: [signal("page", "error", { label: "Opening the page" })] }));
+    expect(brief.answer).toMatch(/couldn't open the page/);
+    expect(brief.answer).not.toMatch(/didn't find signs/);
+  });
+
   it("puts the most serious finding first and counts only checks that answered", () => {
     const brief = websiteBrief(scan({ signals }));
     expect(brief.findings.map((f) => f.label)).toEqual(["offsite-form", "lookalike", "domain-age"]);
