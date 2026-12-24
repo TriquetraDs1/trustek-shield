@@ -16,6 +16,8 @@ export interface FactCheck {
   reviewDate: string | null;
   /** How closely the fact-checked claim matches what we searched for (0-1). */
   relevance: number;
+  /** Just short of a match: worth comparing by eye, but never counted in the verdict. */
+  close?: boolean;
 }
 
 /** Map a fact-checker's own wording ("Pants on Fire", "Partly false", "Missing context") to a few groups. */

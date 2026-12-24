@@ -47,12 +47,14 @@ export const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
   domain !== null && (brands === BRANDS ? OFFICIAL_DOMAINS.has(domain) : brands.some((b) => b.domains.includes(domain)));
 
 /** Endings that only checked organisations can register: Indian banks (RBI rule), government, and brands' own endings. */
-const RESTRICTED_SUFFIXES = new Set(["bank.in", "gov.in", "microsoft", "google", "apple", "amazon", "sbi"]);
+const RESTRICTED_SUFFIXES = new Set(["bank.in", "gov.in", "nic.in", "mil.in", "microsoft", "google", "apple", "amazon", "sbi"]);
 
 interface Match {
   brand: Brand;
   reason: string;
   severity: "danger" | "warning";
+  /** The brand's name is only in the subdomain, with no word like login or verify. */
+  subdomainOnly?: boolean;
 }
 
 export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): Match | null {
@@ -95,7 +97,7 @@ export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): M
 
     // Brand name in the subdomain of someone else's domain: paypal.com.secure-check.xyz
     if (subTokens.some((token) => deconfuse(token) === keyword)) {
-      consider({ brand, severity: "danger", reason: `"${brand.name}" appears in the subdomain, but the site is really ${target.registrableDomain}.` });
+      consider({ brand, severity: "danger", subdomainOnly: !hasDeceptiveWord, reason: `"${brand.name}" appears in the subdomain, but the site is really ${target.registrableDomain}.` });
       continue;
     }
 
@@ -165,6 +167,7 @@ export function lookalikeSignal(target: ParsedTarget): Signal {
     status: match.severity,
     summary: match.reason,
     details: { impersonates: match.brand.name, realDomains: match.brand.domains },
+    ...(match.subdomainOnly ? { subdomainOnly: true } : {}),
     weight: match.severity === "danger" ? 45 : 20,
   };
 }

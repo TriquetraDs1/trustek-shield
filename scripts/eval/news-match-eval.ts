@@ -7,13 +7,13 @@
  * One version goes into a test archive; the other is pasted into News check, which should find it
  * ("same claim, reworded"). Claims checked by only one fact-checker are pasted too, with their own
  * fact-check left out of the archive: those should NOT be matched to something else ("different claim").
- * Also reports, for each match-score cut-off (similarity + WORD_WEIGHT x word overlap), how often each kind
+ * Also reports, for each match-score cut-off (matchScore: similarity plus shared words), how often each kind
  * clears it, to tune SEMANTIC_MATCH in supabase/functions/_shared/news/semantic.ts.
  * Needs the gte-small model (downloaded from Hugging Face on first run).
  */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
-import { cosine, SEMANTIC_MATCH, WORD_WEIGHT, wordOverlap } from "../../supabase/functions/_shared/news/semantic.ts";
+import { cosine, matchScore, SEMANTIC_MATCH } from "../../supabase/functions/_shared/news/semantic.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 import { arg } from "../lib/env-store.ts";
 import { loadFeed, nodeEmbedder, type FeedClaim } from "../lib/claimreview.ts";
@@ -90,9 +90,9 @@ async function main() {
   store.saveFactChecks = async () => undefined;
 
   // Similarity of each query to its true partner, and to the closest unrelated archive entry.
-  const score = (q: string, c: string) => cosine(cache.get(q)!, cache.get(c)!) + WORD_WEIGHT * wordOverlap(q, c);
-  const closest = (claim: string) => Math.max(0, ...archive.map((r) => score(claim, r.claim)));
-  const same = pairs.map(([a, b]) => score(b.claim, a.claim));
+  const score = (q: string, c: FeedClaim) => matchScore(cosine(cache.get(q)!, cache.get(c.claim)!), q, c);
+  const closest = (claim: string) => Math.max(0, ...archive.map((r) => score(claim, r)));
+  const same = pairs.map(([a, b]) => score(b.claim, a));
   const different = singles.map((s) => closest(s.claim));
 
   const rated = (v: string) => v.startsWith("rated_");

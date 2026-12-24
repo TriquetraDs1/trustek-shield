@@ -90,7 +90,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
                     {f.publisher}
                   </a>
                   {f.reviewDate && <span className="text-sm text-muted-foreground">{f.reviewDate.slice(0, 10)}</span>}
-                  {f.relevance < 0.5 && <span className="text-sm text-muted-foreground">(related topic, may not be the same claim)</span>}
+                  {f.relevance < 0.5 && <span className="text-sm text-muted-foreground">({f.close ? "similar claim, compare it yourself" : "related topic, may not be the same claim"})</span>}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{f.claim}</p>
               </li>
@@ -101,7 +101,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
 
       {report.coverage && (
         <div>
-          <SectionTitle>Other coverage (last three months)</SectionTitle>
+          <SectionTitle>Other coverage ({report.coverage.since ? `since ${report.coverage.since.slice(0, 10)}` : "last three months"})</SectionTitle>
           {report.coverage.articles.length === 0 ? (
             <p className="py-3 text-sm text-muted-foreground">No matching stories found on other sites.</p>
           ) : (
