@@ -1,4 +1,5 @@
 import { SCAM_TYPES } from "../message/scamtypes.ts";
+import { isOfficial } from "../scan/checks/lookalike.ts";
 import type { BlockEntry, ScamStat } from "../store.ts";
 
 export interface AlertsPayload {
@@ -28,7 +29,7 @@ export function buildAlerts(stats: ScamStat[], blocklist: BlockEntry[], now = ne
     .filter((t) => t.thisWeek + t.lastWeek > 0)
     .sort((a, b) => b.thisWeek - a.thisWeek);
   const domains = blocklist
-    .filter((e) => e.status !== "rejected")
+    .filter((e) => e.status !== "rejected" && !isOfficial(e.domain))
     .slice(0, 50)
     .map((e) => ({ domain: defang(e.domain), status: e.status === "confirmed" ? ("confirmed" as const) : ("unreviewed" as const), reason: e.reason, firstSeen: e.first_seen.slice(0, 10) }));
   return { updatedAt: now.toISOString(), trends, domains };

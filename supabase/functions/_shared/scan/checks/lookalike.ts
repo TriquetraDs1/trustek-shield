@@ -166,7 +166,7 @@ export function lookalikeSignal(target: ParsedTarget): Signal {
     ...base,
     status: match.severity,
     summary: match.reason,
-    details: { impersonates: match.brand.name, realDomains: match.brand.domains },
+    details: { impersonates: match.brand.name, realDomains: match.brand.domains.slice(0, 5) },
     ...(match.subdomainOnly ? { subdomainOnly: true } : {}),
     weight: match.severity === "danger" ? 45 : 20,
   };

@@ -1,9 +1,10 @@
 // @vitest-environment node
 /** Cases from the nightly accuracy runs of 19-22 December 2026 that Website check got wrong. */
 import { describe, expect, it } from "vitest";
-import { connectionFailure, runScan, score, softenForEstablishedDomain, softenForVerifiedOwner } from "../../supabase/functions/_shared/scan/index.ts";
+import { connectionFailure, runScan, score, softenForBrandRedirect, softenForEstablishedDomain, softenForVerifiedOwner } from "../../supabase/functions/_shared/scan/index.ts";
 import { domainAgeSignal } from "../../supabase/functions/_shared/scan/checks/domain.ts";
 import { destinationLookalikeSignal, findLookalike, lookalikeSignal } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
+import { communitySignal } from "../../supabase/functions/_shared/scan/checks/community.ts";
 import { cloakingSignal, contentSignals, phishingKitSignal, type FetchedPage } from "../../supabase/functions/_shared/scan/checks/page.ts";
 import { addressSignal } from "../../supabase/functions/_shared/scan/address-model.ts";
 import { knownScamSignal } from "../../supabase/functions/_shared/scan/checks/known-scams.ts";
@@ -25,7 +26,7 @@ describe("lookalike addresses", () => {
   });
 
   it("leaves brands' country sites, reserved endings and everyday words alone", () => {
-    for (const real of ["google.de", "google.co.uk", "google.com.bh", "amazon.com.br", "amazon.fr", "www.hdfc.bank.in", "sbi.bank.in", "public-ledger.com", "ledger.org"]) {
+    for (const real of ["google.de", "google.co.uk", "google.com.bh", "amazon.com.br", "amazon.fr", "www.hdfc.bank.in", "sbi.bank.in", "public-ledger.com", "ledger.org", "fedex.in", "fedex.co.uk", "apple.in", "facebook.in", "google.in"]) {
       expect(severity(real), real).toBe("none");
     }
   });
@@ -145,6 +146,47 @@ describe("ordinary Indian sites", () => {
     expect(soften("whatsapp.example-news.in", "2010-01-01")).toBe("warning");
     expect(soften("whatsapp.example-news.in", "2026-11-01")).toBe("danger");
     expect(soften("whatsapp-login.example-news.in", "2010-01-01")).toBe("danger");
+  });
+});
+
+describe("a brand's own sites", () => {
+  it("trusts an unlisted address only if it is the brand's exact name, years old, and leads to the brand", () => {
+    const status = (input: string, registered: string, finalUrl: string | null) => {
+      const target = parseTarget(input);
+      const watch = { id: "community", category: "reputation" as const, label: "", status: "warning" as const, weight: 25, summary: "", details: { foundBy: "certificate-log watch" } };
+      const signals = [lookalikeSignal(target), { id: "domain-age", category: "domain" as const, label: "", status: "ok" as const, summary: "", details: { registered } }, watch];
+      softenForBrandRedirect(signals, target, finalUrl, NOW);
+      return [signals[0].status, signals[2].status].join(" ");
+    };
+    expect(status("delhivery.in", "2015-01-01", "https://www.delhivery.com/")).toBe("info info");
+    expect(status("delhivery.in", "2026-11-01", "https://www.delhivery.com/")).toBe("danger warning");
+    expect(status("delhivery.in", "2015-01-01", "https://delhivery.in/login")).toBe("danger warning");
+    expect(status("delhivery.in", "2015-01-01", null)).toBe("danger warning");
+    expect(status("delhivery-kyc.in", "2015-01-01", "https://www.delhivery.com/")).toBe("danger warning");
+    expect(status("login.delhivery.in", "2015-01-01", "https://www.delhivery.com/")).toBe("danger warning");
+  });
+
+  it("ignores the certificate watch on a brand's own site, but not a reviewed entry", async () => {
+    const entry = { domain: "fedex.in", source: "ct_log" as const, reason: "Uses the name", reporters: 0, first_seen: "2026-12-23T00:00:00Z" };
+    const pending = memoryStore({ blocklist: [{ ...entry, status: "pending" }] }).store;
+    expect((await communitySignal(pending, "fedex.in", "fedex.in")).status).toBe("ok");
+    const confirmed = memoryStore({ blocklist: [{ ...entry, status: "confirmed" }] }).store;
+    expect((await communitySignal(confirmed, "fedex.in", "fedex.in")).status).toBe("danger");
+  });
+});
+
+describe("accuracy page", () => {
+  it("asks only for the nightly test's results, without the evidence", async () => {
+    const asked: string[] = [];
+    const store = restStore(async (url) => (asked.push(decodeURIComponent(String(url))), json([])), "https://db.example", "key");
+    await store.nightlyResults(90);
+    expect(asked[0]).toContain("select=label,verdict,run_date&");
+    expect(asked[0]).toContain('source=in.("OpenPhish","curated list","Tranco top sites")');
+
+    const memory = memoryStore().store;
+    const sample = { input: "x", label: "phishing" as const, verdict: "dangerous", risk_score: 90, signals: {}, run_date: "2026-12-20" };
+    await memory.addEvalSamples([{ ...sample, source: "OpenPhish" }, { ...sample, source: "agent: OpenPhish" }]);
+    expect(await memory.nightlyResults(90)).toEqual([{ label: "phishing", verdict: "dangerous", run_date: "2026-12-20" }]);
   });
 });
 

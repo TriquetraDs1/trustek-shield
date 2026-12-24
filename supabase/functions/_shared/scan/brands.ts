@@ -1,3 +1,5 @@
+import { OWNED_DOMAINS } from "./brand-domains.ts";
+
 /**
  * Brands that are often impersonated, with the domains they really use.
  * Used to spot lookalike domains and brand names on pages that aren't theirs.
@@ -15,7 +17,7 @@ export interface Brand {
 /** The same brand on many country endings: google.de, google.co.uk. */
 const onEndings = (name: string, endings: string) => endings.split(" ").map((ending) => `${name}.${ending}`);
 
-export const BRANDS: Brand[] = [
+const LISTED: Brand[] = [
   { name: "PayPal", keyword: "paypal", domains: ["paypal.com", "paypal.me"] },
   { name: "Google", keyword: "google", domains: ["google.com", "google.co.in", "gmail.com", "youtube.com", "goo.gl", "g.co", "withgoogle.com",
     ...onEndings("google", "de fr it es nl be ch at pl pt se no dk fi ie gr cz hu ro ru ca cl co.uk co.jp co.kr co.id co.th co.za co.nz co.il com.au com.br com.mx com.ar com.co com.tr com.sg com.my com.ph com.vn com.hk com.tw com.pk com.bd com.ua com.sa com.eg ae lk com.np com.bh com.kw com.qa com.om jo com.lb iq dz co.ma tn com.ly com.ng com.gh co.ke co.tz co.ug com.et co.zw co.zm com.na co.bw rw sn ci cm com.pe com.ec com.bo com.py com.uy co.ve com.gt com.sv hn com.ni co.cr com.pa com.do com.cu com.pr com.jm tt bg rs hr si sk lt lv ee is lu com.mt com.cy al ba mk me md ge am az kz com.uz kg com.kh la com.mm mn mv bt com.af com.bn com.fj")] },
@@ -77,6 +79,9 @@ export const BRANDS: Brand[] = [
   { name: "Mahadiscom (MSEDCL)", keyword: "mahadiscom", domains: ["mahadiscom.in"] },
   { name: "Aadhaar / UIDAI", keyword: "uidai", domains: ["uidai.gov.in"] },
 ];
+
+/** Every brand, with the country sites it owns added after its main ones. */
+export const BRANDS: Brand[] = LISTED.map((brand) => ({ ...brand, domains: [...new Set([...brand.domains, ...(OWNED_DOMAINS[brand.name] ?? [])])] }));
 
 /** All real domains, for quick "is this an official domain" checks. */
 export const OFFICIAL_DOMAINS = new Set(BRANDS.flatMap((brand) => brand.domains));

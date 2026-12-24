@@ -44,6 +44,13 @@ const probes: Probe[] = [
   },
   { name: "Database", run: async () => ((await post("site", { action: "health" })).json?.ok ? null : "site health action did not return ok") },
   {
+    name: "Accuracy page",
+    run: async () => {
+      const r = await post("site", { action: "accuracy" });
+      return r.status === 200 && r.json?.phishing ? null : `HTTP ${r.status} ${String(r.json?.error ?? "")}`;
+    },
+  },
+  {
     name: "Website check",
     run: async () => {
       const r = await post("scan-url", { url: "example.com" });
