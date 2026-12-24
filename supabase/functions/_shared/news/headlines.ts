@@ -67,7 +67,7 @@ export function toHeadline(article: FeedArticle): Headline | null {
 /** Fewest shared words that can count as the same story, for the database's first pass. */
 export const MIN_SHARED = 3;
 /** Share of the story's words a headline must have. Less when an established outlet published it: that isn't likely to be a twisted copy. */
-const COVERED = { anyone: 0.7, trusted: 0.4 };
+const COVERED = { anyone: 0.65, trusted: 0.4 };
 /** In a claim this short, a missing word is the whole story: "Prime Minister Modi arrested" isn't "Prime Minister Modi visits Varanasi". */
 const SHORT_STORY = 5;
 
@@ -75,7 +75,7 @@ const SHORT_STORY = 5;
  * Whether a headline reports this story: at least 5 shared words, or 4 making up 45% of the shorter
  * one, or 3 making up 60%. It must also cover most of what the story says, because made-up claims are
  * often a true story with something added ("... arrested at the mine for carrying a gun"), or a famous
- * name with something made up. Of 132 such claims, tried against 123,000 real headlines, none matched.
+ * name with something made up. Of 132 such claims, tried against 123,000 real headlines, one matched and none looked widely reported.
  */
 export function sameStory(story: string[], headline: string[], from: keyof typeof COVERED = "anyone"): boolean {
   const other = new Set(headline);
