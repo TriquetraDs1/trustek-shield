@@ -166,7 +166,27 @@ export interface KnownScamMatch {
   similarity: number;
 }
 
+/** One kind of scam going around in India, kept by the scam research agents (scripts/agent/scams). */
+export interface ScamFindingRow {
+  kind: string;
+  title: string;
+  status: "confirmed" | "watch";
+  summary: string;
+  publishers: number;
+  official: boolean;
+  evidence: unknown[];
+  objections: unknown[];
+  trustek_type: string | null;
+  lures_tried: number;
+  lures_caught: number;
+  last_seen: string | null;
+  updated_at: string;
+}
+
 export interface Store {
+  scamFindings(): Promise<ScamFindingRow[]>;
+  /** Save findings, replacing the row for the same kind. Its first-seen date is kept. */
+  saveScamFindings(rows: ScamFindingRow[]): Promise<void>;
   /** Remember scam addresses from public lists. Ones already saved keep their first-seen date. */
   saveKnownScams(rows: KnownScam[]): Promise<void>;
   /** Add or refresh addresses from today's lists (updates category, source and last seen). */
@@ -295,6 +315,8 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     },
     pruneHeadlines: async (keepDays, maxRows) => Number(await rpc<number>("prune_headlines", { keep_days: keepDays, max_rows: maxRows })),
     databaseSize: () => rpc<number>("database_size", {}),
+    scamFindings: () => call<ScamFindingRow[]>("/scam_findings?select=*&order=kind"),
+    saveScamFindings: (rows) => (rows.length ? insert("scam_findings?on_conflict=kind", rows, "merge").then(() => undefined) : Promise.resolve()),
     knownScamHosts: async (hosts) => {
       const found = new Set<string>();
       for (let i = 0; i < hosts.length; i += 100) {
@@ -418,6 +440,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     brands: new Map<string, BrandWatch>(),
     brandAlerts: [] as BrandAlert[],
     siteScans: new Map<string, SiteScan>(),
+    scamFindings: new Map<string, ScamFindingRow>(),
     headlines: new Map<string, Headline>(),
     knownScams: [] as Array<KnownScam & { first_seen: string; last_seen?: string; category?: ListedScam["category"] }>,
   };
@@ -473,6 +496,8 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
       return kept.length;
     },
     databaseSize: async () => 0,
+    scamFindings: async () => [...state.scamFindings.values()],
+    saveScamFindings: async (rows) => rows.forEach((row) => state.scamFindings.set(row.kind, row)),
     knownScamHosts: async (hosts) => new Set(hosts.filter((h) => state.knownScams.some((k) => k.host === h))),
     matchKnownScam: async (host, name, minSimilarity) => {
       const mine = trigrams(name);
