@@ -41,6 +41,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Refresh Trustek's own scam examples
+        run: npx tsx scripts/agent/examples.ts
       - name: Save today's listed scam, fraud and betting addresses
         run: npx tsx scripts/agent/list-scams.ts --max 50000
 

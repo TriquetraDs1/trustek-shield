@@ -83,6 +83,8 @@ the database tables are closed to them):
 Add the secret `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API Keys → a **secret** key, `sb_secret_…`; a legacy `service_role` key also works).
 This key can read and write everything: keep it only in GitHub secrets.
 
+- **Scam examples** (part of Deploy, and daily): loads the example messages in `data/scam-messages` into `scam_messages`,
+  which Message check compares messages with, and the addresses in `data/scam-links.tsv` into `known_scams`.
 - **Daily agent** (02:10 India time): saves up to 50,000 addresses a day from public phishing, scam,
   fraud and betting lists into `known_scams` (pages aren't opened), opens about 4,000 pages to make
   training samples, retrains the Website check model and proposes it as a pull request only if it

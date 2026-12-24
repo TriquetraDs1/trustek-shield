@@ -166,6 +166,22 @@ export interface KnownScamMatch {
   similarity: number;
 }
 
+/** An example scam message from data/scam-messages. */
+export interface ScamMessage {
+  words: string;
+  kind: string;
+  lang: string;
+  origin: "reported" | "written";
+  message: string;
+}
+
+export interface ScamMessageMatch {
+  kind: string;
+  origin: ScamMessage["origin"];
+  /** 0 to 1: the share of three-letter pieces the two texts have in common. */
+  similarity: number;
+}
+
 /** One kind of scam going around in India, kept by the scam research agents (scripts/agent/scams). */
 export interface ScamFindingRow {
   kind: string;
@@ -197,6 +213,10 @@ export interface Store {
   pruneAgentSamples(keepDays: number): Promise<number>;
   /** Every saved address (for the daily agent; up to 500,000). */
   allKnownScamHosts(): Promise<Set<string>>;
+  /** Replace all example scam messages with these. */
+  replaceScamMessages(rows: ScamMessage[]): Promise<void>;
+  /** The closest reported and the closest written example, if at least this similar. */
+  matchScamMessage(words: string, minSimilarity: number): Promise<ScamMessageMatch[]>;
   /** Save bulk scans. A site scanned again replaces its earlier row. */
   saveSiteScans(rows: SiteScan[]): Promise<void>;
   siteScanCount(country: string): Promise<number>;
@@ -325,6 +345,13 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
       }
       return found;
     },
+    replaceScamMessages: async (rows) => {
+      const loaded_at = new Date().toISOString();
+      for (let i = 0; i < rows.length; i += 500) await insert("scam_messages?on_conflict=words", rows.slice(i, i + 500).map((row) => ({ ...row, loaded_at })), "merge");
+      // Only after everything is saved, so a failed load never leaves the table empty.
+      await call<null>(`/scam_messages?loaded_at=lt.${encodeURIComponent(loaded_at)}`, { method: "DELETE", headers: { prefer: "return=minimal" } });
+    },
+    matchScamMessage: (words, minSimilarity) => rpc<ScamMessageMatch[]>("match_scam_message", { query_words: words, min_similarity: minSimilarity }),
     matchKnownScam: async (host, name, minSimilarity) =>
       (await rpc<KnownScamMatch[]>("match_known_scam", { query_host: host, query_name: name, min_similarity: minSimilarity }))[0] ?? null,
     trainingProgress: async (since) => {
@@ -442,9 +469,10 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     siteScans: new Map<string, SiteScan>(),
     scamFindings: new Map<string, ScamFindingRow>(),
     headlines: new Map<string, Headline>(),
+    scamMessages: { rows: [] as ScamMessage[], sizes: [] as number[], byGram: new Map<string, number[]>() },
     knownScams: [] as Array<KnownScam & { first_seen: string; last_seen?: string; category?: ListedScam["category"] }>,
   };
-  const trigrams = (text: string) => new Set(text.split(/[^a-z0-9]+/).filter(Boolean).flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
+  const trigrams = (text: string) => new Set(text.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
   const cosine = (a: number[], b: number[]) => {
     let dot = 0, na = 0, nb = 0;
     for (let i = 0; i < a.length; i++) {
@@ -499,6 +527,31 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     scamFindings: async () => [...state.scamFindings.values()],
     saveScamFindings: async (rows) => rows.forEach((row) => state.scamFindings.set(row.kind, row)),
     knownScamHosts: async (hosts) => new Set(hosts.filter((h) => state.knownScams.some((k) => k.host === h))),
+    replaceScamMessages: async (rows) => {
+      const byGram = new Map<string, number[]>();
+      const sizes = rows.map((row, i) => {
+        const grams = trigrams(row.words);
+        for (const gram of grams) {
+          const found = byGram.get(gram);
+          if (found) found.push(i);
+          else byGram.set(gram, [i]);
+        }
+        return grams.size;
+      });
+      state.scamMessages = { rows, sizes, byGram };
+    },
+    matchScamMessage: async (words, minSimilarity) => {
+      const { rows, sizes, byGram } = state.scamMessages;
+      const mine = trigrams(words);
+      const shared = new Uint16Array(rows.length);
+      for (const gram of mine) for (const i of byGram.get(gram) ?? []) shared[i]++;
+      const best = new Map<string, ScamMessageMatch>();
+      rows.forEach(({ kind, origin }, i) => {
+        const similarity = shared[i] / (mine.size + sizes[i] - shared[i] || 1);
+        if (similarity >= minSimilarity && similarity > (best.get(origin)?.similarity ?? 0)) best.set(origin, { kind, origin, similarity });
+      });
+      return [...best.values()];
+    },
     matchKnownScam: async (host, name, minSimilarity) => {
       const mine = trigrams(name);
       const scored = state.knownScams.map((k) => {
