@@ -1,10 +1,10 @@
 // @vitest-environment node
 /** Cases from the nightly accuracy runs of 19-22 December 2026 that Website check got wrong. */
 import { describe, expect, it } from "vitest";
-import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
+import { runScan, softenForEstablishedDomain, softenForVerifiedOwner } from "../../supabase/functions/_shared/scan/index.ts";
 import { domainAgeSignal } from "../../supabase/functions/_shared/scan/checks/domain.ts";
-import { destinationLookalikeSignal, findLookalike } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
-import { cloakingSignal, type FetchedPage } from "../../supabase/functions/_shared/scan/checks/page.ts";
+import { destinationLookalikeSignal, findLookalike, lookalikeSignal } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
+import { cloakingSignal, contentSignals, phishingKitSignal, type FetchedPage } from "../../supabase/functions/_shared/scan/checks/page.ts";
 import { addressSignal } from "../../supabase/functions/_shared/scan/address-model.ts";
 import { knownScamSignal } from "../../supabase/functions/_shared/scan/checks/known-scams.ts";
 import { memoryStore, restStore } from "../../supabase/functions/_shared/store.ts";
@@ -75,9 +75,76 @@ describe("phone and computer versions", () => {
     expect(signal).toMatchObject({ status: "info", weight: 0 });
   });
 
+  it("allows a company portal that sends phones to the real Microsoft or Google sign-in", async () => {
+    const portal = page("https://company.service-now.com/");
+    expect(await cloakingSignal(phoneGoesTo("https://login.microsoftonline.com/common/oauth2"), "https://start.example.com/", portal)).toBeNull();
+    expect((await cloakingSignal(phoneGoesTo("https://login.microsoftonline.com.example.net/"), "https://start.example.com/", portal))?.status).toBe("warning");
+  });
+
   it("still warns when they belong to different owners", async () => {
     const signal = await cloakingSignal(phoneGoesTo("https://other.example.net/"), "https://start.example.com/", page("https://sbi.bank.in/"));
     expect(signal).toMatchObject({ status: "warning", weight: 40 });
+  });
+});
+
+/** False alarms found by scanning 60,944 Indian sites on 23 December 2026. */
+describe("ordinary Indian sites", () => {
+  const page = (html: string, finalUrl = "https://shop.example.in/"): FetchedPage => ({ hops: [], finalUrl, status: 200, contentType: "text/html", html, headers: {} });
+  const phoneSees = (response: () => Response) => async (url: string) => (url.startsWith("https://dns.google") ? dnsAnswer() : response());
+  const htmlPage = (body: string) => () => new Response(body, { headers: { "content-type": "text/html" } });
+  const LOGIN = '<form action="/login"><input type="password"></form>';
+
+  it("don't look disguised when the phone visit is turned away", async () => {
+    const blog = page("<title>Village church</title>", "https://church.blogspot.com/");
+    expect(await cloakingSignal(phoneSees(() => new Response("slow down", { status: 429 })), "https://church.blogspot.com/", blog)).toBeNull();
+  });
+
+  it("may show the sign-in box in one layout only", async () => {
+    const bus = page(`<title>Online bus ticket booking : Raja Travels</title>${LOGIN}`);
+    expect((await cloakingSignal(phoneSees(htmlPage("<title>Online bus ticket booking : Raja Travels</title>")), "https://shop.example.in/", bus))?.status).toBe("info");
+    // A different page with a password box is what a disguise looks like.
+    const shop = page("<title>Garden flowers and seeds</title>");
+    expect((await cloakingSignal(phoneSees(htmlPage(`<title>Sign in to your bank</title>${LOGIN}`)), "https://shop.example.in/", shop))?.status).toBe("warning");
+  });
+
+  it("can have a newsletter box or a Shopify sign-in beside a password box", () => {
+    const flagged = (html: string) => contentSignals(page(html)).some((s) => s.id === "offsite-form");
+    expect(flagged(`${LOGIN}<form action="https://x.us1.list-manage.com/subscribe"><input type="email"></form>`)).toBe(false);
+    expect(flagged('<form action="https://shopify.com/123/account"><input type="password"></form>')).toBe(false);
+    expect(flagged('<form action="https://collector.example.net/p.php"><input type="email"><input type="password"></form>')).toBe(true);
+  });
+
+  it("aren't phishing kits for using a form service or the colour hotpink", () => {
+    const contact = '<style>a{color:hotpink}</style><form action="https://formspree.io/f/x"><input name="name"></form>';
+    expect(phishingKitSignal(page(contact))).toBeNull();
+    expect(phishingKitSignal(page('<form action="https://formspree.io/f/x"><input type="password"></form>'))?.status).toBe("danger");
+  });
+
+  it("can't stall the scan with a page full of unclosed tags", () => {
+    const started = Date.now();
+    for (const tag of ["<script ", "<", "<form ", "<input ", "<iframe ", "<meta ", "<title"]) contentSignals(page(tag.repeat(1_400_000 / tag.length)));
+    expect(Date.now() - started).toBeLessThan(10_000); // Used to take minutes
+  });
+
+  it("aren't judged on guesses when the owner has been checked", () => {
+    const signal = (id: string, status: "warning" | "danger", weight: number) => ({ id, category: "content" as const, label: id, summary: "", status, weight });
+    const signals = [signal("page-wording", "warning", 35), signal("brand-login", "danger", 60)];
+    softenForVerifiedOwner(signals, "webmail.example.gov.in");
+    expect(signals.map((s) => s.weight)).toEqual([3, 60]);
+    const copy = [signal("page-wording", "warning", 35)];
+    softenForVerifiedOwner(copy, "example-gov.in");
+    expect(copy[0].weight).toBe(35);
+  });
+
+  it("may name a service in their own subdomain, once the domain is old", () => {
+    const soften = (host: string, registered: string) => {
+      const signals = [lookalikeSignal(parseTarget(host)), { id: "domain-age", category: "domain" as const, label: "", summary: "", status: "ok" as const, details: { registered } }];
+      softenForEstablishedDomain(signals, false, NOW);
+      return signals[0].status;
+    };
+    expect(soften("whatsapp.example-news.in", "2010-01-01")).toBe("warning");
+    expect(soften("whatsapp.example-news.in", "2026-11-01")).toBe("danger");
+    expect(soften("whatsapp-login.example-news.in", "2010-01-01")).toBe("danger");
   });
 });
 

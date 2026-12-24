@@ -240,6 +240,19 @@ describe("News check archive matching", () => {
     expect(report.factChecks[0].publisher).toBe("PIB Fact Check");
   });
 
+  it("shows a near-miss as a similar claim, without letting it decide the verdict", async () => {
+    const claim = "Video shows flooded railway station in Mumbai after heavy rain";
+    const pasted = "Railway station in Chennai flooded after heavy rain this week";
+    const { store } = memoryStore({
+      factChecks: [{ claim, claimant: null, publisher: "Alt News", publisher_site: "altnews.in", url: "https://altnews.in/1", title: null, rating: "false", rating_text: "False", review_date: null, language: "en", embedding: await embed(claim) }],
+    });
+    store.matchFactChecks = async () => [{ claim, claimant: null, publisher: "Alt News", publisher_site: "altnews.in", url: "https://altnews.in/1", title: null, rating: "false", rating_text: "False", review_date: null, language: "en", similarity: 0.89 }];
+    const report = await runNewsCheck({ text: pasted }, {}, { fetch: gdelt, now: () => NOW, store, embed });
+    expect(report.factChecks[0]).toMatchObject({ publisher: "Alt News", close: true });
+    expect(report.verdict).not.toMatch(/^rated_/);
+    expect(report.signals.find((s) => s.id === "fact-checks")).toMatchObject({ status: "info", summary: expect.stringContaining("Alt News rated a similar one") });
+  });
+
   it("recognises a debunked image from its fingerprint alone", async () => {
     const { store } = memoryStore({ images: [{ hash: "f0e1d2c3b4a59687", distance: 0, label: "Old flood photo shared as new", source_url: "https://altnews.in/x", publisher: "Alt News", rating: "false" }] });
     const report = await runNewsCheck({ imageHash: "f0e1d2c3b4a59686" }, {}, { fetch: gdelt, now: () => NOW, store });

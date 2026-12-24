@@ -8,7 +8,7 @@ import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
-import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal, wordingSignal } from "./checks/page.ts";
 import { googleSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
@@ -18,7 +18,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.2.0";
+export const SCANNER_VERSION = "1.3.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -81,16 +81,43 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
 
 const ESTABLISHED_DAYS = 2 * 365;
 
-/** Scam domains rarely last. On a domain that has existed for years, an odd name alone isn't a warning. */
+/** Scam domains rarely last. On a domain that has existed for years, an odd name or wording alone isn't a warning. */
 export function softenForEstablishedDomain(signals: Signal[], hosted: boolean, now: Date) {
-  const pattern = signals.find((s) => s.id === "address-pattern");
   const registered = signals.find((s) => s.id === "domain-age")?.details?.registered;
-  if (!pattern || hosted || typeof registered !== "string") return;
+  if (hosted || typeof registered !== "string") return;
   const days = (now.getTime() - new Date(registered).getTime()) / 86_400_000;
   if (days < ESTABLISHED_DAYS) return;
-  pattern.status = "info";
-  pattern.weight = 5;
-  pattern.summary = "The name has patterns common in scam addresses, but the domain has existed for years, which scam sites rarely do.";
+  const summaries: Record<string, string> = {
+    "address-pattern": "The name has patterns common in scam addresses, but the domain has existed for years, which scam sites rarely do.",
+    "page-wording": "The page reads a little like known scam pages, but the domain has existed for years, which scam sites rarely do.",
+  };
+  for (const signal of signals) {
+    if (!summaries[signal.id]) continue;
+    signal.status = "info";
+    signal.weight = 5;
+    signal.summary = summaries[signal.id];
+  }
+  // A company's own subdomain for a service it uses (whatsapp.example.in) isn't a disguise.
+  const lookalike = signals.find((s) => s.id === "lookalike" && s.subdomainOnly);
+  if (lookalike) {
+    lookalike.status = "warning";
+    lookalike.weight = 15;
+  }
+}
+
+/** Endings only a checked organisation can get: Indian government, military and banks. Scammers can't register one. */
+const VERIFIED_OWNER = /\.(gov|nic|mil|bank)\.in$/;
+/** Signs that only guess at who is behind a site. Lists, fake logins and stolen-details code still count in full. */
+const GUESSES = new Set(["address-pattern", "page-wording", "scam-wording", "cloaking", "hidden-iframe", "domain-age", "email-setup", "phishing-kit"]);
+
+/** On an address whose owner has been checked, guesses about the owner aren't warnings. */
+export function softenForVerifiedOwner(signals: Signal[], hostname: string) {
+  if (!VERIFIED_OWNER.test(`.${hostname}`)) return;
+  for (const signal of signals) {
+    if (!GUESSES.has(signal.id) || signal.status === "danger" || !signal.weight) continue;
+    signal.status = "info";
+    signal.weight = Math.min(signal.weight, 3);
+  }
 }
 
 /** Scan one website address and return a full evidence report. */
@@ -136,11 +163,14 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
         ];
       }
       const kit = phishingKitSignal(page);
-      // Drop the "nothing suspicious on the page" note if the kit check found something.
-      const content = contentSignals(page).filter((s) => !(kit && s.id === "page-content" && s.status === "ok"));
+      // A brand's real sign-in page reads just like the copies of it, so its own domain is left out.
+      const landed = parseTarget(page.finalUrl);
+      const wording = isOfficial(landed.registrableDomain) && !landed.platform ? null : wordingSignal(page);
+      // Drop the "nothing suspicious on the page" note if one of these checks found something.
+      const content = contentSignals(page).filter((s) => !((kit || wording) && s.id === "page-content" && s.status === "ok"));
       const blocked = hostWarningSignal(page);
       const destination = destinationLookalikeSignal(target, page.finalUrl);
-      return [...connectionSignals(target.url.toString(), page), ...content, ...[kit, blocked, destination].filter((s): s is Signal => s !== null)];
+      return [...connectionSignals(target.url.toString(), page), ...content, ...[kit, wording, blocked, destination].filter((s): s is Signal => s !== null)];
     }),
     pagePromise.then(async ({ page }) => {
       if (!page?.html) return [];
@@ -164,6 +194,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
 
   const signals = groups.flat();
   softenForEstablishedDomain(signals, target.platform !== null, now);
+  softenForVerifiedOwner(signals, target.hostname);
   if (target.platform) {
     // Age, DNS and mail records describe the platform, not the person who made this page.
     for (const signal of signals) {

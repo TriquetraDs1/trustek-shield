@@ -4,6 +4,7 @@
  * The tables and functions it calls are defined in supabase/migrations.
  */
 import type { FetchLike } from "./scan/types.ts";
+import type { Headline } from "./news/headlines.ts";
 
 export type BlockStatus = "pending" | "confirmed" | "rejected";
 export type BlockSource = "community" | "ct_log" | "manual";
@@ -199,6 +200,14 @@ export interface Store {
   /** Save bulk scans. A site scanned again replaces its earlier row. */
   saveSiteScans(rows: SiteScan[]): Promise<void>;
   siteScanCount(country: string): Promise<number>;
+  /** Save recent news headlines. Ones already saved are left alone. */
+  saveHeadlines(rows: Headline[]): Promise<void>;
+  /** Headlines sharing at least minShared words with these, best first (up to 100). */
+  matchHeadlines(words: string[], minShared: number): Promise<Headline[]>;
+  /** When the oldest and newest saved headlines were seen, or null when there are none. */
+  headlineRange(): Promise<{ oldest: string; newest: string } | null>;
+  /** Delete headlines older than keepDays, then the oldest above maxRows. Returns rows left. */
+  pruneHeadlines(keepDays: number, maxRows: number): Promise<number>;
   /** Size of the whole database in bytes. The free plan stops accepting writes at 500 MB. */
   databaseSize(): Promise<number>;
   /** Which of these hosts are already saved. */
@@ -298,6 +307,13 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     pruneAgentSamples: async (keepDays) => Number(await rpc<number>("prune_agent_samples", { keep_days: keepDays })),
     saveSiteScans: (rows) => (rows.length ? insert("site_scans?on_conflict=host", rows, "merge").then(() => undefined) : Promise.resolve()),
     siteScanCount: (country) => count(`/site_scans?select=host&country=eq.${encodeURIComponent(country)}`),
+    saveHeadlines: (rows) => (rows.length ? insert("headlines?on_conflict=url", rows, "ignore").then(() => undefined) : Promise.resolve()),
+    matchHeadlines: (words, minShared) => rpc<Headline[]>("match_headlines", { query_words: words, min_shared: minShared }),
+    headlineRange: async () => {
+      const [oldest, newest] = await Promise.all(["asc", "desc"].map((order) => call<Array<{ seen: string }>>(`/headlines?select=seen&order=seen.${order}&limit=1`)));
+      return oldest[0] && newest[0] ? { oldest: oldest[0].seen, newest: newest[0].seen } : null;
+    },
+    pruneHeadlines: async (keepDays, maxRows) => Number(await rpc<number>("prune_headlines", { keep_days: keepDays, max_rows: maxRows })),
     databaseSize: () => rpc<number>("database_size", {}),
     scamFindings: () => call<ScamFindingRow[]>("/scam_findings?select=*&order=kind"),
     saveScamFindings: (rows) => (rows.length ? insert("scam_findings?on_conflict=kind", rows, "merge").then(() => undefined) : Promise.resolve()),
@@ -425,6 +441,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     brandAlerts: [] as BrandAlert[],
     siteScans: new Map<string, SiteScan>(),
     scamFindings: new Map<string, ScamFindingRow>(),
+    headlines: new Map<string, Headline>(),
     knownScams: [] as Array<KnownScam & { first_seen: string; last_seen?: string; category?: ListedScam["category"] }>,
   };
   const trigrams = (text: string) => new Set(text.split(/[^a-z0-9]+/).filter(Boolean).flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
@@ -460,6 +477,24 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     allKnownScamHosts: async () => new Set(state.knownScams.map((k) => k.host)),
     saveSiteScans: async (rows) => rows.forEach((row) => state.siteScans.set(row.host, row)),
     siteScanCount: async (country) => [...state.siteScans.values()].filter((r) => r.country === country).length,
+    saveHeadlines: async (rows) => rows.forEach((row) => state.headlines.has(row.url) || state.headlines.set(row.url, row)),
+    matchHeadlines: async (words, minShared) =>
+      [...state.headlines.values()]
+        .map((row) => ({ row, shared: row.words.filter((w) => words.includes(w)).length }))
+        .filter(({ shared }) => shared >= minShared)
+        .sort((a, b) => b.shared - a.shared || b.row.seen.localeCompare(a.row.seen))
+        .slice(0, 100)
+        .map(({ row }) => row),
+    headlineRange: async () => {
+      const seen = [...state.headlines.values()].map((row) => row.seen).sort();
+      return seen.length ? { oldest: seen[0], newest: seen[seen.length - 1] } : null;
+    },
+    pruneHeadlines: async (keepDays, maxRows) => {
+      const cutoff = new Date(Date.now() - keepDays * 864e5).toISOString();
+      const kept = [...state.headlines.values()].filter((row) => row.seen >= cutoff).sort((a, b) => b.seen.localeCompare(a.seen)).slice(0, maxRows);
+      state.headlines = new Map(kept.map((row) => [row.url, row]));
+      return kept.length;
+    },
     databaseSize: async () => 0,
     scamFindings: async () => [...state.scamFindings.values()],
     saveScamFindings: async (rows) => rows.forEach((row) => state.scamFindings.set(row.kind, row)),

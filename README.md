@@ -56,11 +56,11 @@ Results combine into Dangerous / Suspicious / No red flags found / Couldn't full
 
 **Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
 
-Also: an address model trained on about 358,000 scam and 1.15 million real addresses (`scripts/train/address/`), a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
+Also: a page wording model trained on about 19,000 saved scam and real pages (`scripts/train/page/`), an address model trained on about 358,000 scam and 1.15 million real addresses (`scripts/train/address/`), a copied brand site icon (favicon matching), pages that look like a real bank or brand login page (sandboxed screenshot, optional), Trustek's own blocklist with community reports and certificate-log finds, Hindi scam wording, and a trained scoring model that runs in shadow mode until switched on.
 
 ## News check
 
-Engine in `supabase/functions/_shared/news/`, function `check-news`. It checks the publisher (established outlet, fact-checker, satire, imitation), searches published fact-checks (Google Fact Check Tools, plus Trustek's own archive matched by meaning with gte-small embeddings), looks for the story on other news sites (GDELT), flags clickbait, chain-message wording, unnamed sources, old stories and missing bylines, and compares uploaded pictures against fingerprints of images fact-checkers have debunked. English and Hindi.
+Engine in `supabase/functions/_shared/news/`, function `check-news`. It checks the publisher (established outlet, fact-checker, satire, imitation), searches published fact-checks (Google Fact Check Tools, plus Trustek's own archive matched by meaning with gte-small embeddings and by the words they share), looks for the story on other news sites (an index of the last two weeks of headlines that a background job builds from GDELT's open files, with GDELT's search as a backup), flags clickbait, chain-message wording, unnamed sources, old stories and missing bylines, and compares uploaded pictures against fingerprints of images fact-checkers have debunked. English and Hindi.
 
 Claim matching is tested on real fact-checks by `scripts/eval/news-match-eval.ts`: claims that two fact-checkers checked in different words should match each other, and unrelated claims shouldn't. The archive is filled from the Data Commons ClaimReview feed (CC BY) by `scripts/sync/claimreview-import.ts`.
 
