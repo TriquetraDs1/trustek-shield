@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** Cases from the nightly accuracy runs of 19-22 December 2026 that Website check got wrong. */
 import { describe, expect, it } from "vitest";
-import { runScan, softenForEstablishedDomain, softenForVerifiedOwner } from "../../supabase/functions/_shared/scan/index.ts";
+import { connectionFailure, runScan, score, softenForEstablishedDomain, softenForVerifiedOwner } from "../../supabase/functions/_shared/scan/index.ts";
 import { domainAgeSignal } from "../../supabase/functions/_shared/scan/checks/domain.ts";
 import { destinationLookalikeSignal, findLookalike, lookalikeSignal } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
 import { cloakingSignal, contentSignals, phishingKitSignal, type FetchedPage } from "../../supabase/functions/_shared/scan/checks/page.ts";
@@ -244,5 +244,31 @@ describe("replacing the scoring model", () => {
     const first = fit(rows, null);
     expect(first.ok).toBe(true);
     expect(fit(rows, first.model).ok).toBe(false);
+  });
+});
+
+describe("sites whose secure connection fails from our server", () => {
+  const failure = (reason: string, url = "https://uidai.gov.in/") => connectionFailure(new TypeError(`error sending request for url (${url}): client error (Connect): ${reason}`));
+
+  it("doesn't call a certificate invalid when our server is the one that can't connect", () => {
+    // What www.indianrail.gov.in and uidai.gov.in gave on 24 December 2026. Both certificates are valid.
+    for (const reason of ["received fatal alert: HandshakeFailure", "invalid peer certificate: UnknownIssuer"]) {
+      const signals = failure(reason);
+      expect(signals.some((s) => s.status === "danger" || s.status === "warning"), reason).toBe(false);
+      expect(signals.find((s) => s.id === "page")?.status, reason).toBe("error");
+      expect(score(signals).verdict, reason).not.toBe("suspicious");
+    }
+  });
+
+  it("still warns about a certificate that is really broken", () => {
+    for (const reason of ["invalid peer certificate: Expired", "invalid peer certificate: NotValidForName", 'invalid peer certificate: certificate not valid for name "a.com"']) {
+      expect(failure(reason)[0], reason).toMatchObject({ id: "https", status: "danger", weight: 35 });
+    }
+    // Newer versions of Deno put the reason in the cause.
+    expect(connectionFailure(Object.assign(new TypeError("fetch failed"), { cause: "invalid peer certificate: Expired" }))[0].status).toBe("danger");
+  });
+
+  it("isn't fooled by words in the address", () => {
+    expect(failure("Connection reset by peer", "https://expired-ssl-certificate.com/")).toMatchObject([{ id: "page", status: "error" }]);
   });
 });

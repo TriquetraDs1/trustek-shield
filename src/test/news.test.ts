@@ -135,6 +135,10 @@ describe("headline index", () => {
     expect(story("Indian Bank restores internet banking services after a prolonged outage", "Indian Bank restores internet banking after days", "trusted")).toBe(true);
     expect(story("RBI to shut all ATMs for ten days from Monday", "RBI raises free ATM withdrawal limit for metro customers")).toBe(false);
     expect(story("Rahul Gandhi arrested at Chinakuri mine for carrying a gun", "'Miners were murdered': Rahul Gandhi demands action over Chinakuri mine tragedy")).toBe(false);
+    // A famous name is in the news every day; the made-up part is what has to match.
+    expect(story("Prime Minister Modi arrested today", "'Great Prime Minister of India': US envoy hails Modi's participation in Florida event")).toBe(false);
+    expect(story("Supreme Court bans WhatsApp in India", "Supreme Court bans construction across 100-year floodplain zone of Ganga")).toBe(false);
+    expect(story("Prime Minister Narendra Modi announces free laptops for students", "Prime Minister Narendra Modi announces new rail line")).toBe(false);
     expect(story("Rahul Gandhi's convoy stopped near Asansol", "Rahul Gandhi defamation case moved to Delhi")).toBe(false);
   });
 
