@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 eval-results
+
+# Labelled reviews: never commit (shop terms, friends' own writing)
+labels

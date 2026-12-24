@@ -3,8 +3,8 @@ name: Training
 # Monthly, and on demand from the Actions tab:
 #  - News check: tests claim matching on real fact-checks (Data Commons ClaimReview feed, CC BY),
 #    then adds new English fact-checks to the archive used for meaning-based matching.
-#  - Review check: retrains from users' "Was this right?" answers and from hand-labelled reviews
-#    in labels/reviews.jsonl, and opens a pull request only when a model beats the rules.
+#  - Review check: retrains from users' "Was this right?" answers, and opens a pull request only
+#    when a model beats the rules. Hand labels stay out of the repo (see DEPLOY.md).
 on:
   schedule:
     - cron: "0 22 1 * *" # 03:30 India time on the 2nd of each month
@@ -62,17 +62,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Accuracy on saved batches and hand labels
-        run: |
-          if [ -f labels/reviews.jsonl ]; then npx tsx scripts/eval/review-eval.ts --data labels/reviews.jsonl
-          else npx tsx scripts/eval/review-eval.ts; fi
+      - name: Accuracy on saved batches
+        run: npx tsx scripts/eval/review-eval.ts
       - name: Test on research datasets (test only, nothing saved)
         continue-on-error: true
         run: npm install --no-save hyparquet && npx tsx scripts/eval/review-research-eval.ts
-      - name: Train from hand labels
-        if: hashFiles('labels/reviews.jsonl') != ''
-        continue-on-error: true
-        run: npx tsx scripts/train/train-review-model.ts --data labels/reviews.jsonl
       - name: Train from users' answers
         if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
         continue-on-error: true
