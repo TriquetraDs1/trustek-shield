@@ -108,6 +108,11 @@ describe("researcher", () => {
     expect(await research(says({ ...form, kind: "mule-account", quotes: [hack] }), page("Rs 51 crore withdrawn through mule accounts, 16 detained", hack))).toContain("neither the headline");
   });
 
+  it("doesn't take a round-up that mentions deepfakes for a cloned-voice call", async () => {
+    const said = "Criminals used deepfakes and stolen fingerprints this year.";
+    expect(await research(says({ ...form, kind: "voice-clone", quotes: [said] }), page("AI, deepfakes and biometric theft reshape cybercrime", said))).toContain("neither the headline");
+  });
+
   it("skips old feed items and exam cheating", () => {
     const at = Date.parse("2026-12-24T00:00:00Z");
     expect(recent("Mon, 21 Dec 2026 10:00:00 +0530", 8, at)).toBe(true);
