@@ -155,4 +155,12 @@ describe("news report", () => {
     const brief = newsBrief(news({ verdict: "rated_false", factChecks: [fact, { ...fact, publisher: "Other", relevance: 0.2 }], signals: [signal("fact-checks", "danger")] }));
     expect(brief.summary).toBe("We found 1 published fact-check of this claim, from PIB Fact Check.");
   });
+
+  it("points to a similar fact-check without calling it a match", () => {
+    const fact = { claim: "c", claimant: null, publisher: "Alt News", url: "https://altnews.in/1", ratingText: "False", rating: "false", reviewDate: null, relevance: 0.2, close: true } as NewsReport["factChecks"][number];
+    const brief = newsBrief(news({ verdict: "cant_tell", factChecks: [fact], signals: [signal("fact-checks", "info")] }));
+    expect(brief.summary).toContain('Alt News looked into a similar one and rated it "False"');
+    expect(brief.actions[0]).toContain("Alt News fact-check");
+    expect(brief.actions).toContain("Don't share it as fact.");
+  });
 });
