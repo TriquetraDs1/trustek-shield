@@ -22,6 +22,11 @@ import { KIND_WORDS, publisherOf } from "./sources.ts";
 import { isKind, KINDS, type Evidence, type Finding, type Handover, type Objection } from "./types.ts";
 
 const MAX_EVIDENCE = 12;
+/** Reports a person found under the wrong scam. They are taken out of the database at the next run. */
+const WITHDRAWN = new Set([
+  // A bank was hacked. It isn't about people renting out their accounts.
+  "https://www.hindustantimes.com/cities/pune-news/bom-cyber-fraud-51-crore-withdrawn-through-mule-accounts-16-detained-101798052271455.html",
+]);
 const POPULAR_RANK = 100_000;
 
 /** Plain text of a safe length, with phone numbers hidden: they may belong to a victim or a wrongly named person. */
@@ -34,7 +39,7 @@ const texts = (value: unknown, count: number, max: number) => (Array.isArray(val
 /** Rebuild one piece of evidence from untrusted JSON, or drop it. */
 export function checkedEvidence(raw: unknown): Evidence | null {
   const e = (raw ?? {}) as Record<string, unknown>;
-  if (!isKind(e.kind) || typeof e.url !== "string" || e.url.length > 500) return null;
+  if (!isKind(e.kind) || typeof e.url !== "string" || e.url.length > 500 || WITHDRAWN.has(e.url)) return null;
   const source = publisherOf(e.url);
   const quotes = texts(e.quotes, 2, 300);
   const title = clean(e.title, 200);
