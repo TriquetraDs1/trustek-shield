@@ -9,6 +9,7 @@ import { anonymize, memoryStore, restStore, type Store } from "./supabase/functi
 import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "./supabase/functions/_shared/message/index.ts";
 import { detectIdentifier } from "./supabase/functions/_shared/message/identifiers.ts";
 import { buildAlerts } from "./supabase/functions/_shared/site/alerts.ts";
+import { buildScams } from "./supabase/functions/_shared/site/scams.ts";
 import { computeAccuracy } from "./supabase/functions/_shared/site/accuracy.ts";
 import { quickCheck } from "./supabase/functions/_shared/site/quick.ts";
 import { shareId, signReport, verifyReport } from "./supabase/functions/_shared/sign.ts";
@@ -53,6 +54,8 @@ function localScanApi(env: Record<string, string>): Plugin {
         }
         case "alerts":
           return buildAlerts(await store.scamStats(14), await store.recentBlocklist(14));
+        case "scams":
+          return buildScams(await store.scamFindings());
         case "accuracy":
           return computeAccuracy(await store.evalSamples(90), 90);
         case "quick":

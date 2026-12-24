@@ -4,6 +4,7 @@
 //   appeal           { url, contact, note? }        -> { ok }      ("my site was flagged wrongly")
 //   report-number    { value, category?, note? }    -> { ok }      (scam phone number or UPI ID)
 //   alerts           {}                             -> AlertsPayload
+//   scams            {}                             -> ScamsPayload (what the scam research agents saved)
 //   quick            { domain }                     -> QuickResult (browser extension live warnings)
 //   brand-register   { domain, contact }            -> { record } (DNS TXT record to add)
 //   brand-verify     { domain }                     -> { verified }
@@ -12,6 +13,7 @@
 import { clientId, getStore, hashValue, json, overLimit, rateLimited, servePost, SIGNING_SECRET } from "../_shared/http.ts";
 import { UserError } from "../_shared/errors.ts";
 import { buildAlerts } from "../_shared/site/alerts.ts";
+import { buildScams } from "../_shared/site/scams.ts";
 import { computeAccuracy } from "../_shared/site/accuracy.ts";
 import { brandDomain, hasVerificationRecord, verificationRecord } from "../_shared/site/brand.ts";
 import { quickCheck } from "../_shared/site/quick.ts";
@@ -25,6 +27,7 @@ const TOOLS = new Set(["website", "news", "reviews", "message"]);
 const str = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 let alertsCache: { at: number; body: unknown } | null = null;
+let scamsCache: { at: number; body: unknown } | null = null;
 let accuracyCache: { at: number; body: unknown } | null = null;
 
 servePost(async (body, request) => {
@@ -80,6 +83,13 @@ servePost(async (body, request) => {
         alertsCache = { at: Date.now(), body: buildAlerts(stats, blocklist) };
       }
       return json(alertsCache.body);
+    }
+    case "scams": {
+      if (await rateLimited(store, `scams:${caller}`, 30)) return json({ error: "Too many requests. Wait a minute." }, 429);
+      if (!scamsCache || Date.now() - scamsCache.at > 10 * 60_000) {
+        scamsCache = { at: Date.now(), body: buildScams(await store.scamFindings()) };
+      }
+      return json(scamsCache.body);
     }
     case "accuracy": {
       if (await rateLimited(store, `accuracy:${caller}`, 30)) return json({ error: "Too many requests. Wait a minute." }, 429);

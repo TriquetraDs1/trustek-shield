@@ -4,10 +4,11 @@ import type { NewsReport } from "../../../supabase/functions/_shared/news/types.
 import type { ReviewReport } from "../../../supabase/functions/_shared/reviews/types.ts";
 import type { MessageReport } from "../../../supabase/functions/_shared/message/types.ts";
 import type { AlertsPayload } from "../../../supabase/functions/_shared/site/alerts.ts";
+import type { ScamItem, ScamsPayload } from "../../../supabase/functions/_shared/site/scams.ts";
 import type { AccuracyPayload } from "../../../supabase/functions/_shared/site/accuracy.ts";
 import type { QuickResult } from "../../../supabase/functions/_shared/site/quick.ts";
 
-export type { ScanReport, NewsReport, ReviewReport, MessageReport, AlertsPayload, AccuracyPayload, QuickResult };
+export type { ScanReport, NewsReport, ReviewReport, MessageReport, AlertsPayload, ScamItem, ScamsPayload, AccuracyPayload, QuickResult };
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -58,6 +59,7 @@ export const getSharedReport = (id: string) => callFunction<SharedReport>("site"
 export const sendAppeal = (input: { url: string; contact: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "appeal", ...input });
 export const reportNumber = (input: { value: string; category?: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "report-number", ...input });
 export const getAlerts = () => callFunction<AlertsPayload>("site", { action: "alerts" });
+export const getScams = () => callFunction<ScamsPayload>("site", { action: "scams" });
 export const getAccuracy = () => callFunction<AccuracyPayload>("site", { action: "accuracy" });
 export const registerBrand = (domain: string, contact: string) => callFunction<{ domain: string; record: string }>("site", { action: "brand-register", domain, contact });
 export const verifyBrand = (domain: string) => callFunction<{ verified: boolean; record?: string }>("site", { action: "brand-verify", domain });
