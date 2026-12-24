@@ -12,6 +12,9 @@ on:
   schedule:
     - cron: "10 22 * * 3" # Thursday 03:40 India time
   workflow_dispatch:
+  # TEMPORARY test trigger
+  push:
+    branches: [claude/project-thread-s7boyl]
 
 permissions:
   contents: read
@@ -31,6 +34,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx tsx scripts/agent/scams/research.ts --list --days 8 --max 30 # TEMPORARY probe
       # Only needed here, so it isn't a project dependency.
       - run: npm install --no-save node-llama-cpp@3.22.5
       - name: Get the model (Qwen3 1.7B, Apache 2.0)

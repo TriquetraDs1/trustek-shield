@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { feed } from "../../scripts/agent/scams/feed";
 import { judge } from "../../scripts/agent/scams/judge";
 import { realQuotes, research, scamAddresses } from "../../scripts/agent/scams/research";
-import { chooseLeads, disallowed, feedItems, publisherOf } from "../../scripts/agent/scams/sources";
+import { chooseLeads, disallowed, feedItems, publisherOf, recent } from "../../scripts/agent/scams/sources";
 import type { Model } from "../../scripts/agent/scams/model";
 import type { Evidence } from "../../scripts/agent/scams/types";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
@@ -94,6 +94,28 @@ describe("researcher", () => {
     expect(result).toMatchObject({ kind: "romance" });
   });
 
+  it("trusts a clear headline over the model's sorting, and finds the quote itself if need be", async () => {
+    const body = "The man met her on a matrimonial site and asked for customs fees on a gift.";
+    const result = await research(says({ ...form, kind: "boss-scam", quotes: ["Something the page never says."] }), page("Man held for cheating woman of Rs 42 lakh in matrimonial fraud", body));
+    expect(result).toMatchObject({ kind: "romance", quotes: [body] });
+  });
+
+  it("knows app-file scams by their disguise, and a bank hack isn't renting out an account", async () => {
+    const invite = "Wedding invite or financial trap? Govt warns of WhatsApp invitation scam";
+    const said = "Opening the file installs an app that reads bank messages.";
+    expect(await research(says({ ...form, kind: "customer-care", quotes: [said] }), page(invite, said))).toMatchObject({ kind: "apk" });
+    const hack = "The money was moved through mule accounts after the bank's system was breached.";
+    expect(await research(says({ ...form, kind: "mule-account", quotes: [hack] }), page("Rs 51 crore withdrawn through mule accounts, 16 detained", hack))).toContain("neither the headline");
+  });
+
+  it("skips old feed items and exam cheating", () => {
+    const at = Date.parse("2026-12-24T00:00:00Z");
+    expect(recent("Mon, 21 Dec 2026 10:00:00 +0530", 8, at)).toBe(true);
+    expect(recent("Mon, 02 Nov 2026 10:00:00 +0530", 8, at)).toBe(false);
+    expect(recent(null, 8, at)).toBe(true);
+    expect(chooseLeads([{ title: "Bluetooth cheating racket busted in TGT exam", url: "https://www.ndtv.com/z" }], 5)).toEqual([]);
+  });
+
   it("reads feeds and robots.txt", () => {
     expect(feedItems("<rss><item><title><![CDATA[Fraud &amp; loss]]></title><link>https://a.in/1</link></item></rss>")).toEqual([{ title: "Fraud & loss", url: "https://a.in/1" }]);
     expect(disallowed("User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow: /private/\nAllow: /")).toEqual(["/private/"]);
@@ -126,6 +148,17 @@ describe("feeder", () => {
     const row = state.scamFindings.get("parcel")!;
     expect(row.evidence).toHaveLength(2);
     expect(row.status).toBe("confirmed");
+  });
+
+  it("takes a withdrawn report back out, and the verdict with it", async () => {
+    const { store, state } = memoryStore();
+    const rent = { kind: "mule-account" as const, how: "Students rented out their bank accounts." };
+    const wrong = evidence({ ...rent, title: "Bank hacked", url: "https://www.hindustantimes.com/cities/pune-news/bom-cyber-fraud-51-crore-withdrawn-through-mule-accounts-16-detained-101798052271455.html" });
+    const right = evidence({ ...rent, title: "Police arrest 122 mule account holders" });
+    await feed(store, [handover([right])]);
+    state.scamFindings.get("mule-account")!.evidence.push(wrong);
+    await feed(store, [handover([right])]);
+    expect(state.scamFindings.get("mule-account")).toMatchObject({ status: "watch", evidence: [{ url: right.url }] });
   });
 
   it("hides phone numbers", async () => {

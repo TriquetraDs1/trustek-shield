@@ -69,7 +69,7 @@ export const KIND_WORDS: Record<Kind, RegExp> = {
   "prize-refund": /\b(prize|lottery|cashback|refund|reward|lucky draw|gift)\b/i,
   "upi-receive": /\b(qr code|upi pin|collect request|scan)\b/i,
   "traffic-challan": /\b(challan|rto|parivahan)\b/i,
-  apk: /\b(apk|malicious app|fake app)s?\b/i,
+  apk: /\b((apk|malicious app|fake app)s?|(wedding|whatsapp) invit\w* (scam|fraud|trap)|(fake|digital) wedding (invit\w*|cards?))\b/i,
   sextortion: /\b(sextortion|nude|obscene|intimate|blackmail\w*)\b/i,
   "popup-virus": /\b(pop-?ups?|tech support|virus)\b/i,
   "customer-care": /\b(customer (care|support|service)|helpline|screen[- ]shar\w*|anydesk)\b/i,
@@ -82,7 +82,7 @@ export const KIND_WORDS: Record<Kind, RegExp> = {
   "voice-clone": /\b(voice|deepfakes?|clon(ed|ing))\b/i,
   "fake-shop": /\b(shopping|shoppers?|e-?commerce|online store|festive (sale|deal|offer)s?)\b/i,
   "travel-booking": /\b(hotel|booking|travel|yatra|pilgrim\w*|ticket|helicopter)\b/i,
-  "mule-account": /\b(mules?|(rent\w*|sold|selling|sell|lend\w*)( out)?( \w+){0,2} (bank )?accounts?)\b/i,
+  "mule-account": /\b(mule account holders?|(rent\w*|sold|selling|sell|lend\w*)( out)?( \w+){0,2} (bank )?accounts?)\b/i,
   romance: /\b(matrimon\w*|dating|romance|friendship)\b/i,
 };
 
@@ -93,13 +93,14 @@ export interface Lead {
   title: string;
   /** From feeds that carry the whole article. */
   text?: string;
+  /** The feed's date, when it gives one. */
   published?: string | null;
 }
 
 const SCAM_TITLE = /\b(scams?|fraud\w*|cyber[- ]?(crim\w*|crooks?|cheat\w*|cons?)|dup(ed|es|ing)|cheat\w*|fake|phish\w*|apk|digital arrest|sextortion|mules?|impersonat\w*|swindl\w*|conned|fraudsters?)\b/i;
 
 /** Company, tax and court cases, and hacking news: frauds, but not ones that reach people's phones. */
-const NOT_ON_THE_PUBLIC = /\b(bank (loan )?fraud|i?gst|enforcement directorate|ED (raids?|attach\w*|arrests?|files?)|money laundering|cyber[- ]?(attacks?|defen[cs]e|security)|ransomware|data breach|cheque|AI (agents?|labs?|models?)|scholarship scam|recruitment scam|land scam|own (firm|company)|fake (degrees?|certificates?|currency|notes?|passports?|liquor|medicines?|encounter))\b/i;
+const NOT_ON_THE_PUBLIC = /\b(bank (loan )?fraud|i?gst|enforcement directorate|ED (raids?|attach\w*|arrests?|files?)|money laundering|exams?|recruitment (scam|board|racket)|turn approver|cbi court|parliament|rajya sabha|lok sabha|opposition|age (proof|certificate)|cyber[- ]?(attacks?|defen[cs]e|security)|ransomware|data breach|cheque|AI (agents?|labs?|models?)|scholarship scam|land scam|own (firm|company)|fake (degrees?|certificates?|currency|notes?|passports?|liquor|medicines?|encounter))\b/i;
 
 const GDELT_QUERIES = [
   `("cyber fraud" OR "online fraud" OR "cyber criminals" OR scam) sourcecountry:IN sourcelang:english`,
@@ -111,6 +112,18 @@ const FEEDS = [
   "https://rbi.org.in/pressreleases_rss.xml",
   "https://www.sebi.gov.in/sebirss.xml",
   "https://the420.in/feed/",
+  // A site's main feed only reaches back a day or two. Its cyber crime section goes back weeks.
+  "https://the420.in/tag/cyber-fraud/feed/",
+  "https://the420.in/tag/cybercrime/feed/",
+  "https://the420.in/tag/digital-arrest/feed/",
+  "https://www.medianama.com/tag/cyber-fraud/feed/",
+  "https://www.medianama.com/tag/online-fraud/feed/",
+  "https://telanganatoday.com/tag/cyber-fraud/feed",
+  "https://telanganatoday.com/tag/cyber-crime/feed",
+  "https://www.newsx.com/tag/cyber-fraud/feed/",
+  "https://www.greaterkashmir.com/tag/cyber-fraud/feed/",
+  "https://english.factcrescendo.com/tag/scam/feed/",
+  "https://factly.in/tag/scam/feed/",
   "https://www.medianama.com/feed/",
   "https://www.thehindu.com/sci-tech/technology/feeder/default.rss",
   "https://www.thehindu.com/news/cities/feeder/default.rss",
@@ -155,8 +168,14 @@ export function feedItems(xml: string): Lead[] {
     const whole = block.match(/<content:encoded>([\s\S]*?)<\/content:encoded>/)?.[1];
     const text = whole ? unescape(whole.replace(/<\/p>/g, "\n")) : "";
     const published = block.match(/<(?:pubDate|published)>([^<]+)</)?.[1] ?? null;
-    return title && url ? [{ title, url, ...(text.length > 800 ? { text, published } : {}) }] : [];
+    return title && url ? [{ title, url, ...(published ? { published } : {}), ...(text.length > 800 ? { text } : {}) }] : [];
   });
+}
+
+/** Whether a feed item is from the last few days. Items without a readable date stay. */
+export function recent(published: string | null | undefined, days: number, now = Date.now()): boolean {
+  const at = Date.parse(published ?? "");
+  return Number.isNaN(at) || now - at <= days * 864e5;
 }
 
 /** Recent scam reports from the publishers above. The GDELT Project (https://www.gdeltproject.org/) is free for any use. */
@@ -166,6 +185,7 @@ export async function findLeads(days: number, notes: string[]): Promise<Lead[]> 
     try {
       const items = feedItems(await get(feed));
       if (!items.length) notes.push(`${feed}: no items`);
+      if (process.argv.includes("--list")) console.log(`${feed}: ${items.length} items, ${items.filter((i) => recent(i.published, days)).length} recent, ${chooseLeads(items.filter((i) => recent(i.published, days)), 99).length} about scams`);
       leads.push(...items);
     } catch (error) {
       notes.push(`${feed}: ${(error as Error).message}`);
@@ -186,7 +206,7 @@ export async function findLeads(days: number, notes: string[]): Promise<Lead[]> 
     await pause(6000);
   }
   await Promise.all(feeds);
-  return leads;
+  return leads.filter((lead) => recent(lead.published, days));
 }
 
 /** Pick reports to read: allowed publishers only, one per story, spread over kinds and publishers. */

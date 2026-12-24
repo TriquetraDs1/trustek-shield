@@ -33,6 +33,12 @@ export function realQuotes(quotes: unknown, text: string, max: number): string[]
   return [...new Set(kept)].slice(0, max);
 }
 
+/** Sentences in the body of a report that name this kind of scam. */
+function sentencesOn(kind: Kind, page: Page): string[] {
+  const title = flat(page.title);
+  return page.text.split(/\n|(?<=[.?!])\s+(?=[A-Z"\u201c])/).map(flat).filter((s) => s.length >= 40 && s.length <= 300 && s !== title && KIND_WORDS[kind].test(s));
+}
+
 /** Only what a page puts in quotation marks, so its own narration is never taken for a scammer's message. */
 export function spokenParts(text: string): string {
   return [...flat(text).matchAll(/"([^"]{15,400})"/g)].map((m) => m[1]).join(" | ");
@@ -92,16 +98,19 @@ export async function research(model: Model, page: Page): Promise<Evidence | str
   );
   if (!answer.describes_a_scam_on_the_public) return "not a scam on the public";
   if (!answer.happened_in_india) return "not in India";
-  // The small model often says "none" to a clear headline. If the headline names exactly one kind, that's it.
+  // The small model often says "none", or names another kind, against a clear headline. If the headline
+  // names exactly one kind, that's it.
   const headline = kindsIn(page.title);
-  const sorted = isKind(answer.kind) ? answer.kind : headline.length === 1 ? headline[0] : null;
+  const sorted = headline.length === 1 ? headline[0] : isKind(answer.kind) ? answer.kind : null;
   if (!sorted) return "no matching kind";
   // An app file is how many scams are delivered. When the headline names the disguise, that's the kind.
   // Likewise a pop-up that leads to a fake helpline.
   const vaguer: Kind[] = sorted === "apk" ? DISGUISES : sorted === "customer-care" ? ["popup-virus"] : [];
   const disguise = vaguer.find((k) => KIND_WORDS[k].test(page.title));
   const kind: Kind = disguise ?? sorted;
-  const quotes = realQuotes(answer.quotes, page.text, 2);
+  let quotes = realQuotes(answer.quotes, page.text, 2);
+  // When the model garbles its quotes but the headline names the scam, take the sentence that does too.
+  if (!quotes.length && KIND_WORDS[kind].test(page.title)) quotes = sentencesOn(kind, page).slice(0, 1);
   if (!quotes.length) return "its quotes aren't on the page";
   // A passing mention deep in the article isn't enough: the headline or the quoted sentences must name it.
   if (!KIND_WORDS[kind].test(`${page.title} ${quotes.join(" ")}`)) return `sorted as ${kind}, but neither the headline nor the quotes say so`;
