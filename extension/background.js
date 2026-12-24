@@ -18,10 +18,13 @@ function domainOf(url) {
   }
 }
 
+// Google's warnings may only be repeated until the time Google gives.
+const expired = (result) => Boolean(result.advisory?.expiresAt) && Date.parse(result.advisory.expiresAt) <= Date.now();
+
 async function check(domain, { apiUrl, anonKey }) {
   const key = `quick:${domain}`;
   const cached = (await chrome.storage.local.get(key))[key];
-  if (cached && Date.now() - cached.at < CACHE_HOURS * 3600_000) return cached.result;
+  if (cached && Date.now() - cached.at < CACHE_HOURS * 3600_000 && !expired(cached.result)) return cached.result;
   const response = await fetch(`${apiUrl.replace(/\/$/, "")}/functions/v1/site`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(anonKey ? { apikey: anonKey } : {}), ...(anonKey && anonKey.startsWith("eyJ") ? { authorization: `Bearer ${anonKey}` } : {}) },
@@ -34,7 +37,7 @@ async function check(domain, { apiUrl, anonKey }) {
 }
 
 // Runs inside the page: a bar across the top that the person can close.
-function showBanner(status, reason) {
+function showBanner(status, reason, advisory) {
   if (document.getElementById("trustek-shield-banner")) return;
   const bar = document.createElement("div");
   bar.id = "trustek-shield-banner";
@@ -43,8 +46,17 @@ function showBanner(status, reason) {
   const text = document.createElement("div");
   text.style.flex = "1";
   const title = document.createElement("strong");
-  title.textContent = status === "danger" ? "Trustek Shield: this site is dangerous. " : "Trustek Shield: be careful on this site. ";
+  title.textContent = status === "danger" ? "Trustek Shield: this site is likely dangerous. " : "Trustek Shield: be careful on this site. ";
   text.append(title, document.createTextNode(reason + " Don't enter passwords, OTPs or card details."));
+  if (advisory) {
+    const credit = document.createElement("a");
+    credit.href = advisory.url;
+    credit.target = "_blank";
+    credit.rel = "noreferrer noopener";
+    credit.textContent = advisory.text;
+    credit.style.cssText = "color:#fff;text-decoration:underline";
+    text.append(" ", credit);
+  }
   const close = document.createElement("button");
   close.textContent = "Close";
   close.style.cssText = "background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer";
@@ -68,5 +80,5 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
   await chrome.action.setBadgeBackgroundColor({ tabId, color: result.status === "danger" ? "#b91c1c" : "#d97706" });
   await chrome.action.setBadgeText({ tabId, text: "!" });
-  await chrome.scripting.executeScript({ target: { tabId }, func: showBanner, args: [result.status, result.reason] }).catch(() => undefined);
+  await chrome.scripting.executeScript({ target: { tabId }, func: showBanner, args: [result.status, result.reason, result.advisory ?? null] }).catch(() => undefined);
 });

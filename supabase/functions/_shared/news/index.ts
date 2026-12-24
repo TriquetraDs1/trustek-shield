@@ -156,7 +156,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
           ? Promise.resolve({ ok: [] as FactCheck[] })
           : Promise.resolve({ skipped: true as const }),
     searchWords.length >= 2
-      ? findCoverage(fetchFn, searchWords, domain, language === "hi" ? "hindi" : undefined).then((r) => ({ ok: r }), (error) => ({ error }))
+      ? findCoverage(fetchFn, deps.store, { texts: [article.title, ...claims], words: searchWords, ownDomain: domain, sourceLanguage: language === "hi" ? "hindi" : undefined }).then((r) => ({ ok: r }), (error) => ({ error }))
       : Promise.resolve({ noText: true as const }),
   ]);
 
@@ -168,6 +168,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
       factChecks = await semanticMatch(deps.embed, claims, factChecks, deps.store, language).catch(() => factChecks);
     }
     const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
+    const similar = factChecks.find((f) => f.close && f.ratingText);
     const negative = relevant.filter((f) => f.rating === "false" || f.rating === "misleading");
     if (negative.length) {
       const f = negative[0];
@@ -182,6 +183,8 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
       });
     } else if (relevant.length) {
       signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "ok", summary: `${relevant[0].publisher} checked a matching claim and rated it "${relevant[0].ratingText}".`, source: { name: relevant[0].publisher, url: relevant[0].url } });
+    } else if (similar) {
+      signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "info", summary: `None about this exact claim. ${similar.publisher} rated a similar one "${similar.ratingText}". Compare the two yourself.`, source: { name: similar.publisher, url: similar.url } });
     } else {
       signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "info", summary: factChecks.length ? "Found fact-checks on related topics, but none about this exact claim." : "No published fact-check found for these claims yet.", source: { name: "Google Fact Check Tools", url: "https://toolbox.google.com/factcheck/explorer" } });
     }
@@ -194,17 +197,21 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   let coverage: Coverage | null = null;
   if ("ok" in coverageResult) {
     coverage = coverageResult.ok;
-    const { independentSites: n, establishedSites: est } = coverage;
+    const { independentSites: n, establishedSites: est, since } = coverage;
+    // Our own index holds days, not months, and lags by up to half a day: finding nothing there proves little.
+    const missing = n <= 1 && !since;
     signals.push({
       id: "coverage",
       category: "reputation",
       label: "Reported elsewhere",
       source: { name: "GDELT global news index", url: "https://www.gdeltproject.org/" },
-      status: n >= 5 && est.length >= 2 ? "ok" : n <= 1 ? "warning" : "info",
-      weight: n <= 1 ? 20 : 0,
+      status: est.length >= 3 || (n >= 5 && est.length >= 2) ? "ok" : missing ? "warning" : "info",
+      weight: missing ? 20 : 0,
       summary:
         n === 0
-          ? "No other news site in the last three months reports a matching story."
+          ? since
+            ? `Not found among the headlines we've collected from Indian and major world outlets since ${since.slice(0, 10)}. The wider search didn't answer, so this isn't proof either way.`
+            : "No other news site in the last three months reports a matching story."
           : `${n} other site${n === 1 ? "" : "s"} reported a matching story${est.length ? `, including ${est.slice(0, 4).join(", ")}` : ", none of them established outlets"}.`,
       details: { searchedFor: coverage.query, firstSeen: coverage.firstSeen },
     });
@@ -238,10 +245,10 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   } else if (imitation) {
     verdict = "unverified";
     headline = "This site imitates a real news outlet. Don't trust or share it without checking the real outlet.";
-  } else if (coverage && ((coverage.independentSites >= 5 && coverage.establishedSites.length >= 2) || (outletInfo && coverage.independentSites >= 2))) {
+  } else if (coverage && (coverage.establishedSites.length >= 3 || (coverage.independentSites >= 5 && coverage.establishedSites.length >= 2) || (outletInfo && coverage.independentSites >= 2))) {
     verdict = "widely_reported";
     headline = outletInfo ? `Reported by ${outletInfo.name} and other outlets.` : "Several established outlets report this story.";
-  } else if (coverage && coverage.independentSites <= 1 && !outletInfo) {
+  } else if (coverage && coverage.independentSites <= 1 && !coverage.since && !outletInfo) {
     verdict = "unverified";
     headline = "We couldn't find this story anywhere else. Treat it as unconfirmed.";
   } else {

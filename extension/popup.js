@@ -1,7 +1,7 @@
 const LABELS = {
   coordinated: ["Signs of coordinated reviews", "bad"],
   some_warning_signs: ["Some warning signs", "warn"],
-  no_unusual_patterns: ["No unusual patterns", "ok"],
+  no_unusual_patterns: ["No unusual patterns (not a guarantee)", ""],
   too_little: ["Too little to judge", ""],
   job_scam: ["Job scam", "bad"],
 };
@@ -40,7 +40,7 @@ button.addEventListener("click", async () => {
     const [label, tone] = LABELS[report.verdict] || [report.verdict, ""];
     const rating =
       report.rating.average != null
-        ? `Rating ${report.rating.average}${report.rating.adjusted != null && report.rating.adjusted !== report.rating.average ? ` → ${report.rating.adjusted} without ${report.counts.flagged} suspicious` : ""}`
+        ? `Rating ${report.rating.average}${report.rating.adjusted != null && report.rating.adjusted !== report.rating.average ? `, or ${report.rating.adjusted} without ${report.counts.flagged} suspicious` : ""}`
         : "";
     const findings = report.signals.filter((s) => s.status === "danger" || s.status === "warning").slice(0, 5);
     show([
@@ -67,5 +67,5 @@ button.addEventListener("click", async () => {
   const stored = await chrome.storage.session.get(`tab:${tab.id}`).catch(() => ({}));
   const result = stored[`tab:${tab.id}`];
   if (!result) line.textContent = "No result for this page yet.";
-  else line.textContent = result.status === "ok" ? `✓ ${result.domain}: not on any list we check.` : `${result.status === "danger" ? "⛔" : "⚠️"} ${result.domain}: ${result.reason}`;
+  else line.textContent = result.status === "ok" ? `${result.domain} is not on any list we check. That doesn't prove it's safe.` : `${result.status === "danger" ? "Danger." : "Warning."} ${result.domain}: ${result.reason}${result.advisory ? ` ${result.advisory.text}.` : ""}`;
 })();

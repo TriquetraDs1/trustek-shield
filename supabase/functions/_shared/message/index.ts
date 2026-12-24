@@ -2,15 +2,16 @@ import { UserError } from "../errors.ts";
 import { jobScamSignal } from "../reviews/jobscam.ts";
 import { runScan } from "../scan/index.ts";
 import { analyzeText, extractLinks } from "../scan/text.ts";
-import type { ScanDeps, ScanEnv, Signal, Verdict } from "../scan/types.ts";
+import type { ScanDeps, ScanEnv, Signal, Verdict, ScanReport } from "../scan/types.ts";
 import { emailHeaderSignals, parseEmail } from "./email.ts";
 import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, upiSignals, type PhoneInfo } from "./identifiers.ts";
-import { scamTypes, scamTypeSignal } from "./scamtypes.ts";
+import { readFacts } from "./facts.ts";
+import { matchScams, scamTypeSignal } from "./scamtypes.ts";
 import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
 
 export type { MessageReport, MessageKind } from "./types.ts";
 
-export const MESSAGE_CHECKER_VERSION = "1.0.0";
+export const MESSAGE_CHECKER_VERSION = "2.0.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {
@@ -33,7 +34,7 @@ export function scoreMessage(signals: Signal[], links: LinkResult[]): { verdict:
 const HEADLINES: Record<Verdict, string> = {
   dangerous: "Very likely a scam. Don't reply, click, call back or pay.",
   suspicious: "Suspicious. This has warning signs of a scam.",
-  no_red_flags: "No red flags found.",
+  no_red_flags: "No red flags found. This is not a guarantee.",
   incomplete: "Couldn't check this.",
 };
 
@@ -97,12 +98,17 @@ async function identifierSignals(phones: PhoneInfo[], upis: string[], deps: Mess
   return { signals, identifiers };
 }
 
+function linkResult(report: ScanReport): LinkResult {
+  const advisory = report.signals.find((s) => s.advisory)?.advisory;
+  return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline, ...(advisory ? { advisory } : {}) };
+}
+
 async function checkLinks(urls: string[], env: ScanEnv, deps: MessageDeps): Promise<LinkResult[]> {
   const results = await Promise.all(
     urls.slice(0, MAX_LINKS).map(async (url): Promise<LinkResult | null> => {
       try {
         const report = await runScan(url, env, deps);
-        return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline };
+        return linkResult(report);
       } catch {
         return null;
       }
@@ -112,11 +118,27 @@ async function checkLinks(urls: string[], env: ScanEnv, deps: MessageDeps): Prom
 }
 
 function textSignals(text: string): { signals: Signal[]; types: string[] } {
-  const types = scamTypes(text);
-  const signals: Signal[] = types.slice(0, 2).map(scamTypeSignal);
+  const facts = readFacts(text);
+  const matches = matchScams(text, facts);
+  const signals: Signal[] = matches.slice(0, 2).map(scamTypeSignal);
   const job = jobScamSignal(text);
-  if (job && !types.some((t) => t.id === "job-task")) signals.push(job);
-  for (const finding of analyzeText(text)) {
+  if (job && !matches.some((m) => m.type.id === "job-task")) signals.push(job);
+  if (facts.callForwarding) {
+    signals.push({ id: "call-forwarding", category: "content", label: "Asks you to forward your calls", status: "danger", weight: 85, summary: "Dialling this code sends your calls, and the OTPs read out on them, to the scammer. If you already dialled it, dial ##002# to cancel." });
+  }
+  if (facts.remoteApp && matches.length) {
+    signals.push({ id: "remote-app", category: "content", label: "Asks you to install a screen-sharing app", status: "danger", weight: 75, summary: "Apps like AnyDesk or TeamViewer let the caller see your screen, OTPs and bank app. No bank or company needs this to help you." });
+  }
+  if (facts.asksSecret) {
+    signals.push({ id: "asks-secret", category: "content", label: "Asks for an OTP, PIN or card number", status: "danger", weight: 55, summary: "No bank, company or government office ever asks for these. Whoever has them can take your money." });
+  }
+  if (facts.company && facts.unknownLinks.length && !facts.realLinks.length) {
+    // Real companies do use short links, so this alone is only a note unless the message also pushes the reader.
+    signals.push({ id: "link-not-company", category: "address", label: "Link isn't the company's own site", status: "warning", weight: /\b(click|tap|claim|verify|secure|pay now|update|re-?activate|overdue|expir\w*|kare\w*|jay\w*|bhari\w*)\b/.test(facts.words) ? 35 : 20, summary: "The message names a company, but its link doesn't go to an address we know belongs to that company. Open the company's app or type its address yourself." });
+  }
+  for (const finding of analyzeText(facts.words)) {
+    // Covered by the signal above, and mentioning an OTP isn't asking for one.
+    if (finding.id === "credential-request") continue;
     signals.push({
       id: `text-${finding.id}`,
       category: "content",
@@ -126,7 +148,7 @@ function textSignals(text: string): { signals: Signal[]; types: string[] } {
       summary: `Found: "${finding.matches.join('", "')}".`,
     });
   }
-  return { signals, types: types.map((t) => t.id).concat(job && !types.length ? ["job-task"] : []) };
+  return { signals, types: matches.map((m) => m.type.id).concat(job && !matches.length ? ["job-task"] : []) };
 }
 
 function finish(kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[]): MessageReport {
@@ -136,10 +158,11 @@ function finish(kind: MessageKind, started: number, now: Date, signals: Signal[]
       signals.unshift({
         id: "link-check",
         category: "address",
-        label: link.verdict === "dangerous" ? "Dangerous link" : "Suspicious link",
+        label: link.verdict === "dangerous" ? "Likely dangerous link" : "Suspicious link",
         status: link.verdict === "dangerous" ? "danger" : "warning",
         weight: link.riskScore,
         summary: `${link.url}: ${link.headline}`,
+        ...(link.advisory ? { advisory: link.advisory } : {}),
       });
     }
   }
@@ -212,7 +235,7 @@ export async function runAutoCheck(input: string, env: ScanEnv, deps: MessageDep
       summary: report.summary ?? [],
       signals: [],
       scamTypes: [],
-      links: [{ url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline }],
+      links: [linkResult(report)],
       identifiers: [],
       website: report,
       checkedAt: report.checkedAt,

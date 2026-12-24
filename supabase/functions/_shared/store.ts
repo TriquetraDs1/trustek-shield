@@ -4,6 +4,7 @@
  * The tables and functions it calls are defined in supabase/migrations.
  */
 import type { FetchLike } from "./scan/types.ts";
+import type { Headline } from "./news/headlines.ts";
 
 export type BlockStatus = "pending" | "confirmed" | "rejected";
 export type BlockSource = "community" | "ct_log" | "manual";
@@ -129,9 +130,37 @@ export interface KnownScam {
   reached: boolean;
 }
 
+export type ScamCategory = "phishing" | "scam" | "fraud" | "betting";
+
+/** An address seen on a public list today, saved by the daily agent without opening the page. */
+export interface ListedScam {
+  host: string;
+  name: string;
+  source: string;
+  category: ScamCategory;
+}
+
+/** One bulk-scanned site. No label: being on the list doesn't make a site safe or a scam. */
+export interface SiteScan {
+  host: string;
+  country: string;
+  /** Sort of site: bank, government, education, shop... (scripts/agent/india/sites.ts) */
+  kind: string;
+  source: string;
+  verdict: string;
+  risk_score: number;
+  /** What the server answered with. 400 and up means the page itself couldn't be read. */
+  http_status: number;
+  signals: Record<string, string>;
+  scanner_version: string;
+  scanned_at: string;
+}
+
 export interface KnownScamMatch {
   host: string;
   source: string;
+  /** Missing on rows saved before categories existed; treat as phishing. */
+  category?: ScamCategory;
   first_seen: string;
   /** 1 for the same address, lower for a similar name. */
   similarity: number;
@@ -140,6 +169,27 @@ export interface KnownScamMatch {
 export interface Store {
   /** Remember scam addresses from public lists. Ones already saved keep their first-seen date. */
   saveKnownScams(rows: KnownScam[]): Promise<void>;
+  /** Add or refresh addresses from today's lists (updates category, source and last seen). */
+  listKnownScams(rows: ListedScam[]): Promise<void>;
+  /** Forget addresses no list has shown for keepDays, then the oldest above maxRows. Returns rows left. */
+  pruneKnownScams(keepDays: number, maxRows: number): Promise<number>;
+  /** Delete agent-collected training samples older than keepDays. Returns how many went. */
+  pruneAgentSamples(keepDays: number): Promise<number>;
+  /** Every saved address (for the daily agent; up to 500,000). */
+  allKnownScamHosts(): Promise<Set<string>>;
+  /** Save bulk scans. A site scanned again replaces its earlier row. */
+  saveSiteScans(rows: SiteScan[]): Promise<void>;
+  siteScanCount(country: string): Promise<number>;
+  /** Save recent news headlines. Ones already saved are left alone. */
+  saveHeadlines(rows: Headline[]): Promise<void>;
+  /** Headlines sharing at least minShared words with these, best first (up to 100). */
+  matchHeadlines(words: string[], minShared: number): Promise<Headline[]>;
+  /** When the oldest and newest saved headlines were seen, or null when there are none. */
+  headlineRange(): Promise<{ oldest: string; newest: string } | null>;
+  /** Delete headlines older than keepDays, then the oldest above maxRows. Returns rows left. */
+  pruneHeadlines(keepDays: number, maxRows: number): Promise<number>;
+  /** Size of the whole database in bytes. The free plan stops accepting writes at 500 MB. */
+  databaseSize(): Promise<number>;
   /** Which of these hosts are already saved. */
   knownScamHosts(hosts: string[]): Promise<Set<string>>;
   /** The same address, or the closest name above the limit. */
@@ -228,6 +278,23 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
 
   return {
     saveKnownScams: (rows) => (rows.length ? insert("known_scams?on_conflict=host", rows, "ignore").then(() => undefined) : Promise.resolve()),
+    listKnownScams: (rows) => {
+      const now = new Date().toISOString();
+      return rows.length ? insert("known_scams?on_conflict=host", rows.map((row) => ({ ...row, last_seen: now })), "merge").then(() => undefined) : Promise.resolve();
+    },
+    pruneKnownScams: async (keepDays, maxRows) => Number(await rpc<number>("prune_known_scams", { keep_days: keepDays, max_rows: maxRows })),
+    allKnownScamHosts: async () => new Set((await pages<{ host: string }>("/known_scams?select=host&order=host", 500000)).map((r) => r.host)),
+    pruneAgentSamples: async (keepDays) => Number(await rpc<number>("prune_agent_samples", { keep_days: keepDays })),
+    saveSiteScans: (rows) => (rows.length ? insert("site_scans?on_conflict=host", rows, "merge").then(() => undefined) : Promise.resolve()),
+    siteScanCount: (country) => count(`/site_scans?select=host&country=eq.${encodeURIComponent(country)}`),
+    saveHeadlines: (rows) => (rows.length ? insert("headlines?on_conflict=url", rows, "ignore").then(() => undefined) : Promise.resolve()),
+    matchHeadlines: (words, minShared) => rpc<Headline[]>("match_headlines", { query_words: words, min_shared: minShared }),
+    headlineRange: async () => {
+      const [oldest, newest] = await Promise.all(["asc", "desc"].map((order) => call<Array<{ seen: string }>>(`/headlines?select=seen&order=seen.${order}&limit=1`)));
+      return oldest[0] && newest[0] ? { oldest: oldest[0].seen, newest: newest[0].seen } : null;
+    },
+    pruneHeadlines: async (keepDays, maxRows) => Number(await rpc<number>("prune_headlines", { keep_days: keepDays, max_rows: maxRows })),
+    databaseSize: () => rpc<number>("database_size", {}),
     knownScamHosts: async (hosts) => {
       const found = new Set<string>();
       for (let i = 0; i < hosts.length; i += 100) {
@@ -350,7 +417,9 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     scamStats: new Map<string, number>(),
     brands: new Map<string, BrandWatch>(),
     brandAlerts: [] as BrandAlert[],
-    knownScams: [] as Array<KnownScam & { first_seen: string }>,
+    siteScans: new Map<string, SiteScan>(),
+    headlines: new Map<string, Headline>(),
+    knownScams: [] as Array<KnownScam & { first_seen: string; last_seen?: string; category?: ListedScam["category"] }>,
   };
   const trigrams = (text: string) => new Set(text.split(/[^a-z0-9]+/).filter(Boolean).flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
   const cosine = (a: number[], b: number[]) => {
@@ -366,13 +435,52 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     saveKnownScams: async (rows) => {
       for (const row of rows) if (!state.knownScams.some((k) => k.host === row.host)) state.knownScams.push({ ...row, first_seen: new Date().toISOString() });
     },
+    listKnownScams: async (rows) => {
+      const now = new Date().toISOString();
+      for (const row of rows) {
+        const existing = state.knownScams.find((k) => k.host === row.host);
+        if (existing) Object.assign(existing, row, { last_seen: now });
+        else state.knownScams.push({ ...row, reached: false, first_seen: now, last_seen: now });
+      }
+    },
+    pruneKnownScams: async (keepDays, maxRows) => {
+      const cutoff = Date.now() - keepDays * 864e5;
+      state.knownScams = state.knownScams.filter((k) => new Date(k.last_seen ?? k.first_seen).getTime() >= cutoff);
+      state.knownScams.sort((a, b) => (b.last_seen ?? b.first_seen).localeCompare(a.last_seen ?? a.first_seen));
+      state.knownScams.length = Math.min(state.knownScams.length, maxRows);
+      return state.knownScams.length;
+    },
+    pruneAgentSamples: async () => 0,
+    allKnownScamHosts: async () => new Set(state.knownScams.map((k) => k.host)),
+    saveSiteScans: async (rows) => rows.forEach((row) => state.siteScans.set(row.host, row)),
+    siteScanCount: async (country) => [...state.siteScans.values()].filter((r) => r.country === country).length,
+    saveHeadlines: async (rows) => rows.forEach((row) => state.headlines.has(row.url) || state.headlines.set(row.url, row)),
+    matchHeadlines: async (words, minShared) =>
+      [...state.headlines.values()]
+        .map((row) => ({ row, shared: row.words.filter((w) => words.includes(w)).length }))
+        .filter(({ shared }) => shared >= minShared)
+        .sort((a, b) => b.shared - a.shared || b.row.seen.localeCompare(a.row.seen))
+        .slice(0, 100)
+        .map(({ row }) => row),
+    headlineRange: async () => {
+      const seen = [...state.headlines.values()].map((row) => row.seen).sort();
+      return seen.length ? { oldest: seen[0], newest: seen[seen.length - 1] } : null;
+    },
+    pruneHeadlines: async (keepDays, maxRows) => {
+      const cutoff = new Date(Date.now() - keepDays * 864e5).toISOString();
+      const kept = [...state.headlines.values()].filter((row) => row.seen >= cutoff).sort((a, b) => b.seen.localeCompare(a.seen)).slice(0, maxRows);
+      state.headlines = new Map(kept.map((row) => [row.url, row]));
+      return kept.length;
+    },
+    databaseSize: async () => 0,
     knownScamHosts: async (hosts) => new Set(hosts.filter((h) => state.knownScams.some((k) => k.host === h))),
     matchKnownScam: async (host, name, minSimilarity) => {
       const mine = trigrams(name);
       const scored = state.knownScams.map((k) => {
         const theirs = trigrams(k.name);
         const shared = [...mine].filter((t) => theirs.has(t)).length;
-        return { host: k.host, source: k.source, first_seen: k.first_seen, similarity: k.host === host ? 1 : name.length >= 10 ? shared / (mine.size + theirs.size - shared || 1) : 0 };
+        const similar = name.length >= 10 && k.category !== "betting" ? shared / (mine.size + theirs.size - shared || 1) : 0;
+        return { host: k.host, source: k.source, category: k.category ?? "phishing", first_seen: k.first_seen, similarity: k.host === host ? 1 : similar };
       });
       return scored.filter((k) => k.similarity >= minSimilarity).sort((a, b) => b.similarity - a.similarity)[0] ?? null;
     },

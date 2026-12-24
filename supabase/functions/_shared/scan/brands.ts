@@ -29,6 +29,7 @@ export const BRANDS: Brand[] = [
   { name: "Netflix", keyword: "netflix", domains: ["netflix.com"] },
   { name: "Facebook", keyword: "facebook", domains: ["facebook.com", "fb.com", "fb.me", "meta.com"] },
   { name: "Instagram", keyword: "instagram", domains: ["instagram.com"] },
+  { name: "Snapchat", keyword: "snapchat", domains: ["snapchat.com", "snap.com"] },
   { name: "WhatsApp", keyword: "whatsapp", domains: ["whatsapp.com", "wa.me"] },
   { name: "Telegram", keyword: "telegram", domains: ["telegram.org", "t.me"] },
   { name: "LinkedIn", keyword: "linkedin", domains: ["linkedin.com", "lnkd.in"] },
@@ -71,6 +72,9 @@ export const BRANDS: Brand[] = [
   { name: "IRCTC", keyword: "irctc", domains: ["irctc.co.in"] },
   { name: "Income Tax India", keyword: "incometax", domains: ["incometax.gov.in", "incometaxindia.gov.in"] },
   { name: "India Post", keyword: "indiapost", domains: ["indiapost.gov.in"] },
+  { name: "Blue Dart", keyword: "bluedart", domains: ["bluedart.com"] },
+  { name: "Delhivery", keyword: "delhivery", domains: ["delhivery.com"] },
+  { name: "Mahadiscom (MSEDCL)", keyword: "mahadiscom", domains: ["mahadiscom.in"] },
   { name: "Aadhaar / UIDAI", keyword: "uidai", domains: ["uidai.gov.in"] },
 ];
 

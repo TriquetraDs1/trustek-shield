@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { sendFeedback } from "@/lib/scan/client";
@@ -82,14 +81,14 @@ export function ReportFeedback({ tool, subject, verdict, version, signals = [] }
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-4 print:hidden">
+    <div className="space-y-3 border-t border-border pt-4 print:hidden">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm font-medium">Was this result right?</p>
+        <p className="font-semibold">Was this result right?</p>
         <Button size="sm" variant="outline" onClick={() => void submit("right")} aria-pressed={answer === "right"}>
-          <ThumbsUp className="mr-2 h-4 w-4" /> Yes
+          Yes
         </Button>
         <Button size="sm" variant="outline" onClick={() => setAnswer("wrong")} aria-pressed={answer === "wrong"}>
-          <ThumbsDown className="mr-2 h-4 w-4" /> No
+          No
         </Button>
       </div>
       {answer === "wrong" && (

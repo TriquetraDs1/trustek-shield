@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { AlertTriangle, ArrowRight, Shield, Smartphone } from 'lucide-react';
-import { ThemeToggle } from '@/components/ThemeToggle';
-import { SiteFooter } from '@/components/layout/SiteFooter';
-import { tools } from '@/lib/tools';
-import { LanguageToggle, useLanguage } from '@/lib/i18n';
-import { clearActivity, loadActivity, loadWatchlist, recheckWatchlist, saveWatchlist, type ActivityEntry, type WatchEntry } from '@/lib/scan/client';
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { PageShell } from "@/components/layout/PageShell";
+import { SectionTitle } from "@/components/report/SectionTitle";
+import { useLanguage } from "@/lib/i18n";
+import { TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
+import { clearActivity, loadActivity, loadWatchlist, recheckWatchlist, saveWatchlist, type ActivityEntry, type WatchEntry } from "@/lib/scan/client";
+import { tools } from "@/lib/tools";
 
 const TOOL_PATH: Record<ActivityEntry['tool'], string> = {
   website: '/tools/website-scanner',
@@ -14,16 +13,17 @@ const TOOL_PATH: Record<ActivityEntry['tool'], string> = {
   reviews: '/tools/review-analyzer',
   message: '/tools/message-check',
 };
+const TOOL_NAME: Record<ActivityEntry["tool"], string> = { website: "Website", news: "News", reviews: "Reviews", message: "Message" };
 const VERDICT_TONE: Record<string, string> = {
-  dangerous: 'text-destructive dark:text-red-400',
-  suspicious: 'text-highlight',
-  rated_false: 'text-destructive dark:text-red-400',
-  job_scam: 'text-destructive dark:text-red-400',
-  coordinated: 'text-highlight',
+  dangerous: TONE_TEXT.danger,
+  suspicious: TONE_TEXT.warn,
+  rated_false: TONE_TEXT.danger,
+  job_scam: TONE_TEXT.danger,
+  coordinated: TONE_TEXT.warn,
 };
 
 const Dashboard = () => {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [activity, setActivity] = useState<ActivityEntry[]>(loadActivity);
   const [watchlist, setWatchlist] = useState<WatchEntry[]>(loadWatchlist);
   const [rechecking, setRechecking] = useState(false);
@@ -43,115 +43,77 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="border-b border-border">
-        <div className="container mx-auto flex items-center justify-between px-4 py-4">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
-            <Shield className="h-5 w-5 text-primary" />
-            Trustek Shield
-          </Link>
-          <div className="flex items-center gap-2">
-            <LanguageToggle />
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
-      <main className="container mx-auto max-w-4xl flex-1 px-4 py-12">
-        <h1 className="text-3xl font-semibold tracking-tight">{t('dash.title')}</h1>
-        <p className="mt-2 text-muted-foreground">{t('dash.pick')}</p>
-
-        <ul className="mt-10 divide-y divide-border rounded-lg border border-border bg-card">
-          {tools.map((tool) => (
-            <li key={tool.slug}>
-              <Link
-                to={`/tools/${tool.slug}`}
-                className="group flex items-center gap-4 p-5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-              >
-                <tool.icon className={`h-5 w-5 shrink-0 ${tool.color}`} />
-                <div className="flex-1">
-                  <h2 className="font-medium">{tool.title}</h2>
-                  <p className="text-sm text-muted-foreground">{tool.description}</p>
-                </div>
-                <span className="hidden rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary sm:inline">Beta</span>
-                <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-              </Link>
-            </li>
-          ))}
-          <li>
-            <Link to="/simple" className="group flex items-center gap-4 p-5 transition-colors hover:bg-muted/50">
-              <Smartphone className="h-5 w-5 shrink-0 text-highlight" />
-              <div className="flex-1">
-                <h2 className="font-medium">{t('nav.simple')}</h2>
-                <p className="text-sm text-muted-foreground">One box for anything, big text, Hindi or English. Good for parents. Install it on a phone from the browser menu.</p>
-              </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    <PageShell title={t("dash.title")}>
+      <h1>{t("dash.title")}</h1>
+      <ul className="mt-6 space-y-5">
+        {tools.map((tool) => (
+          <li key={tool.slug}>
+            <Link to={`/tools/${tool.slug}`} className="font-display text-xl font-bold text-primary underline underline-offset-4 hover:no-underline">
+              {lang === "hi" ? tool.titleHi : tool.title}
             </Link>
+            <p>{lang === "hi" ? tool.descriptionHi : tool.description}</p>
           </li>
-        </ul>
+        ))}
+      </ul>
 
-        <section className="mt-12">
-          <h2 className="border-b border-border pb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            {t('dash.watch')} {rechecking && <span className="font-normal normal-case">(rechecking…)</span>}
-          </h2>
-          {watchlist.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">{t('dash.watchEmpty')}</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {watchlist.map((w) => (
-                <li key={w.url} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <Link to={`/tools/website-scanner?url=${encodeURIComponent(w.url)}`} className="truncate font-mono hover:underline">
-                    {w.url}
-                  </Link>
-                  <span className="flex items-center gap-3">
-                    {w.changedFrom && (
-                      <span className="inline-flex items-center gap-1 text-xs text-destructive dark:text-red-400">
-                        <AlertTriangle className="h-3 w-3" /> {t('dash.changed')}
-                      </span>
-                    )}
-                    <span className={`text-xs ${VERDICT_TONE[w.verdict] ?? 'text-muted-foreground'}`}>
-                      {t(`verdict.${w.verdict}`)} · {new Date(w.checkedAt).toLocaleDateString()}
-                    </span>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => unwatch(w.url)}>
-                      Remove
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      <section className="mt-12">
+        <SectionTitle>{t("dash.watch")}</SectionTitle>
+        {rechecking && <p className="py-3 text-muted-foreground">Checking them again…</p>}
+        {watchlist.length === 0 ? (
+          <p className="py-3 text-muted-foreground">{t("dash.watchEmpty")}</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {watchlist.map((w) => (
+              <li key={w.url} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                <Link to={`/tools/website-scanner?url=${encodeURIComponent(w.url)}`} className="min-w-0 break-all underline hover:no-underline">
+                  {w.url}
+                </Link>
+                <span className="flex flex-wrap items-baseline gap-x-4 text-sm">
+                  {w.changedFrom && <span className="font-semibold text-destructive">{t("dash.changed")}</span>}
+                  <span className={TONE_TEXT[VERDICT_STYLES[w.verdict]?.tone ?? "unknown"]}>{t(`verdict.${w.verdict}`)}</span>
+                  <span className="text-muted-foreground">{new Date(w.checkedAt).toLocaleDateString()}</span>
+                  <button type="button" className="underline hover:no-underline" onClick={() => unwatch(w.url)} aria-label={`Stop watching ${w.url}`}>
+                    Remove
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-        <section className="mt-12">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{t('dash.history')}</h2>
-            {activity.length > 0 && (
-              <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => { clearActivity(); setActivity([]); }}>
-                {t('dash.clear')}
-              </button>
-            )}
-          </div>
-          {activity.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">{t('dash.historyEmpty')}</p>
-          ) : (
+      <section className="mt-12">
+        <SectionTitle>{t("dash.history")}</SectionTitle>
+        {activity.length === 0 ? (
+          <p className="py-3 text-muted-foreground">{t("dash.historyEmpty")}</p>
+        ) : (
+          <>
             <ul className="divide-y divide-border">
               {activity.slice(0, 20).map((a) => (
-                <li key={`${a.tool}-${a.subject}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <Link to={TOOL_PATH[a.tool]} className="min-w-0 flex-1 truncate hover:underline">
-                    <span className="mr-2 text-xs uppercase text-muted-foreground">{a.tool}</span>
+                <li key={`${a.tool}-${a.subject}`} className="py-3">
+                  <Link to={TOOL_PATH[a.tool]} className="block truncate underline hover:no-underline">
                     {a.subject}
                   </Link>
-                  <span className={`text-xs ${VERDICT_TONE[a.verdict] ?? 'text-muted-foreground'}`}>
-                    {a.verdictLabel} · {new Date(a.checkedAt).toLocaleDateString()}
-                  </span>
+                  <p className="text-sm text-muted-foreground">
+                    {TOOL_NAME[a.tool]}, {new Date(a.checkedAt).toLocaleDateString()}: <span className={VERDICT_TONE[a.verdict] ?? ""}>{a.verdictLabel}</span>
+                  </p>
                 </li>
               ))}
             </ul>
-          )}
-        </section>
-      </main>
-      <SiteFooter />
-    </div>
+            <button
+              type="button"
+              className="mt-2 underline hover:no-underline"
+              onClick={() => {
+                clearActivity();
+                setActivity([]);
+              }}
+            >
+              {t("dash.clear")}
+            </button>
+          </>
+        )}
+      </section>
+    </PageShell>
   );
 };
 

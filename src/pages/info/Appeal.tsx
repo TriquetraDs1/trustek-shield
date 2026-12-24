@@ -1,5 +1,4 @@
 import { FormEvent, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { PageShell, Prose } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,14 +25,14 @@ export default function Appeal() {
   return (
     <PageShell title="Appeal a result">
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Was your site flagged wrongly?</h1>
+        <h1>Was your site flagged wrongly?</h1>
         <p>
           Automated checks make mistakes, and we'd rather fix them quickly. Tell us which site and why the result is wrong. A person reviews every appeal, usually
           within 3 working days. If your site was on our blocklist and the appeal is accepted, it's removed.
         </p>
       </Prose>
       {state === "sent" ? (
-        <p className="mt-8 rounded-lg border border-border p-5">Thanks, we've got your appeal and will reply to the contact you gave.</p>
+        <p className="mt-8 font-semibold">Thanks, we've got your appeal and will reply to the contact you gave.</p>
       ) : (
         <form onSubmit={submit} className="mt-8 space-y-4">
           <div className="space-y-1">
@@ -49,7 +48,7 @@ export default function Appeal() {
             <Textarea id="ap-note" name="note" rows={5} maxLength={1000} placeholder="For example: we're a registered business since 2015, the domain is new because we moved from our old one…" />
           </div>
           <Button type="submit" disabled={state === "sending"}>
-            {state === "sending" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Send appeal
+            {state === "sending" ? "Sending…" : "Send appeal"}
           </Button>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         </form>

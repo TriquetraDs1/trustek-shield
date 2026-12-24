@@ -1,0 +1,47 @@
+name: Whole check
+
+# On demand: how much Website check catches with every part switched on, and what it wrongly flags.
+on:
+  workflow_dispatch:
+    inputs:
+      phish:
+        description: Scam links to test (each uses the live site's daily Google lookups)
+        default: "300"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get the saved scan of real Indian sites
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: indian-sites
+          run-id: 51364245310
+          github-token: ${{ github.token }}
+          path: real
+      - name: Compare with the version on main
+        run: |
+          git fetch --depth 1 origin main
+          git worktree add ../before FETCH_HEAD
+          ln -s "$PWD/node_modules" ../before/node_modules
+          npx tsx scripts/eval/compare-versions.ts ../before real/indian-sites.json
+      - name: Measure
+        env:
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
+          SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          USE_MODEL: ${{ vars.USE_MODEL }}
+        run: npx tsx scripts/eval/whole-check.ts --phish "${{ inputs.phish || '300' }}" --real real/indian-sites.json

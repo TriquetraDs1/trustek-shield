@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { semanticRelevance, wordOverlap } from "../../supabase/functions/_shared/news/semantic.ts";
+import { matchScore, SEMANTIC_MATCH, semanticRelevance, wordOverlap } from "../../supabase/functions/_shared/news/semantic.ts";
 import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
 import { runReviewCheck } from "../../supabase/functions/_shared/reviews/index.ts";
 import { readsLikeAi } from "../../supabase/functions/_shared/reviews/ai-text.ts";
@@ -8,6 +8,7 @@ import { detectLanguage, parseFeed } from "../../scripts/lib/claimreview.ts";
 import { fromFeedback } from "../../scripts/train/train-review-model.ts";
 
 describe("claim matching rule", () => {
+  const url = "https://example.org/fact-check/1";
   it("needs shared content words, not just similar meaning", () => {
     const a = "Video shows PM Modi pushing away CM Yogi Adityanath";
     const b = "PM Narendra Modi pushed Yogi Adityanath away, viral video";
@@ -15,9 +16,20 @@ describe("claim matching rule", () => {
     expect(wordOverlap(a, b)).toBeGreaterThan(0.5);
     expect(wordOverlap(a, c)).toBe(0);
     // A similarity of 0.93 alone (common between different claims about one person) isn't a match...
-    expect(semanticRelevance(0.93, 0.3)).toBeLessThan(0.5);
+    expect(matchScore(0.93, a, { claim: c, url })).toBeLessThan(SEMANTIC_MATCH);
+    expect(semanticRelevance(matchScore(0.93, a, { claim: c, url }))).toBeLessThan(0.5);
     // ...but the same similarity with most words shared is.
-    expect(semanticRelevance(0.93, 0.8)).toBeGreaterThanOrEqual(0.5);
+    expect(semanticRelevance(matchScore(0.93, a, { claim: b, url }))).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it("reads the fact-check's web address for words its claim leaves out", () => {
+    const pasted = "Birds behaving strangely before the Turkey earthquake";
+    const claim = "Birds circling before the disaster";
+    const named = "https://example.org/fact-check/birds-strangely-turkey-earthquake-fake";
+    expect(matchScore(0.93, pasted, { claim, url: named })).toBeGreaterThan(matchScore(0.93, pasted, { claim, url }));
+    // The word "fact-check" in an address is no evidence, and a broken address doesn't stop the check.
+    expect(matchScore(0.9, "Fake fact check news", { claim, url: named })).toBeCloseTo(0.9);
+    expect(matchScore(0.9, pasted, { claim, url: "https://example.org/%E0%A4" })).toBeGreaterThan(0.9);
   });
 
   it("understands ratings beyond plain true and false", () => {
@@ -123,5 +135,21 @@ describe("training data licences", () => {
       { ...base, input: "c", source: "agent: Phishing.Database" },
     ]);
     expect(rows.map((r) => r.key)).toEqual(["c"]);
+  });
+});
+
+describe("collection quirks", () => {
+  it("keeps typed-http and page-status signals out of the scoring model by default", async () => {
+    const { fit } = await import("../../scripts/train/train-website-model");
+    const rows = Array.from({ length: 400 }, (_, i) => ({
+      key: `site${i}.example`,
+      signals: (i % 2 ? { "no-https": "warning", "http-status": "info", "domain-age": "warning" } : { "domain-age": "ok" }) as Record<string, string>,
+      riskScore: i % 2 ? 40 : 5,
+      ruleFlagged: false,
+      y: (i % 2) as 0 | 1,
+    }));
+    const { model } = fit(rows, null);
+    expect(model.features.some((f) => f.startsWith("no-https") || f.startsWith("http-status"))).toBe(false);
+    expect(model.features).toContain("domain-age:warning");
   });
 });

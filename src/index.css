@@ -2,78 +2,79 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme colors, as HSL channels used by tailwind.config.ts. */
-
+/*
+ * Theme colours, as HSL channels used by tailwind.config.ts.
+ * Ink blue leads, marigold is the accent. Red, orange and green only ever mean something in a result.
+ */
 @layer base {
   :root {
-    --background: 220 30% 96%;
-    --foreground: 220 20% 10%;
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 226 30% 13%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 20% 10%;
+    --card-foreground: 226 30% 13%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 20% 10%;
-
-    --primary: 215 80% 35%;
+    --primary: 226 66% 34%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 195 100% 50%;
-    --secondary-foreground: 220 20% 10%;
+    /* The full-width blue on the home page. */
+    --band: 226 66% 30%;
+    --band-foreground: 0 0% 100%;
 
-    --muted: 220 20% 92%;
-    --muted-foreground: 220 10% 45%;
+    --muted: 225 28% 95%;
+    --muted-foreground: 226 14% 36%;
 
-    --accent: 195 100% 50%;
-    --accent-foreground: 220 20% 10%;
-
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 4 74% 42%;
     --destructive-foreground: 0 0% 100%;
+    --danger-band: 4 74% 42%;
 
-    --border: 220 20% 85%;
-    --input: 220 20% 90%;
-    --ring: 215 80% 35%;
+    /* Warning text. The fill behind a "Suspicious" result is marigold. */
+    --highlight: 28 92% 32%;
+    --marigold: 41 96% 53%;
+    --marigold-foreground: 226 40% 11%;
 
-    /* Third brand color: a warm amber used sparingly for emphasis next to the blue. */
-    --highlight: 28 92% 38%;
-    --highlight-foreground: 30 40% 10%;
+    --ok: 152 70% 25%;
+    --ok-foreground: 0 0% 100%;
 
-    --radius: 0.5rem;
-    
+    --border: 225 18% 82%;
+    --input: 226 14% 46%;
+    --ring: 226 66% 34%;
+
+    --radius: 4px;
   }
 
   .dark {
-    --background: 220 40% 8%;
-    --foreground: 0 0% 95%;
+    color-scheme: dark;
+    --background: 228 20% 9%;
+    --foreground: 225 20% 93%;
 
-    --card: 220 35% 12%;
-    --card-foreground: 0 0% 95%;
+    --card: 228 18% 12%;
+    --card-foreground: 225 20% 93%;
 
-    --popover: 220 35% 12%;
-    --popover-foreground: 0 0% 95%;
+    --primary: 222 90% 76%;
+    --primary-foreground: 228 40% 10%;
 
-    --primary: 205 90% 62%;
-    --primary-foreground: 220 40% 8%;
+    --band: 226 50% 22%;
+    --band-foreground: 0 0% 100%;
 
-    --secondary: 215 80% 35%;
-    --secondary-foreground: 0 0% 95%;
+    --muted: 228 16% 16%;
+    --muted-foreground: 225 14% 72%;
 
-    --muted: 220 30% 18%;
-    --muted-foreground: 220 10% 60%;
+    --destructive: 6 88% 72%;
+    --destructive-foreground: 5 60% 9%;
+    --danger-band: 4 66% 40%;
 
-    --accent: 195 100% 50%;
-    --accent-foreground: 220 40% 8%;
+    --highlight: 41 92% 62%;
+    --marigold: 41 92% 56%;
+    --marigold-foreground: 226 40% 9%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 95%;
+    --ok: 150 48% 62%;
+    --ok-foreground: 152 60% 8%;
 
-    --border: 220 30% 20%;
-    --input: 220 30% 18%;
-    --ring: 205 90% 62%;
-
-    --highlight: 38 95% 58%;
-    --highlight-foreground: 30 40% 8%;
-    
+    --border: 228 13% 27%;
+    --input: 228 10% 50%;
+    --ring: 222 90% 76%;
   }
 }
 
@@ -83,7 +84,68 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-base text-foreground;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    text-wrap: balance;
+  }
+
+  h1 {
+    @apply text-3xl font-bold leading-tight sm:text-4xl;
+  }
+
+  /* Hindi letters carry marks above and below, so headings need more room. */
+  :lang(hi) :is(h1, h2, h3) {
+    line-height: 1.35;
+  }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--marigold));
+    outline-offset: 2px;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  p code,
+  li code {
+    overflow-wrap: anywhere;
+  }
+}
+
+@layer components {
+  /* A thin line that moves while a check runs. */
+  .working {
+    @apply relative h-1 overflow-hidden bg-muted;
+  }
+  .working::after {
+    content: "";
+    position: absolute;
+    inset: 0 60% 0 0;
+    background: hsl(var(--marigold));
+    animation: working 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes working {
+    to {
+      transform: translateX(150%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .working::after {
+    inset: 0;
   }
 }
 
@@ -93,8 +155,11 @@
     content-visibility: visible;
     display: block;
   }
-  details > summary {
+  details:not(.report-group) > summary {
     display: none;
+  }
+  .report-group > summary {
+    list-style: none;
   }
   header {
     display: none;

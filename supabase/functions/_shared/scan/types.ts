@@ -9,6 +9,15 @@ export type SignalStatus = "danger" | "warning" | "ok" | "info" | "skipped" | "e
 
 export type SignalCategory = "reputation" | "domain" | "address" | "connection" | "content";
 
+/** Credit and links that Google's terms require next to a warning based on its threat lists. */
+export interface Advisory {
+  text: string;
+  url: string;
+  learnMore: Array<{ label: string; url: string }>;
+  /** Don't repeat the warning from a cache after this time (ISO). */
+  expiresAt?: string;
+}
+
 export interface Signal {
   /** Stable id, e.g. "domain-age". */
   id: string;
@@ -24,6 +33,10 @@ export interface Signal {
   source?: { name: string; url?: string };
   /** How much this signal counts toward the risk score (0-100). */
   weight?: number;
+  /** Set when the warning comes from Google's threat lists. Must be shown with it. */
+  advisory?: Advisory;
+  /** A brand's name is only in the subdomain, with no word like login or verify. Counts for less on an old domain. */
+  subdomainOnly?: boolean;
 }
 
 export type Verdict = "dangerous" | "suspicious" | "no_red_flags" | "incomplete";
@@ -53,7 +66,7 @@ export interface ScanReport {
 }
 
 export interface ScanEnv {
-  /** Google Safe Browsing v4 key. Free, but non-commercial use only. */
+  /** Google Safe Browsing key. Free, but non-commercial use only. Used when there is no Web Risk key. */
   SAFE_BROWSING_API_KEY?: string;
   /** Google Cloud Web Risk key. Free up to 100,000 lookups a month; allowed for commercial use. */
   WEB_RISK_API_KEY?: string;

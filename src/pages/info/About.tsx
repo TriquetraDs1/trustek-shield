@@ -6,10 +6,10 @@ export default function About() {
   return (
     <PageShell title="About">
       <Prose>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">About Trustek Shield</h1>
+        <h1>About Trustek Shield</h1>
         <p>
           Trustek Shield helps people in India check links, messages, news and reviews before they trust them. Every check explains what it found and where the
-          evidence came from, so you can decide for yourself instead of trusting a black box.
+          evidence came from, so you can decide for yourself.
         </p>
         <p>
           The checks are free. We don't run ads, sell data or ask for anything to use the basic checks. Read <Link to="/how-we-check">how we check</Link>, see our{" "}
@@ -57,7 +57,7 @@ export default function About() {
               , at <a href={`mailto:${COMPANY.grievanceEmail}`}>{COMPANY.grievanceEmail}</a>
             </>
           ) : (
-            <> , using the contact form on the home page</>
+            <>, using the <Link to="/appeal">appeal form</Link></>
           )}
           . We acknowledge complaints within 24 hours and resolve them within 15 days.
         </p>

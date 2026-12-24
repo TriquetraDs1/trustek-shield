@@ -1,22 +1,19 @@
 import { FormEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Loader2, MessageCircle, RotateCcw } from "lucide-react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageShell } from "@/components/layout/PageShell";
-import { HelpBox } from "@/components/report/ReportExtras";
+import { AdvisoryLine, HelpBox } from "@/components/report/ReportExtras";
+import { Working } from "@/components/ui/working";
 import { useLanguage } from "@/lib/i18n";
+import { TONE_BAND, VERDICT_STYLES } from "@/lib/report/verdict";
 import { checkMessage, saveActivity, shareReport, SITE_URL, type MessageReport } from "@/lib/scan/client";
 import { cn } from "@/lib/utils";
 
 const MessageReportView = lazy(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageReportView })));
 
-const BIG: Record<MessageReport["verdict"], { emoji: string; className: string }> = {
-  dangerous: { emoji: "🔴", className: "border-destructive bg-destructive/10" },
-  suspicious: { emoji: "🟠", className: "border-highlight bg-highlight/10" },
-  no_red_flags: { emoji: "🟢", className: "border-emerald-600 bg-emerald-600/10" },
-  incomplete: { emoji: "⚪", className: "border-border bg-muted" },
-};
+/** Colour marks for the WhatsApp text, which can't be styled. No green: a clean result isn't a promise. */
+const CHAT_MARK: Record<MessageReport["verdict"], string> = { dangerous: "🔴", suspicious: "🟠", no_red_flags: "🔵", incomplete: "⚪" };
 
 /** Text shared from another app (the phone's share menu) arrives as ?text=, ?url= or ?title=. */
 export function sharedInput(params: URLSearchParams): string {
@@ -30,11 +27,15 @@ export function sharedInput(params: URLSearchParams): string {
 export default function Simple() {
   const { t, lang } = useLanguage();
   const [params] = useSearchParams();
-  const [text, setText] = useState(() => sharedInput(params));
+  const handedOver = (useLocation().state as { text?: string } | null)?.text ?? "";
+  const [text, setText] = useState(() => handedOver || sharedInput(params));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<MessageReport | null>(null);
   const [details, setDetails] = useState(false);
+
+  // On its own (in the history or a WhatsApp message) the clean result always carries its caveat.
+  const verdictLabel = (verdict: MessageReport["verdict"]) => t(`verdict.${verdict}`) + (verdict === "no_red_flags" ? ` (${t("verdict.notGuarantee")})` : "");
 
   const run = async (value: string) => {
     if (!value.trim()) return;
@@ -45,7 +46,7 @@ export default function Simple() {
     try {
       const result = await checkMessage("auto", value);
       setReport(result);
-      saveActivity({ tool: result.kind === "link" ? "website" : "message", subject: value.replace(/\s+/g, " ").slice(0, 60), verdict: result.verdict, verdictLabel: t(`verdict.${result.verdict}`), checkedAt: result.checkedAt });
+      saveActivity({ tool: result.kind === "link" ? "website" : "message", subject: value.replace(/\s+/g, " ").slice(0, 60), verdict: result.verdict, verdictLabel: verdictLabel(result.verdict), checkedAt: result.checkedAt });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -55,13 +56,15 @@ export default function Simple() {
 
   const started = useRef(false);
   useEffect(() => {
-    if (text && !started.current && sharedInput(params)) {
+    if (text && !started.current) {
       started.current = true;
       void run(text);
     }
-    // Run once for something shared from another app.
+    // Run once for something typed on the home page or shared from another app.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const advisory = report?.links.find((l) => l.advisory)?.advisory;
 
   const sendToFamily = async () => {
     if (!report) return;
@@ -75,7 +78,8 @@ export default function Simple() {
     } catch {
       link = SITE_URL;
     }
-    const message = `${BIG[report.verdict].emoji} Trustek Shield: ${t(`verdict.${report.verdict}`)}\n${t(`advice.${report.verdict}`)}\n${link}`;
+    const credit = advisory ? `\n${advisory.text}: ${advisory.url}` : "";
+    const message = `${CHAT_MARK[report.verdict]} Trustek Shield: ${verdictLabel(report.verdict)}\n${t(`advice.${report.verdict}`)}${credit}\n${link}`;
     const target = `https://wa.me/?text=${encodeURIComponent(message)}`;
     if (win) win.location.href = target;
     else window.open(target, "_blank", "noopener");
@@ -89,49 +93,59 @@ export default function Simple() {
   return (
     <PageShell title={t("simple.title")}>
       <div className="space-y-6 text-lg">
-        <h1 className="text-4xl font-bold tracking-tight">{t("simple.title")}</h1>
+        <h1>{t("simple.title")}</h1>
         {!report && (
           <form onSubmit={submit} className="space-y-4">
-            <label htmlFor="simple-input" className="block text-xl text-muted-foreground">
+            <label htmlFor="simple-input" className="block">
               {t("simple.body")}
             </label>
             <Textarea id="simple-input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("simple.placeholder")} className="text-lg" lang={lang} />
-            <Button type="submit" size="lg" className="h-14 w-full text-xl" disabled={loading || !text.trim()}>
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-6 w-6 animate-spin" /> {t("simple.checking")}
-                </>
-              ) : (
-                t("simple.check")
-              )}
-            </Button>
-            {error && <p className="text-destructive" role="alert">{error}</p>}
+            {loading ? (
+              <Working>{t("simple.checking")}</Working>
+            ) : (
+              <Button type="submit" size="lg" className="w-full sm:w-auto sm:px-12" disabled={!text.trim()}>
+                {t("simple.check")}
+              </Button>
+            )}
+            {error && (
+              <p className="text-destructive" role="alert">
+                {error}
+              </p>
+            )}
           </form>
         )}
 
         {report && (
           <div className="space-y-6">
-            <div className={cn("rounded-xl border-2 p-6", BIG[report.verdict].className)} role="status">
-              <p className="text-4xl font-bold">
-                <span aria-hidden="true">{BIG[report.verdict].emoji}</span> {t(`verdict.${report.verdict}`)}
-              </p>
-              <p className="mt-3 text-xl">{t(`advice.${report.verdict}`)}</p>
+            <p className="line-clamp-3 border-l-4 border-border pl-3 text-base text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
+            <div className={cn("rounded p-6", TONE_BAND[VERDICT_STYLES[report.verdict].tone])} role="status">
+              <h2 className="text-4xl font-extrabold">{t(`verdict.${report.verdict}`)}</h2>
+              {report.verdict === "no_red_flags" && <p className="mt-2 text-xl font-bold">{t("verdict.caveat")}</p>}
+              <p className="mt-2 text-xl">{t(`advice.${report.verdict}`)}</p>
+              <AdvisoryLine advisory={advisory} />
             </div>
             <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" className="h-14 text-lg" onClick={() => void sendToFamily()}>
-                <MessageCircle className="mr-2 h-5 w-5" /> {t("simple.family")}
+              <Button size="lg" onClick={() => void sendToFamily()}>
+                {t("simple.family")}
               </Button>
-              <Button size="lg" variant="outline" className="h-14 text-lg" onClick={() => { setReport(null); setText(""); }}>
-                <RotateCcw className="mr-2 h-5 w-5" /> {t("simple.again")}
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => {
+                  setReport(null);
+                  setText("");
+                }}
+              >
+                {t("simple.again")}
               </Button>
             </div>
-            <button type="button" className="text-base text-primary underline" onClick={() => setDetails((d) => !d)}>
+            <button type="button" className="text-primary underline hover:no-underline" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
               {t("simple.details")}
             </button>
             {details && (
               <div className="text-base">
-                <Suspense fallback={<Loader2 className="h-6 w-6 animate-spin" />}>
+                <Suspense fallback={<Working />}>
                   <MessageReportView report={report} />
                 </Suspense>
               </div>
