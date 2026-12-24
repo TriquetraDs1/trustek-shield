@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { shareId, signReport, verifyReport } from "../../supabase/functions/_shared/sign.ts";
+import { KINDS } from "../../scripts/agent/scams/types";
 import { buildAlerts, defang } from "../../supabase/functions/_shared/site/alerts.ts";
+import { adviceFor, buildScams } from "../../supabase/functions/_shared/site/scams.ts";
+import type { ScamFindingRow } from "../../supabase/functions/_shared/store.ts";
 import { computeAccuracy } from "../../supabase/functions/_shared/site/accuracy.ts";
 import { quickCheck } from "../../supabase/functions/_shared/site/quick.ts";
 import { runAutoCheck } from "../../supabase/functions/_shared/message/index.ts";
@@ -84,6 +87,30 @@ describe("scam alerts and accuracy", () => {
     expect(acc.phishing).toEqual({ tested: 2, caught: 1, rate: 50 });
     expect(acc.real).toEqual({ tested: 2, falseAlarms: 1, rate: 50 });
     expect(acc.byWeek).toHaveLength(1);
+  });
+});
+
+describe("scams going around page", () => {
+  const row = (over: Partial<ScamFindingRow>): ScamFindingRow => ({
+    kind: "parcel", title: "Fake parcel", status: "confirmed", summary: "Written by us.", publishers: 2, official: false, trustek_type: "parcel", lures_tried: 0, lures_caught: 0,
+    evidence: [{ publisher: "NDTV", url: "https://www.ndtv.com/a", published: "2026-12-20T10:00:00Z", title: "Ravi Kumar held", quotes: ["Ravi Kumar said"], how: "Model words" }],
+    objections: [{ id: "research-genuine-lookalike", severity: "note", text: "Real couriers text too." }],
+    last_seen: "2026-12-20T10:00:00Z", updated_at: "2026-12-24T00:00:00Z", ...over,
+  });
+  it("shows sources without headlines, quotes or the model's words", () => {
+    const { confirmed, updatedAt } = buildScams([row({})]);
+    expect(confirmed[0]).toMatchObject({ how: "Written by us.", lookalike: "Real couriers text too.", recognised: true, reports: [{ publisher: "NDTV", url: "https://www.ndtv.com/a", date: "2026-12-20" }] });
+    expect(JSON.stringify(confirmed)).not.toMatch(/Ravi|Model words/);
+    expect(updatedAt).toBe("2026-12-24T00:00:00Z");
+    expect(buildScams([row({ objections: [], summary: "From the model." })]).confirmed[0].how).toBeNull();
+  });
+  it("only links to web pages, and lists the newest first", () => {
+    const { watch } = buildScams([row({ status: "watch", kind: "loan", last_seen: null, evidence: [{ publisher: "X", url: "javascript:alert(1)" }] }), row({ status: "watch" })]);
+    expect(watch.map((s) => s.id)).toEqual(["parcel", "loan"]);
+    expect(watch[1].reports).toEqual([]);
+  });
+  it("has advice for every kind the agents know", () => {
+    for (const [kind, { trustek }] of Object.entries(KINDS)) expect(adviceFor(kind, trustek), kind).toBeTruthy();
   });
 });
 

@@ -94,6 +94,8 @@ This key can read and write everything: keep it only in GitHub secrets.
   scams in India, argues against each one, and saves what survives in the `scam_findings` table with
   its sources. It uses a free model that runs on the runner, so it needs no key. Scam addresses named
   in reports join `blocklist` as `pending` and change nothing until you confirm them.
+  The `/scams` page shows the saved kinds, with links to the reports. It never shows headlines, quotes or
+  anything the model wrote.
 - **Background jobs** (every 12 hours): pulls new fact-checks from Indian and international
   fact-checkers into the archive (with meaning-based matching), fingerprints their images, and
   queues new lookalike domains found in certificate logs.

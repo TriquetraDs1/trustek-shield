@@ -11,6 +11,7 @@ const Simple = lazy(() => import("./pages/Simple"));
 const SharedReport = lazy(() => import("./pages/SharedReport"));
 const PublicCheck = lazy(() => import("./pages/PublicCheck"));
 const Alerts = lazy(() => import("./pages/Alerts"));
+const Scams = lazy(() => import("./pages/Scams"));
 const About = lazy(() => import("./pages/info/About"));
 const HowWeCheck = lazy(() => import("./pages/info/HowWeCheck"));
 const Accuracy = lazy(() => import("./pages/info/Accuracy"));
@@ -38,6 +39,7 @@ const App = () => (
             <Route path="/r/:id" element={<SharedReport />} />
             <Route path="/check" element={<PublicCheck />} />
             <Route path="/alerts" element={<Alerts />} />
+            <Route path="/scams" element={<Scams />} />
             <Route path="/about" element={<About />} />
             <Route path="/how-we-check" element={<HowWeCheck />} />
             <Route path="/accuracy" element={<Accuracy />} />
