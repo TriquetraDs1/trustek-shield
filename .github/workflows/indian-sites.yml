@@ -42,7 +42,7 @@ jobs:
           source scripts/agent/india/run.env
           npx tsx scripts/agent/india/plan.ts plan --shards "$SHARDS" --share "$SHARE" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "shards=$(seq 0 $((SHARDS - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: plan
           path: plan/
@@ -69,7 +69,7 @@ jobs:
           path: plan
       - name: Scan this runner's part
         run: npx tsx scripts/agent/india/scan.ts "plan/part-${{ matrix.shard }}.json" "results/sites-${{ matrix.shard }}.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sites-${{ matrix.shard }}
           path: results/
@@ -92,7 +92,7 @@ jobs:
           pattern: sites-*
           path: parts
       - run: npx tsx scripts/agent/india/import.ts parts --dry-run --out indian-sites.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: indian-sites
           path: indian-sites.json
