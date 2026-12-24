@@ -18,6 +18,7 @@
 import { appendFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { chosenName } from "../../supabase/functions/_shared/scan/checks/known-scams.ts";
+import { REAL_SITES } from "../../supabase/functions/_shared/message/facts.ts";
 import { isOfficial } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import { memoryStore, type ListedScam, type ScamCategory } from "../../supabase/functions/_shared/store.ts";
@@ -117,7 +118,7 @@ async function main() {
       } catch {
         continue;
       }
-      if (target.isIp || popular.has(host) || popular.has(target.registrableDomain ?? "") || (isOfficial(target.registrableDomain) && !target.platform)) {
+      if (target.isIp || popular.has(host) || popular.has(target.registrableDomain ?? "") || REAL_SITES.has(target.registrableDomain ?? "") || (isOfficial(target.registrableDomain) && !target.platform)) {
         skipped++;
         continue;
       }
