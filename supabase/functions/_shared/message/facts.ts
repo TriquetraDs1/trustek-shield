@@ -21,7 +21,7 @@ const REAL_SITES = new Set([
   // Short links these companies own
   "fkrt.it", "amzn.in", "hdfcbk.io",
   // Phone companies, jobs, payments
-  "airtel.in", "jio.com", "myvi.in", "naukri.com", "indeed.com", "bhimupi.org.in", "npci.org.in", "sbicard.com", "licindia.in",
+  "airtel.in", "airtelxstream.in", "jio.com", "myvi.in", "naukri.com", "indeed.com", "bhimupi.org.in", "npci.org.in", "sbicard.com", "licindia.in",
 ]);
 const CLOSED_ENDINGS = /(^|\.)(gov\.in|nic\.in|bank\.in|sbi)$/;
 /** Chat links: a way to reach the sender, not a website. */
