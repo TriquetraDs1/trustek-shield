@@ -29,6 +29,7 @@ export const BRANDS: Brand[] = [
   { name: "Netflix", keyword: "netflix", domains: ["netflix.com"] },
   { name: "Facebook", keyword: "facebook", domains: ["facebook.com", "fb.com", "fb.me", "meta.com"] },
   { name: "Instagram", keyword: "instagram", domains: ["instagram.com"] },
+  { name: "Snapchat", keyword: "snapchat", domains: ["snapchat.com", "snap.com"] },
   { name: "WhatsApp", keyword: "whatsapp", domains: ["whatsapp.com", "wa.me"] },
   { name: "Telegram", keyword: "telegram", domains: ["telegram.org", "t.me"] },
   { name: "LinkedIn", keyword: "linkedin", domains: ["linkedin.com", "lnkd.in"] },

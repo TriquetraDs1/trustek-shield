@@ -1,6 +1,6 @@
 name: Background jobs
 
-# Every 12 hours: pull new fact-checks into the archive, fingerprint their images,
+# Every 12 hours: pull new fact-checks into the archive, collect recent headlines, fingerprint their images,
 # and search certificate logs for new lookalike domains. Also keeps the free Supabase
 # project active, so it isn't paused for inactivity.
 on:
@@ -45,6 +45,11 @@ jobs:
           curl -sS --fail-with-body -X POST "$SUPABASE_URL/functions/v1/sync" \
             -H "content-type: application/json" -H "x-cron-secret: $CRON_SECRET" \
             -d '{"job":"fact-checks","maxAgeDays":3}'
+      - name: Collect recent headlines
+        if: steps.setup.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: npx tsx scripts/sync/headlines.ts
       - name: Fingerprint fact-checked images
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
