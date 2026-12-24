@@ -92,6 +92,38 @@ jobs:
             --data-urlencode 'allowed_updates=["message"]' > /dev/null
           echo "Telegram webhook set."
 
+  examples:
+    name: Scam examples
+    # The example messages and addresses in data/, loaded once the tables they need exist.
+    runs-on: ubuntu-latest
+    needs: backend
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::Skipping scam examples: set the VITE_SUPABASE_URL variable and SUPABASE_SERVICE_ROLE_KEY secret."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+      - name: Load the examples
+        if: steps.setup.outputs.ready == 'true'
+        run: npx tsx scripts/agent/examples.ts
+
   website:
     name: Website (Cloudflare Pages)
     runs-on: ubuntu-latest

@@ -5,13 +5,14 @@ import { analyzeText, extractLinks } from "../scan/text.ts";
 import type { ScanDeps, ScanEnv, Signal, Verdict, ScanReport } from "../scan/types.ts";
 import { emailHeaderSignals, parseEmail } from "./email.ts";
 import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, upiSignals, type PhoneInfo } from "./identifiers.ts";
+import { exampleSignal } from "./examples.ts";
 import { readFacts } from "./facts.ts";
 import { matchScams, scamTypeSignal } from "./scamtypes.ts";
 import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
 
 export type { MessageReport, MessageKind } from "./types.ts";
 
-export const MESSAGE_CHECKER_VERSION = "2.0.1";
+export const MESSAGE_CHECKER_VERSION = "2.1.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {
@@ -151,6 +152,21 @@ function textSignals(text: string): { signals: Signal[]; types: string[] } {
   return { signals, types: matches.map((m) => m.type.id).concat(job && !matches.length ? ["job-task"] : []) };
 }
 
+/** The wording checks, plus a comparison with known scam messages when the database is connected. */
+async function wordingSignals(text: string, deps: MessageDeps): Promise<{ signals: Signal[]; types: string[] }> {
+  const { signals, types } = textSignals(text);
+  const example = await exampleSignal(text, deps.store);
+  if (example) {
+    signals.push(example.signal);
+    // A near copy of a reported message says which scam it is better than a rule does.
+    if (example.type && !types.includes(example.type)) {
+      if (example.signal.status === "danger") types.unshift(example.type);
+      else if (!types.length) types.push(example.type);
+    }
+  }
+  return { signals, types };
+}
+
 function finish(kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[]): MessageReport {
   const { verdict, riskScore } = scoreMessage(signals, links);
   for (const link of links) {
@@ -188,7 +204,7 @@ export async function runMessageCheck(text: string, env: ScanEnv, deps: MessageD
   const now = deps.now?.() ?? new Date();
   const clean = text.trim().slice(0, 20000);
   if (clean.length < 3) throw new UserError("Paste the message you want to check.");
-  const { signals, types } = textSignals(clean);
+  const { signals, types } = await wordingSignals(clean, deps);
   const ids = await identifierSignals(extractPhones(clean), extractUpiIds(clean), deps);
   const links = await checkLinks(extractLinks(clean), env, deps);
   return finish("message", started, now, [...signals, ...ids.signals], links, ids.identifiers, types);
@@ -201,7 +217,7 @@ export async function runEmailCheck(raw: string, env: ScanEnv, deps: MessageDeps
   if (raw.trim().length < 3) throw new UserError("Paste the email you want to check.");
   const email = parseEmail(raw.slice(0, 200000));
   const body = `${email.headers.get("subject")?.[0] ?? ""}\n${email.body}`.slice(0, 20000);
-  const { signals, types } = textSignals(body);
+  const { signals, types } = await wordingSignals(body, deps);
   const ids = await identifierSignals(extractPhones(body), extractUpiIds(body), deps);
   const links = await checkLinks(extractLinks(body), env, deps);
   return finish("email", started, now, [...emailHeaderSignals(email), ...signals, ...ids.signals], links, ids.identifiers, types);
