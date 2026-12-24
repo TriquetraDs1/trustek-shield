@@ -112,10 +112,11 @@ export function websiteBrief(report: ScanReport): ReportBrief {
   }
   const advisory = report.signals.some((s) => s.advisory);
   const known = report.signals.some((s) => s.category === "reputation" && s.status === "danger");
+  const unopened = report.signals.some((s) => s.id === "page" && s.status === "error");
   const answers: Record<Verdict, string> = {
     dangerous: advisory ? "Google lists this site as suspected of being dangerous. Don't open it." : known ? "This site is on a list of known dangerous sites. Don't open it." : "This is very likely a scam site. Don't enter any details.",
     suspicious: "This site shows warning signs of a scam. Don't trust it with your details.",
-    no_red_flags: findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam. New scam sites often pass every check, so decide for yourself before you log in or pay.",
+    no_red_flags: unopened ? "We couldn't open the page, so we only checked its address and background. That isn't enough to call it safe." : findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam. New scam sites often pass every check, so decide for yourself before you log in or pay.",
     incomplete: "Too many checks failed, so we can't give a verdict yet.",
   };
   const redirected = report.finalUrl && hostOf(report.finalUrl) !== hostOf(report.url) ? hostOf(report.finalUrl) : null;

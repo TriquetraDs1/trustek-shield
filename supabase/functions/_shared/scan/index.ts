@@ -41,6 +41,31 @@ async function safely(id: string, category: SignalCategory, label: string, run: 
   }
 }
 
+/**
+ * Why the page couldn't be opened. Only a certificate that is really broken counts against a site. Our server
+ * also fails on good ones: real Indian government sites use encryption settings it doesn't support, or a
+ * newer certificate issuer it doesn't know yet, and open normally in a browser.
+ */
+export function connectionFailure(error: unknown): Signal[] {
+  const { cause } = (error ?? {}) as { cause?: unknown };
+  // The address is taken out first, so a site called "expired-deals.com" isn't read as an expired certificate.
+  const reason = `${error instanceof Error ? error.message : ""} ${cause ?? ""}`.replace(/https?:\/\/[^\s)]*/g, "");
+  const base = { id: "https", category: "connection" as const, label: "Secure connection" };
+  if (/expired|not ?valid ?(for ?name|yet)|revoked|self.?signed|CaUsedAsEndEntity|hostname mismatch|altname/i.test(reason)) {
+    return [{ ...base, status: "danger", weight: 35, summary: "The site's security certificate is invalid. Browsers would show a warning page." }];
+  }
+  if (/unknown ?issuer|unable to (get|verify)/i.test(reason)) {
+    return [
+      { ...base, status: "info", weight: 10, summary: "We couldn't confirm who issued the site's security certificate. If your browser shows a warning page, don't continue." },
+      { id: "page", category: "connection", label: "Opening the page", status: "error", summary: "Couldn't check: the page wasn't opened because its certificate couldn't be confirmed." },
+    ];
+  }
+  if (/certificate|ssl|tls|handshake/i.test(reason)) {
+    return [{ id: "page", category: "connection", label: "Opening the page", status: "error", summary: "Couldn't check: our server and the site couldn't agree on a secure connection. This also happens with real sites that use older settings." }];
+  }
+  return [errorSignal("page", "connection", "Opening the page", error)];
+}
+
 /** Combine signals into a verdict and a 0-100 risk score. */
 export function score(signals: Signal[]): { verdict: Verdict; riskScore: number; headline: string } {
   const counted = signals.filter((s) => s.status === "danger" || s.status === "warning" || s.status === "info");
@@ -72,6 +97,9 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
     return { verdict: "incomplete", riskScore, headline: "Too many checks failed to give a verdict. Treat this link with care and try again in a few minutes." };
   }
   const note = failed ? ` ${failed} check${failed === 1 ? "" : "s"} couldn't run.` : "";
+  if (signals.some((s) => s.id === "page" && s.status === "error")) {
+    return { verdict: "no_red_flags", riskScore, headline: `No red flags in the address, but we couldn't open the page to check it.${note}` };
+  }
   return {
     verdict: "no_red_flags",
     riskScore,
@@ -154,13 +182,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     }),
     pagePromise.then(({ page, error }) => {
       if (!page) {
-        const message = error instanceof Error ? error.message : "";
-        const certProblem = /cert|ssl|tls|self.signed|handshake/i.test(message);
-        return [
-          certProblem
-            ? { id: "https", category: "connection" as const, label: "Secure connection", status: "danger" as const, weight: 35, summary: "The site's security certificate is invalid. Browsers would show a warning page." }
-            : errorSignal("page", "connection", "Opening the page", error),
-        ];
+        return connectionFailure(error);
       }
       const kit = phishingKitSignal(page);
       // A brand's real sign-in page reads just like the copies of it, so its own domain is left out.
