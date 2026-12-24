@@ -215,13 +215,17 @@ const upiRefund: Rule = (f) => {
   return null;
 };
 
+/** Shop loyalty offers: points or money off once you spend an amount, "300 bonus points on Rs 1500 shopping". Fake rewards ask for no purchase. */
+const SPEND_FIRST = /\b(on|above|over|min(imum)?|worth)( of)? (rs\.?|inr|₹) ?\d[\d,]*(\/-)? (bill|shopping|purchase|spend|order)\b/;
+
 const prize: Rule = (f) => {
   const bait = has(f, /\b(you('ve| have)? won|jeet\w* (chuke|gaye|liya|h(ai|o))|lottery jeet\w*|winner|lottery|lucky draw|jackpot|prize|kbc|free (iphone|gift|recharge))\b/, /(इनाम|लॉटरी|जीत (गए|चुके|लिए))/);
   const offer = has(f, /\b(cashback|reward points?|gift (card|voucher|hamper)|bonus)\b/, /(कैशबैक)/);
   const claim = has(f, /\b(claim|redeem|collect|expire\w*|click|share|enter)\b/, /(क्लिक|पाने|दावा)/);
   const how = asks(f);
+  const shopOffer = SPEND_FIRST.test(f.words) && !f.asksSecret && !f.upiId && !f.mobile && !f.foreignNumber && !f.chatLink && !f.apk && !f.remoteApp;
   if (bait && (claim || how.length || has(f, FEE))) return { strength: "strong", reasons: ["says you won something you never entered", ...how] };
-  if (offer && claim && how.length) return { strength: "strong", reasons: ["offers rewards you have to claim", ...how] };
+  if (offer && claim && how.length && !shopOffer) return { strength: "strong", reasons: ["offers rewards you have to claim", ...how] };
   return null;
 };
 
