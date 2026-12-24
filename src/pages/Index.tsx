@@ -136,7 +136,7 @@ export default function Index() {
                 </div>
               ))}
             </dl>
-            <Link to="/alerts" className="mt-4 inline-block text-primary underline underline-offset-4 hover:no-underline">
+            <Link to="/scams" className="mt-4 inline-block text-primary underline underline-offset-4 hover:no-underline">
               {t("home.scamsMore")}
             </Link>
           </div>

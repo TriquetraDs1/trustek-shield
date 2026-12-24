@@ -21,6 +21,9 @@ export default function Alerts() {
       <p className="mt-3 max-w-2xl">
         What people checked with Trustek this week, and new scam sites we found. Counts come from checks run on this site; we never store the messages themselves.
       </p>
+      <p className="mt-3">
+        For how each scam works, with news reports, see <Link to="/scams" className="text-primary underline">scams going around in India</Link>.
+      </p>
 
       <h2 className="mt-12 text-2xl font-bold">Going around this week</h2>
       {!data && !error && <Working />}
