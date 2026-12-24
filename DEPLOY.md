@@ -130,12 +130,12 @@ runs by itself on the 2nd of each month.
   credit "Data Commons" on your About page), tests claim matching on claims that two fact-checkers
   checked in different words, and adds up to 30,000 recent English fact-checks to the archive
   (about 100 MB of the 500 MB free database). The test result is in the run summary.
-- **Review check:** retrains from users' "Was this result right?" answers once there are 200, and
-  from your hand labels in `labels/reviews.jsonl`. To label a product page: paste its reviews into a
-  text file, run `npx tsx scripts/label/reviews-to-label.ts --in page.txt --product <name> >> labels/reviews.jsonl`,
-  then set each `"label"` to `"fake"` or `"genuine"` and commit. Label whole pages, and skip reviews
-  you're unsure about. A new model arrives as a pull request only when it beats the rules on held-out
-  products, and stays in shadow mode (a line in the report, never the verdict).
+- **Review check:** retrains from users' "Was this result right?" answers once there are 200. A new
+  model arrives as a pull request only when it beats the rules on held-out answers, and stays in
+  shadow mode (a line in the report, never the verdict).
+  Hand labels are kept out of the repo, because shops don't allow their reviews to be republished.
+  Export the private labelling page to `labels/written.jsonl` and `labels/pages.jsonl` (ignored by
+  git), then run `npx tsx scripts/eval/review-labels-eval.ts` to see what they say.
   It also tests Review check on two public research datasets of AI-written fake reviews. Those are
   downloaded at run time and never used to train what ships, because their licences don't allow it.
 
