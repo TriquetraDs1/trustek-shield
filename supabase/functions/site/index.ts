@@ -94,7 +94,7 @@ servePost(async (body, request) => {
     case "accuracy": {
       if (await rateLimited(store, `accuracy:${caller}`, 30)) return json({ error: "Too many requests. Wait a minute." }, 429);
       if (!accuracyCache || Date.now() - accuracyCache.at > 60 * 60_000) {
-        accuracyCache = { at: Date.now(), body: computeAccuracy(await store.evalSamples(90), 90) };
+        accuracyCache = { at: Date.now(), body: computeAccuracy(await store.nightlyResults(90), 90) };
       }
       return json(accuracyCache.body);
     }

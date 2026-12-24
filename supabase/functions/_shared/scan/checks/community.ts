@@ -1,5 +1,6 @@
 import type { Store } from "../../store.ts";
 import type { Signal } from "../types.ts";
+import { isOfficial } from "./lookalike.ts";
 
 const base = { id: "community", category: "reputation" as const, label: "Trustek blocklist and reports" };
 
@@ -20,7 +21,8 @@ export async function communitySignal(store: Store | undefined, hostname: string
   const pending = entries.filter((e) => e.status === "pending");
   const reporters = Math.max(0, ...pending.map((e) => e.reporters));
   const safeVotes = Math.max(0, ...pending.map((e) => e.safe_votes ?? 0));
-  const fromCtLog = pending.find((e) => e.source === "ct_log");
+  // The watch only compares names, so its finds don't count for a site since confirmed as the brand's own.
+  const fromCtLog = isOfficial(domain) ? undefined : pending.find((e) => e.source === "ct_log");
   if (reporters >= 3 && reporters > safeVotes * 2) {
     return { ...base, status: "warning", weight: 30, summary: `${reporters} people reported this site as a scam in the last 30 days. Not reviewed yet.` };
   }
@@ -30,7 +32,7 @@ export async function communitySignal(store: Store | undefined, hostname: string
       status: "warning",
       weight: 25,
       summary: `Spotted by our certificate-log watch as a new lookalike domain${fromCtLog.reason ? ` (${fromCtLog.reason})` : ""}. Not reviewed yet.`,
-      details: { firstSeen: fromCtLog.first_seen.slice(0, 10) },
+      details: { firstSeen: fromCtLog.first_seen.slice(0, 10), foundBy: SOURCE_LABEL.ct_log },
     };
   }
   if (reporters > 0) {

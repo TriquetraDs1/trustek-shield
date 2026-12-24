@@ -1,4 +1,4 @@
-import type { EvalSample } from "../store.ts";
+import type { NightlyResult } from "../store.ts";
 
 export interface AccuracyPayload {
   days: number;
@@ -12,11 +12,11 @@ const flagged = (verdict: string) => verdict === "dangerous" || verdict === "sus
 const rate = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : null);
 
 /** Public accuracy numbers from the nightly test against fresh phishing links and real sites. */
-export function computeAccuracy(samples: EvalSample[], days: number): AccuracyPayload {
+export function computeAccuracy(samples: NightlyResult[], days: number): AccuracyPayload {
   const usable = samples.filter((s) => s.verdict !== "error" && s.verdict !== "incomplete");
   const phish = usable.filter((s) => s.label === "phishing");
   const real = usable.filter((s) => s.label === "benign");
-  const weeks = new Map<string, EvalSample[]>();
+  const weeks = new Map<string, NightlyResult[]>();
   for (const s of usable) {
     const date = new Date(`${s.run_date ?? "1970-01-01"}T00:00:00Z`);
     date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
