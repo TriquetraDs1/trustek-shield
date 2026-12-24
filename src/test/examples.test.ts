@@ -55,6 +55,34 @@ describe("scam message examples", () => {
   });
 });
 
+describe("job and loan scams", () => {
+  const typesOf = async (text: string) => (await runMessageCheck(text, {}, { fetch: offline, store: memoryStore().store })).scamTypes;
+
+  it("spots the ways a fake job takes money", async () => {
+    for (const text of [
+      "Now you can receive 3 tasks. 1. Recharge 200 to earn 100, withdraw 300",
+      "Your balance is frozen because of a wrong order. Pay Rs 3,000 to unlock the withdrawal",
+      "Customer payments come to your account and you transfer them to us, keeping 5% commission. Part time",
+      "Bina interview seedhi bharti, sirf Rs 80,000 dena hai",
+      "Amazon urgently recruits Part/Full-time, you can earn 3000-10000 Rs every day, add vvhatsapp",
+    ]) expect(await typesOf(text), text).toContain("job-task");
+  });
+
+  it("spots loan fees, threats and fake schemes", async () => {
+    for (const text of [
+      "Your loan of Rs 2 lakh is passed. NOC charge Rs 750 is pending from your side",
+      "Loan ka paisa bharo warna photo edit karke rishtedaron ko bhej denge, viral kar denge",
+      "PM Mudra loan yojana: Rs 5 lakh approved. WhatsApp Aadhaar to 9876543210",
+      "आपका लोन पास हो गया है। बीमा शुल्क ₹1,100 जमा करना जरूरी है।",
+    ]) expect(await typesOf(text), text).toContain("loan");
+  });
+
+  it("doesn't mistake a lender saying there is no fee for one asking for it", async () => {
+    expect(await typesOf("Kotak Bank: a pre-approved personal loan is available with zero processing fee. Visit your branch.")).toEqual([]);
+    expect(await typesOf("Walk-in Drive at TCS, Pune. Carry a photo ID and resume. No registration fee.")).toEqual([]);
+  });
+});
+
 describe("data files", () => {
   it("hold no phone numbers, live links or email addresses", () => {
     for (const { message } of allMessages()) {

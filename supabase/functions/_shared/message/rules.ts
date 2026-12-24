@@ -37,6 +37,12 @@ const TOKEN_FEE = /(\brs\.?|₹|\binr) ?\d{1,2}\b(?![,.\d])|\b\d{1,2} ?(rs|rupee
 const CALL_NOW = /\b(call|contact)\b.{0,25}\b(immediately|now|officer|this number|at once)\b|\bimmediately (call|contact)\b/;
 const FEE = /\b(fees?|charges?|deposit|security|advance)\b|(शुल्क|फीस|चार्ज|जमा कर)/;
 
+/** "No registration fee", "zero processing fee", "koi charge nahi": the opposite of asking for one. */
+const NO_FEE = /\b(no|zero|nil|without( any)?|free of|bina( kisi)?|koi( bhi)?) (?:[\w-]+ ){0,3}?(fees?|charges?|deposit|payment|investment)\b( (or|and|aur) ([\w-]+ ){0,2}(fees?|charges?))?( nahi\w*| nhi)?|\b(fees?|charges?) (nahi|nhi|waived|free)\b|(कोई|बिना).{0,20}(शुल्क|फीस|चार्ज)( नहीं)?/g;
+const withoutNoFee = (f: MessageFacts): MessageFacts => ({ ...f, words: f.words.replace(NO_FEE, " ") });
+/** WhatsApp, in the misspellings scammers use to get past filters: "vvhatsapp", "wasap", "what-sapp". */
+const WHATSAPP = /\b(w|vv)h?ats?[- ]?t?s?app?t?\b|\bwh?atsa+p+t?\b|\bvvhat\w*|\bwasap\b|\b(on|add) (ws|wa|whats)\b|\bwa (job|me)\b/;
+
 const kyc: Rule = (f) => {
   const account = has(
     f,
@@ -128,12 +134,50 @@ const parcel: Rule = (f) => {
   return null;
 };
 
-const job: Rule = (f) => {
+/** Work that is itself the crime, or that you have to buy. */
+const jobTrap: Rule = (f) => {
+  // "Deposit 200, earn 100, withdraw 300": the prepaid task ladder.
+  const phonePack = has(f, /\b\d* ?gb\b|\bvalidity\b|\bunlimited calls?\b|\b(airtel|jio|vi|bsnl) app\b|\bcoupons?\b/);
+  if (!phonePack && has(f, /\b(recharge|top ?up|deposit|invest)\b.{0,12}\d{3}.{0,30}\b(earn|get|withdraw|commission|profit|receive|return)\b.{0,12}\d{2}/, /\b\d{3,6}\b.{0,14}\b(jama|deposit|recharge|invest)\b.{0,30}\d{3,6}.{0,20}\b(milega|milenge|wapas|withdraw|payenge|paye)\b/, /(जमा|रिचार्ज).{0,25}\d{3}.{0,20}(निकाल|वापस|मिलेंगे)|\d{3}.{0,8}जमा.{0,20}\d{3}.{0,10}(वापस|मिलेंगे)/)) {
+    return { strength: "strong", reasons: ["wants you to deposit money first to earn more back"] };
+  }
+  // "Your balance is frozen, pay to withdraw": what the same groups say once you try to take money out.
+  if (
+    has(f, /\b(frozen|froze|freeze|locked?|lock kar|paused|wrong order|galat order|merged order|(your|aapka) (credit )?score)\b/) &&
+    has(f, /\b(pay|add|deposit|complete|recharge)\b.{0,40}\d{3}/, /\d{3}.{0,25}\b(bharo|jama|karna padega|order)\b/) &&
+    has(f, /\b(withdraw\w*|platform|earlier deposits|orders?|reach(es)? your bank|bank mein aa|paisa doob\w*)\b/)
+  ) {
+    return { strength: "strong", reasons: ["wants more money before it lets you take your own out"] };
+  }
+  // Passing other people's money through your account, or lending the account itself.
+  const passesMoney =
+    has(f, /\b(receive|collect|aayenge|aayega|aaega|credit)\b.{0,60}\b(accounts?|payments?|funds|upi)\b/, /\b(accounts?|khat[ae])\b.{0,30}\b(aayenge|aayega|aaega|receive)\b/, /(खाते|अकाउंट).{0,20}(आएंगे|आएगा)/, /\bhum paisa dalenge\b/, /\b(payments?|money)\b.{0,20}\b(comes?|coming)\b.{0,15}\baccount\b/) &&
+    has(f, /\b(transfer|forward|send|aage bhej\w*|withdraw)\b/, /आगे (भेज|ट्रांसफर)/, /\baage bhej/) &&
+    has(f, /\b(commission|keep(ing)?|percent)\b|\d ?%/, /कमीशन/);
+  const lendsAccount = has(f, /\b(open|rent|give|provide|share|kiraye?)\b.{0,40}\b(bank|current|savings?) (account|khata)\b.{0,80}\b(login|commission|rent|per account|monthly|atm|passbook)\b/, /खाता किराए पर/, /\b(bank |current )?(account|khata)\b.{0,20}\b(on rent|rent (par|pe|out)|kiraye? (par|pe))\b/);
+  if ((passesMoney && has(f, /\b(commission|keep(ing)?|agent|part[- ]?time|kaam|job)\b/, /कमीशन/)) || lendsAccount) {
+    return { strength: "strong", reasons: ["wants to move money through your bank account, which is how stolen money is hidden and can get you arrested"] };
+  }
+  // Paying for a post: "backdoor entry", "bina interview, sirf Rs 80,000 dena hai".
+  if (has(f, /\bback ?door\b/, /\b(bina|without|no) (kisi )?(interview|exam)\b/, /\b(naukri|job|joining|bharti|selection) pakk[ai]\b/, /\b(exam ki zarurat nahi|andar ki seat|inside contact|management quota|direct appointment|seedhi bharti)\b/, /(बिना).{0,10}(इंटरव्यू|परीक्षा)/) && has(f, /\b(pay|cost|kharcha|dena|dene|deposit|remit|bhej\w*)\b.{0,30}\d{3}|\d{3}.{0,12}\b(dena|dene|do|jama|pay)\b/, /\d{3}.{0,15}(देना|जमा|दें)/)) {
+    return { strength: "strong", reasons: ["sells you a job, which no real employer does"] };
+  }
+  // Pyramid selling, where the income is other people's joining money.
+  if (has(f, /\b(people|members|log)\b.{0,20}\b(under you|you bring|join kar\w*)\b/, /\bteam bana\w*/, /\badd(ing)? \d+ (people|members)\b/) && has(f, /\b(joining|starter)\b.{0,12}\b(kit|pack|fee)\b|\bproduct kharid\w*|\bincome\b|\bcommission\b/)) {
+    return { strength: "strong", reasons: ["earns only by getting more people to pay and join"] };
+  }
+  return null;
+};
+
+const job: Rule = (message) => {
+  const f = withoutNoFee(message);
+  const trap = jobTrap(f);
+  if (trap) return trap;
   const work = has(
     f,
-    /\b(part[- ]?time|full[- ]?time|work(ing)? from home|wfh|home[- ]based|jobs?|hiring|recruit\w*|vacanc\w*|resume|offer letter|joining|selected in|ground staff|data entry|captcha|online assistants?|interview|visa and stay)\b/,
+    /\b(part[-/ ]*(time|job)|full[-/ ]*(time|job)|work(ing)? (from|at|on the) home|project manager|selected for the post|appointment letter|dear candidate|form filling|shortlisted|hr team|onboarding|salary|joining letter|final list|vacanc\w*|copy paste work|assignment|helpers? needed|work visa|bank account kiraye|aapko chuna|biodata|(make|earn) money|easily earn|your application for|wfh|home[- ]based|jobs?|hiring|recruit\w*|vacanc\w*|resume|offer letter|joining|selected in|ground staff|data entry|captcha|online assistants?|interview|visa and stay)\b/,
     /\b(ghar baithe|ghar se|kaam|naukri|selection ho|packing ka)\b/,
-    /(घर बैठे|नौकरी|भर्ती|काम|जॉइनिंग|पार्ट टाइम|जॉब)/,
+    /(अंतिम सूची|जॉइनिंग लेटर|सीट पक्की|बायोडाटा|आपको चुना|प्रोजेक्ट|टास्क|घर बैठे|नौकरी|भर्ती|काम|जॉइनिंग|पार्ट टाइम|जॉब)/,
   );
   const clicks = has(
     f,
@@ -147,20 +191,37 @@ const job: Rule = (f) => {
     f,
     /\d[\d,k]*\s*(\/-)?\s*(\/|per|a|each|every)\s*(day|task|like|video|review)\b|\b(earn|kama\w*|pay|payment|get|milega|income)\b.{0,40}\b(daily|per day|a day|instant\w*|roz|each task)\b|\b(daily|roz)\b.{0,25}\d{3}/,
     /\b1 like\b/,
+    /\d[\d,k]*\s*\+?\s*(rs\.?|inr|rupees?|rupaye|pesos?|taka|[a-z]{2,3})?\s*(per|a|each|every|in a)[ -]?(day|hour)\b/,
+    /\bearn\b.{0,12}\d{4}.{0,14}\btoday\b|\bwork from home (&|and) earn\b.{0,12}\d{3}/,
+    /\b(daily|per day|day|one day) (salary|commission|income|wages?|payment|earning)\b.{0,30}\d{3}/,
     /(रोज|प्रतिदिन|हर दिन).{0,25}\d{3}|\d{3}.{0,15}(रोज|प्रतिदिन|हर दिन)/,
   );
   const upfront = has(
     f,
     /\b(registration|reg\.?|security|activation|form|training|laptop|processing|uniform|kit|id card|joining|visa|seat|refundable)\b.{0,40}\b(fees?|charges?|deposit|jama|advance|(rs\.?|₹) ?\d)/,
-    /\b(pay|deposit|transfer|send|bhej\w*)\b.{0,25}(\brs\.?|₹|\binr|\d{3}).{0,60}\b(registration|security|seat|training|laptop|uniform|joining|kit|visa|advance|company account|verification)\b/,
+    /\b(pay|deposit|transfer|send|bhej\w*)\b.{0,25}(\brs\.?|₹|\binr|\d{3}).{0,60}\b(registration|security|seat|training|laptop|uniform|joining|kit|visa|advance|id card|processing|project security|medical|offer letter|company account|verification)\b/,
     /\b\d{3,5}\b.{0,25}\b(activation|registration|form fees?|charge)\b/,
     /\b(withdraw|unlock)\b.{0,60}\bdeposit/,
+    /\b(pay|remit|deposit)\b.{0,20}\b(work permit|visa|medical|agent)\b.{0,20}\b(fee|charge)/,
+    /\bpassport\b.{0,20}\d{3}.{0,12}\b(lekar|deposit)\b/,
+    /\b(uniform|gate pass|medical( test)?|police verification|visa( processing)?|software licen[cs]e|material|id card)\b.{0,30}\b(fees?|charges?|costs?|ke)\b.{0,20}\d{3}/,
+    /\d{3}.{0,8}\b(advance|security)\b.{0,8}\b(do|jama|as)\b|\b(pay|jama)\b.{0,14}\d{3}.{0,8}\b(penalty|project security)\b/,
+    /(वर्दी|सिक्योरिटी|मेडिकल|सत्यापन).{0,30}\d{3}|\d{3}.{0,8}सिक्योरिटी/,
     /(फीस|शुल्क|रजिस्ट्रेशन|पंजीकरण).{0,25}(\d|जमा|भेज)|\d.{0,15}(शुल्क|फीस).{0,15}(जमा|भेज|दें)/,
   );
-  const contact = f.chatLink || f.mobile || f.foreignNumber || f.unknownLinks.length > 0 || has(f, /\b(telegram|whats ?app|msg karo|reply yes)\b/, /(टेलीग्राम|व्हाट्सएप)/);
+  const contact = f.chatLink || f.mobile || f.foreignNumber || f.unknownLinks.length > 0 || has(f, WHATSAPP, /\b(telegram|whats ?app|msg karo|reply (yes|1)|contact me|add me)\b/, /(टेलीग्राम|व्हाट्सएप)/);
+  const buys = has(f, /\b(buy|purchase|kharid\w*)\b.{0,50}\b(equipment|laptop|starter pack|kit)\b/);
+  if (work && (buys || has(f, /\bdeposit\b.{0,20}\d{3}.{0,20}\bsecurity\b/))) return { strength: "strong", reasons: ["asks you to pay before you start work"] };
+  if (work && (f.asksSecret || has(f, /\botp\b.{0,40}\bshare it\b|\bnet ?banking (details|password|id)\b/))) return { strength: "strong", reasons: ["uses a job offer to get your OTP or bank login"] };
   if (upfront) return { strength: "strong", reasons: ["asks you to pay before you start work"] };
-  if (clicks && (quickPay || f.money || has(f, /\b(get paid|paid per|salary|earn)\b/))) return { strength: "strong", reasons: ["offers money for liking, rating or following things online"] };
-  if (quickPay && contact) return { strength: "strong", reasons: found("promises easy daily money", f.foreignNumber ? "contacts you from a foreign number" : "moves you to WhatsApp, Telegram or a personal number") };
+  if (clicks && f.words.length < 900 && (quickPay || f.money || has(f, /\b(get paid|paid per|salary|earn)\b/))) return { strength: "strong", reasons: ["offers money for liking, rating or following things online"] };
+  if (quickPay && contact && f.words.length < 900) return { strength: "strong", reasons: found("promises easy daily money", f.foreignNumber ? "contacts you from a foreign number" : "moves you to WhatsApp, Telegram or a personal number") };
+  // "Your resume has been approved and the salary is 16000", from a company you never wrote to.
+  const picked = has(f, /\b(resume|cv|application|request|interview)\b.{0,60}\b(approved|passed|reviewed|selected)\b.{0,60}\bsalary\b.{0,12}\d{3}/, /\b(passed|cleared)\b.{0,25}\b(interview|resume|cv)\b.{0,60}\bsalary\b/, /\b(u|you) (are|have been) (selected|noticed|selection)\b.{0,50}\b(work from home|home based|part[-/ ]*(time|full))/);
+  const chosen = has(f, /\b(aap ?(ko)?|aapki|aapka) .{0,30}\b(chuna|select ho|selected|joining ho)\b|\b(chosen|has picked your profile|your number was shortlisted)\b/, /(आपको चुना|बायोडाटा चुन|नौकरी पक्की)/);
+  if (chosen && (f.chatLink || f.mobile || has(f, WHATSAPP, /\btelegram\b/, /(व्हाट्सएप|टेलीग्राम)/)) && !f.realLinks.length) return { strength: "weak", reasons: ["says you were picked for a job and moves you to a chat or personal number"] };
+  if (picked && !f.realLinks.length) return contact ? { strength: "strong", reasons: ["says you were picked for a job you never applied for", "sends you to a chat, number or unknown link"] } : { strength: "weak", reasons: ["says you were picked for a job you may never have applied for"] };
+  if (work && quickPay && !f.realLinks.length && has(f, /\b(click|apply|link|reply|add|contact|join|phone)\b/)) return { strength: "weak", reasons: ["promises easy daily money"] };
   if (work && f.foreignNumber) return { strength: "weak", reasons: ["offers a job from a foreign number"] };
   if (quickPay && has(f, /\b(no experience|from home|ghar baithe|guaranteed)\b/, /(घर बैठे)/)) return { strength: "weak", reasons: ["promises easy daily money from home"] };
   return null;
@@ -262,11 +323,73 @@ const arrest: Rule = (f) => {
   return null;
 };
 
+/**
+ * Fake loans, and the loan apps that threaten borrowers. Real lenders also send "pre-approved" offers with short
+ * links, so an offer alone is never enough: it needs a fee, a threat, or an approval nobody asked for.
+ */
+const LENDERS = /\b(tata capital|idfc|federal bank|bajaj|navi|kredit ?bee|kissht|money ?view|money ?tap|m ?pokket|fibe|early ?salary|smart ?coin|olyv|true ?balance|cashe|home credit|muthoot|manappuram|mahindra|l&t|iifl|indusind|rbl|yes bank|union bank|indian bank|central bank|bank of|bandhan|cred|pay ?sense|lending ?kart|hero fin|shriram|cholamandalam|aditya birla|piramal|poonawalla|dhani|bank ?bazaar|paisa ?bazaar|cars24|lic)\b/;
+const loan: Rule = (message) => {
+  const f = withoutNoFee(message);
+  if (!has(f, /\bloans?\b|\bloanamount\b|\bkarz\w*\b|\bqarz\b|\bbusinessloan\w*/, /(लोन|ऋण|कर्ज)/)) return null;
+  const threat = has(
+    f,
+    /\b(contact|call|inform|notify|message|msg|tell|send)\w*\b.{0,30}\b(all )?(your |ur )?(family|relatives|friends|contacts?( list)?|colleagues|office|parents)\b/,
+    /\b(contact list|family|relatives|rishtedar\w*|ghar ?wal\w*|contacts?|friends)\b.{0,40}\b(call|bhej\w*|bata\w*|msg|message|viral)\b/,
+    /\b(contacts?|relatives|family|office|ghar)\b.{0,30}\b(batayenge|call jayega|will be told|be told)\b/,
+    /\b(photos?|pics?|nudes?|aadhaa?r)\b.{0,40}\b(viral|leak|edit|morph\w*|spread|upload|post)\b/,
+    /\b(police (case|station|complaint)|420|fir|arrest\w*|jail|imprison\w*|blacklist|affect\w* your life)\b/,
+    /(फोटो|तस्वीर).{0,40}(वायरल|भेज)|(रिश्तेदार|घरवाल|परिवार|कॉन्टैक्ट).{0,30}(फोन|कॉल|भेज|बता)|(पुलिस|एफआईआर|गिरफ्तार|जेल)/,
+  );
+  const owed = has(f, /\b(due|overdue|repay\w*|unpaid|not (been )?paid|not pay|non[- ]?payment|clear|pay|payment|bhar\w*|chuka\w*|bakaya|baki|jama|loan liya|took a loan|loan lekar)\b/, /(बकाया|लेकर|चुका|भर|जमा|भुगतान)/);
+  if (threat && owed && !has(f, /\b(pending|new) loan offer\b/)) return { strength: "strong", reasons: ["threatens you, your family or your contacts over a loan, which lenders in India aren't allowed to do"] };
+
+  const feeName = "(processing|insurance|gst|tds|field visit|penalty|correction|sudhar|case registration|file|verification|noc|stamp( duty)?|agreement|registration|approval|activation|legal|token|transfer|release|holding|login|document\\w*|courier|tax|security|advance|first|1st)";
+  const fee = has(
+    f,
+    new RegExp(`\\b(pay|deposit|transfer|send|remit|jama|bhej\\w*|submit)\\b.{0,50}\\b${feeName}( \\w+)? (fees?|charges?|deposit|amount|emi)\\b`),
+    new RegExp(`\\b${feeName}( \\w+)? (fees?|charges?|deposit|amount|emi)\\b.{0,45}\\b(pay|paid|deposit|jama|bhej\\w*|dena|de do|dijiye|transfer|send|refund\\w*|before|pehle|pahle|required|bhar\\w*)\\b`),
+    /\b(refundable|pehle|first)\b.{0,30}\b(fees?|charges?|deposit|insurance|gst)\b/,
+    /\b(add|deposit|pay|recharge|top ?up)\b.{0,20}(\d ?%|\b(rs\.?|inr) ?\d|₹).{0,60}\b(verify|wallet|release|unlock|withdraw|repayment ability|credit score|disburs\w*)\b/,
+    /(फीस|शुल्क|चार्ज|जीएसटी|इंश्योरेंस|बीमा).{0,30}(जमा|भेज|दें|दीजि|भर|देना|भुगतान)|(जमा|भुगतान).{0,20}(फीस|शुल्क|चार्ज)/,
+  );
+  const lender = f.company || LENDERS.test(f.words);
+  // "NOC charge Rs 750 baki hai", "GST of Rs 1,100 has to be cleared first": a named charge with a price, no verb needed.
+  const pricedFee = has(
+    f,
+    new RegExp(`\\b(${feeName}|stamp paper|vakil|lawyer)\\b.{0,30}(\\brs\\.?|₹|\\binr) ?\\d`),
+    /(\brs\.?|₹|\binr) ?\d[\d,]*.{0,16}\b(for the field visit|field visit|in advance|advance|to register)\b/,
+    /\b(emi|kist)\b.{0,12}\badvance\b|\badvance\b.{0,12}\b(emi|kist)\b|\b(two|do) emis?\b.{0,20}\d{3}/,
+    /(जीएसटी|टीडीएस|एनओसी|बीमा|फील्ड विजिट|स्टांप|लॉगिन|होल्डिंग|फाइल|पंजीकरण|वकील|किस्त|एडवांस).{0,30}₹ ?\d/,
+  );
+  if (pricedFee && !lender && !f.realLinks.length && !has(f, /\b(debited|deducted|auto-?debit|laga|bhar di|was paid)\b/)) return { strength: "strong", reasons: ["asks for a charge before the loan is paid out"] };
+  if (fee && !f.realLinks.length) return { strength: "strong", reasons: found("asks for a fee before the loan is paid out", f.upiId && "wants it sent to a UPI ID") };
+  if (f.asksSecret || f.apk || f.remoteApp) return { strength: "strong", reasons: ["uses a loan as an excuse", ...asks(f)] };
+
+  const scheme = has(f, /\b(yoja?na|yojna|pradhan ?mantri|mudra|msme|pmegp|p\.m\.e\.g\.p|pm (loan|svanidhi)|govt|government|sarkari|scheme)\b|_yoja?na/, /(योजना|मुद्रा|प्रधानमंत्री|सरकारी)/);
+  const acts = f.unknownLinks.length > 0 || f.mobile || f.chatLink || has(f, WHATSAPP);
+  const act = acts || has(f, /\b(verify|confirm|check|complete|submit|apply|click|claim|withdraw|call|contact|details|now)\b/, /(क्लिक|संपर्क|कॉल|आवेदन)/);
+  if (scheme && acts && !f.realLinks.length) return { strength: "strong", reasons: ["uses a government loan scheme's name", "sends you to a number, chat or link that isn't an official site"] };
+  const approved = has(
+    f,
+    /\bloans?\b.{0,60}\b(approved?|sanction\w*|credited|accepted|passed|pass ho|disbursed|ready|manjoor|manzoor)\b/,
+    /\b(approved?|sanction\w*|selected|qualified|eligib\w+|got|passed)\b.{0,40}\bloans?\b|selected_under|\bloan from us\b/,
+    /(लोन|ऋण).{0,40}(मंजूर|स्वीकृत|पास|अप्रूव)/,
+  );
+  if ((((approved || scheme) && act) || (approved && scheme)) && !lender && !f.realLinks.length) return { strength: "weak", reasons: ["says a loan is approved or waiting for you, without naming a lender you can check"] };
+  const loose = has(f, /\b(no|without|bina|low|bad|kharab)\b.{0,12}\b(cibil|credit (score|check)|documents?|docs|paper\w*|income proof|guarant\w*)\b/, /\b(cibil|credit score)\b.{0,15}\b(kharab|low|bad|zero|problem)\b/, /\baadhaa?r( card)? (par|pe|se)\b/, /\bcibil\b.{0,25}\b(phir bhi|default|hatwa)\b/, /(बिना|खराब|कोई).{0,15}(सिबिल|दस्तावेज|कागज|गारंटी)|सिबिल खराब/);
+  if (loose && (f.mobile || f.chatLink || f.foreignNumber || has(f, WHATSAPP, /व्हाट्सएप/)) && !f.realLinks.length) return { strength: "weak", reasons: ["offers a loan to anyone, through a personal number or chat"] };
+  if (has(f, /\b(taken|got|borrow\w*|has) (a )?(small )?(loan|money)\b.{0,120}\b(reference|refer\w*|guarantor|emergency contact|your (name|number))\b/, /\b(reference|guarantor)\b.{0,60}\bloan\b/, /\bloan\b.{0,40}\b(reference|guarantor)\b/) && has(f, /\b(pay|bhar\w*|over ?due|due date|recover\w*|outstanding|dena padega|calls)\b/)) return { strength: "weak", reasons: ["pressures you over someone else's loan"] };
+  // Lent without asking, then due in days at a much higher sum.
+  if (has(f, /\b(credited|disbursed|daal diya|apne aap)\b/) && has(f, /\b(repay|wapas karo|due)\b.{0,30}(\d{3}|\bdays?\b|\bdin\b)|\bdin mein\b.{0,20}\bwapas\b/) && !lender && !f.realLinks.length) return { strength: "weak", reasons: ["claims you owe a loan within days"] };
+  return null;
+};
+
 export const RULES: Record<string, Rule> = {
   "kyc-update": kyc,
   "electricity-bill": electricity,
   parcel,
   "job-task": job,
+  loan,
   "upi-refund": upiRefund,
   "prize-refund": prize,
   "digital-arrest": arrest,

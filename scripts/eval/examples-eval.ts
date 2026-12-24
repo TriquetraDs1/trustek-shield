@@ -15,6 +15,10 @@ import { allMessages, readMessages } from "../agent/examples.ts";
 export const fillTags = (text: string) =>
   text
     .replace(/https?:\/\/\s*(?=<URL>)/g, "")
+    // The dataset's tagger also hid "daily" before a salary, and pay such as "3000-10000", as if it were a phone number.
+    .replace(/<DATE_TIME>(?= (salary|income|commission|wages|payment|earning))/gi, "daily")
+    .replace(/<(PHONE_NUMBER|US_DRIVER_LICENSE|US_BANK_NUMBER)>(?= ?(rs|rupees|pesos?|taka|per day|a day)\b)/gi, "3000-10000")
+    .replace(/((salary|earn|around|about|rs)\.?:? ?)<(PHONE_NUMBER|US_DRIVER_LICENSE|US_BANK_NUMBER)>(-<[A-Z_]+>|,000)?/gi, "$13000-10000")
     .replace(/<URL>/g, "https://bit.ly/3kXb2Zq")
     .replace(/<(PHONE_NUMBER|UK_NHS|US_BANK_NUMBER|US_DRIVER_LICENSE|US_SSN|US_PASSPORT)>/g, "9876501234")
     .replace(/<DATE_TIME>/g, "today")

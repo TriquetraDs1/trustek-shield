@@ -77,11 +77,10 @@ export const SCAM_TYPES: ScamType[] = [
   },
   {
     id: "loan",
-    label: "Instant loan offer",
-    min: 2,
-    weight: 55,
-    patterns: [/\b(instant|pre-?approved|without documents?|no cibil|low cibil)\b.{0,30}\bloan\b|\bloan\b.{0,30}\b(approved|sanctioned|disbursed)\b/i, /\b(processing|insurance|gst|file|verification) (fee|charge)s?\b|\bdownload\b.{0,20}\bapp\b/i],
-    advice: "Real lenders don't charge a fee before paying out a loan. Loan apps outside the RBI's list are known to harass borrowers.",
+    label: "Fake loan or loan app threat",
+    weight: 78,
+    advice: "Real lenders take their fee out of the loan; they never ask you to pay before it is paid out. Check that the lender is on the RBI's list. If a loan app threatens you, don't pay under pressure: report it at cybercrime.gov.in or call 1930.",
+    next: "After the first fee they invent another one, and the loan never comes.",
   },
   {
     id: "prize-refund",
