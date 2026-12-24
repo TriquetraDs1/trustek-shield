@@ -26,7 +26,7 @@ describe("lookalike addresses", () => {
   });
 
   it("leaves brands' country sites, reserved endings and everyday words alone", () => {
-    for (const real of ["google.de", "google.co.uk", "google.com.bh", "amazon.com.br", "amazon.fr", "www.hdfc.bank.in", "sbi.bank.in", "public-ledger.com", "ledger.org", "fedex.in", "fedex.co.uk", "apple.in", "facebook.in", "google.in"]) {
+    for (const real of ["google.de", "google.co.uk", "google.com.bh", "amazon.com.br", "amazon.fr", "www.hdfc.bank.in", "sbi.bank.in", "public-ledger.com", "ledger.org", "fedex.in", "fedex.co.uk", "apple.in", "facebook.in", "google.in", "linkedin.in", "fedexalertline.com"]) {
       expect(severity(real), real).toBe("none");
     }
   });

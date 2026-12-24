@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { PageShell, Prose } from "@/components/layout/PageShell";
-import { COMPANY } from "@/lib/company";
+import { COMPANY, SITE_HOST } from "@/lib/company";
 
 export default function Privacy() {
   const contact = COMPANY.grievanceEmail || COMPANY.email;
@@ -8,7 +8,7 @@ export default function Privacy() {
     <PageShell title="Privacy policy">
       <Prose>
         <h1>Privacy policy</h1>
-        <p>Last updated 23 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
+        <p>Last updated 24 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
 
         <h2>The short version</h2>
         <ul>
@@ -56,14 +56,16 @@ export default function Privacy() {
 
         <h2>Your rights</h2>
         <p>
-          You can ask to see, correct or delete personal data we hold about you, withdraw consent, and nominate someone to act for you. Write to our grievance officer
-          {COMPANY.grievanceOfficer ? ` (${COMPANY.grievanceOfficer})` : ""}
+          You can ask to see, correct or delete personal data we hold about you, withdraw consent, and nominate someone to act for you.{" "}
           {contact ? (
             <>
-              {" "}
-              at <a href={`mailto:${contact}`}>{contact}</a>
+              Write to {COMPANY.grievanceOfficer ? `our grievance officer (${COMPANY.grievanceOfficer})` : "us"} at <a href={`mailto:${contact}`}>{contact}</a>
             </>
-          ) : null}
+          ) : (
+            <>
+              Send your request with the <Link to="/appeal">appeal form</Link>, entering {SITE_HOST} as the site
+            </>
+          )}
           . We reply within 30 days. If you're not satisfied, you can complain to the Data Protection Board of India.
         </p>
 

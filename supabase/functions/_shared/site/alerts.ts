@@ -5,13 +5,16 @@ import type { BlockEntry, ScamStat } from "../store.ts";
 export interface AlertsPayload {
   updatedAt: string;
   trends: Array<{ id: string; label: string; advice: string; thisWeek: number; lastWeek: number }>;
-  domains: Array<{ domain: string; status: "confirmed" | "unreviewed"; reason: string | null; firstSeen: string }>;
+  domains: Array<{ domain: string; reason: string | null; firstSeen: string }>;
 }
 
 /** "sbi-kyc.top" -> "sbi-kyc[.]top", so the alerts page never shows a clickable scam address. */
 export const defang = (domain: string) => domain.replace(/\./g, "[.]");
 
-/** Weekly scam trends from message-check counts, plus new scam domains. */
+/**
+ * Weekly scam trends from message-check counts, plus new scam domains. Only reviewed ones are published:
+ * the certificate watch matches names, and most of its first finds were FedEx's and LinkedIn's own sites.
+ */
 export function buildAlerts(stats: ScamStat[], blocklist: BlockEntry[], now = new Date()): AlertsPayload {
   const day = (offset: number) => new Date(now.getTime() - offset * 864e5).toISOString().slice(0, 10);
   const weekStart = day(7);
@@ -29,8 +32,8 @@ export function buildAlerts(stats: ScamStat[], blocklist: BlockEntry[], now = ne
     .filter((t) => t.thisWeek + t.lastWeek > 0)
     .sort((a, b) => b.thisWeek - a.thisWeek);
   const domains = blocklist
-    .filter((e) => e.status !== "rejected" && !isOfficial(e.domain))
+    .filter((e) => e.status === "confirmed" && !isOfficial(e.domain))
     .slice(0, 50)
-    .map((e) => ({ domain: defang(e.domain), status: e.status === "confirmed" ? ("confirmed" as const) : ("unreviewed" as const), reason: e.reason, firstSeen: e.first_seen.slice(0, 10) }));
+    .map((e) => ({ domain: defang(e.domain), reason: e.reason, firstSeen: e.first_seen.slice(0, 10) }));
   return { updatedAt: now.toISOString(), trends, domains };
 }

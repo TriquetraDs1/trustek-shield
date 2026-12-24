@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { PageShell, Prose } from "@/components/layout/PageShell";
-import { COMPANY } from "@/lib/company";
+import { COMPANY, SITE_HOST } from "@/lib/company";
 
 export default function About() {
   return (
@@ -48,25 +48,38 @@ export default function About() {
           )}
         </ul>
 
-        <h2>Grievance officer</h2>
-        <p>
-          Under India's IT Rules, 2021 and the Digital Personal Data Protection Act, 2023, you can raise a complaint about content or about your personal data with our
-          grievance officer{COMPANY.grievanceOfficer ? `, ${COMPANY.grievanceOfficer}` : ""}
-          {COMPANY.grievanceEmail ? (
-            <>
-              , at <a href={`mailto:${COMPANY.grievanceEmail}`}>{COMPANY.grievanceEmail}</a>
-            </>
-          ) : (
-            <>, using the <Link to="/appeal">appeal form</Link></>
-          )}
-          . We acknowledge complaints within 24 hours and resolve them within 15 days.
-        </p>
-
-        <h2>Get help with a scam</h2>
+        <h2>Report a cyber crime</h2>
         <p>
           Trustek can't recover money. If you've lost money, call the National Cyber Crime Helpline <strong>1930</strong> immediately, or report at{" "}
-          <a href="https://cybercrime.gov.in" target="_blank" rel="noreferrer noopener">cybercrime.gov.in</a>.
+          <a href="https://cybercrime.gov.in" target="_blank" rel="noreferrer noopener">cybercrime.gov.in</a>. Both are run by the Government of India, not by
+          Trustek.
         </p>
+
+        {COMPANY.grievanceOfficer ? (
+          <>
+            <h2>Grievance officer</h2>
+            <p>
+              Under India's IT Rules, 2021 and the Digital Personal Data Protection Act, 2023, you can raise a complaint about content or about your personal data with our
+              grievance officer{COMPANY.grievanceOfficer ? `, ${COMPANY.grievanceOfficer}` : ""}
+              {COMPANY.grievanceEmail ? (
+                <>
+                  , at <a href={`mailto:${COMPANY.grievanceEmail}`}>{COMPANY.grievanceEmail}</a>
+                </>
+              ) : (
+                <>, using the <Link to="/appeal">appeal form</Link></>
+              )}
+              . We acknowledge complaints within 24 hours and resolve them within 15 days.
+            </p>
+          </>
+        ) : (
+          <>
+            <h2>Complaints about Trustek</h2>
+            <p>
+              For a wrong result, use the <Link to="/appeal">appeal form</Link>. For anything else about Trustek or your personal data, use the same form and enter{" "}
+              {SITE_HOST} as the site.
+            </p>
+          </>
+        )}
       </Prose>
     </PageShell>
   );
