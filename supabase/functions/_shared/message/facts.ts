@@ -11,7 +11,7 @@ import { extractPhones, extractUpiIds } from "./identifiers.ts";
  */
 
 /** Real sites that genuine bill, delivery, bank and job messages link to, beyond the brand list. */
-const REAL_SITES = new Set([
+export const REAL_SITES = new Set([
   // Power and gas
   "bsesdelhi.com", "tatapower.com", "tatapower-ddl.com", "mahadiscom.in", "uppcl.org", "uppclonline.com", "adanielectricity.com",
   "torrentpower.com", "bescom.co.in", "cesc.co.in", "tangedco.org", "tnebnet.org", "iglonline.net", "mahanagargas.com",
