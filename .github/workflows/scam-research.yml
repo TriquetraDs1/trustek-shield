@@ -1,16 +1,17 @@
 name: Scam research
 
-# Early every Thursday (India time), three agents in a row:
-#  1. Researcher: reads the week's reports of scams in India from regulators, news outlets and fact-checkers.
+# Every night (India time), three agents in a row:
+#  1. Researcher: reads the last two days' reports of scams in India from regulators, news outlets and fact-checkers.
 #  2. Devil's advocate: argues against every finding (one source? old? the same agency
 #     story twice? would Trustek catch it?). Fixed rules decide the verdict, not the model.
 #  3. Feeder: checks the hand-over again, merges it with what is known, and writes it to the database.
 # The first two read pages strangers wrote, so their job has no secrets. The feeder has the database key
 # and never opens a web page. The model runs on the runner: no key, no cost.
-# About 25 runner minutes a week. Once the repository is public, minutes are free and this can run daily.
+# About 20 runner minutes a night, free while the repository is public. If it goes private again, make this
+# weekly (and --days 8). Nightly because most news feeds only reach back a day or two.
 on:
   schedule:
-    - cron: "10 22 * * 3" # Thursday 03:40 India time
+    - cron: "10 22 * * *" # 03:40 India time
   workflow_dispatch:
 
 permissions:
@@ -38,7 +39,7 @@ jobs:
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/model.gguf" https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
           echo "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a  $RUNNER_TEMP/model.gguf" | sha256sum -c
       - name: Research and challenge
-        run: npx tsx scripts/agent/scams/research.ts --model "$RUNNER_TEMP/model.gguf" --out findings.json --days 8 --max 24 --minutes 18
+        run: npx tsx scripts/agent/scams/research.ts --model "$RUNNER_TEMP/model.gguf" --out findings.json --days 2 --max 24 --minutes 18
       - uses: actions/upload-artifact@v4
         with:
           name: scam-findings
