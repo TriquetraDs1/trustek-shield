@@ -92,7 +92,7 @@ jobs:
             rm "$new"
           fi
       - name: Propose better models
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: automation/training-agent
           title: Use the daily agent's better models

@@ -78,7 +78,7 @@ jobs:
         continue-on-error: true
         run: npx tsx scripts/train/train-review-model.ts --feedback
       - name: Propose the new model
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: automation/review-model
           title: Update Review check model

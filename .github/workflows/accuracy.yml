@@ -56,7 +56,7 @@ jobs:
         run: npx tsx scripts/train/train-website-model.ts --from eval-results/website.json
       - name: Propose the new model
         # Opens (or updates) a pull request only when training produced a better model.
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: automation/website-model
           title: Update Website check scoring model
