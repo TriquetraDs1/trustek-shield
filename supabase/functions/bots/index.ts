@@ -1,6 +1,6 @@
 // Supabase Edge Function: Telegram and WhatsApp bots. People forward a message, link, number, UPI ID or
 // screenshot and get a verdict back.
-//   POST /functions/v1/bots/telegram   Telegram webhook. Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+//   POST /functions/v1/bots/telegram   Telegram webhook. Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET (deploy makes this one)
 //   GET  /functions/v1/bots/whatsapp   Meta webhook verification. Secret: WHATSAPP_VERIFY_TOKEN
 //   POST /functions/v1/bots/whatsapp   Meta webhook. Secrets: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET
 // Screenshots are read with Gemini when GEMINI_API_KEY is set; otherwise the bot asks for the text.
@@ -9,7 +9,8 @@ import { anonymize } from "../_shared/store.ts";
 import { UserError } from "../_shared/errors.ts";
 import { readImageText } from "../_shared/gemini.ts";
 import { runAutoCheck } from "../_shared/message/index.ts";
-import { formatReply, WELCOME } from "../_shared/bots/reply.ts";
+import { formatReply, welcome } from "../_shared/bots/reply.ts";
+import { isGreeting, telegramImage, telegramText, type TelegramMessage } from "../_shared/bots/telegram.ts";
 import { shareId } from "../_shared/sign.ts";
 
 const store = getStore();
@@ -26,7 +27,7 @@ const background = (work: Promise<unknown>) => {
 /** Run the check and build the reply. Shared by both bots. */
 async function answer(text: string, sender: string): Promise<string> {
   const trimmed = text.trim();
-  if (!trimmed || /^\/?(start|help|hi|hello|namaste)$/i.test(trimmed)) return WELCOME;
+  if (!trimmed || isGreeting(trimmed)) return welcome(Boolean(env("GEMINI_API_KEY")));
   const who = await anonymize(sender, "bot");
   if (await rateLimited(store, `bot:${who}`, 20, 3600)) return "You've sent a lot of checks in the last hour. Please try again a bit later.";
   if (await rateLimited(store, "bot:all", Number(env("DAILY_CHECK_LIMIT")) || 3000, 86400)) return "Trustek has reached today's limit for free checks. Please try again tomorrow.";
@@ -67,36 +68,27 @@ async function telegram(method: string, payload: unknown) {
   return (await response.json()) as { result: Record<string, unknown> };
 }
 
-interface TelegramUpdate {
-  message?: {
-    chat: { id: number };
-    from?: { id: number };
-    text?: string;
-    caption?: string;
-    photo?: Array<{ file_id: string; file_size?: number }>;
-  };
+async function handleTelegram(message: TelegramMessage) {
+  const chatId = message.chat.id;
+  const send = (text: string) => telegram("sendMessage", { chat_id: chatId, text, link_preview_options: { is_disabled: true } });
+  const image = telegramImage(message);
+  let text = telegramText(message);
+  await telegram("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
+  if (image) {
+    const read = await telegramImageText(image).catch((error) => (console.error("bot image:", error), null));
+    if (!read && !text) return void (await send(NO_IMAGE_READING));
+    text = [text, read].filter(Boolean).join("\n");
+  }
+  if (!text) return void (await send("I can only check text for now. Forward a message, or paste a link, phone number or UPI ID."));
+  const reply = await answer(text, `tg:${message.from?.id ?? chatId}`);
+  await send(reply.replace(/\*/g, ""));
 }
 
-async function handleTelegram(update: TelegramUpdate) {
-  const message = update.message;
-  if (!message) return;
-  const chatId = message.chat.id;
-  let text = message.text ?? message.caption ?? "";
-  if (message.photo?.length) {
-    const photo = message.photo.at(-1)!;
-    if ((photo.file_size ?? 0) > 8_000_000) text ||= "";
-    else {
-      const file = await telegram("getFile", { file_id: photo.file_id });
-      const path = String(file.result.file_path ?? "");
-      const image = await fetch(`https://api.telegram.org/file/bot${env("TELEGRAM_BOT_TOKEN")}/${path}`);
-      const read = image.ok ? await imageText(new Uint8Array(await image.arrayBuffer()), "image/jpeg") : null;
-      if (!read && !text) return void (await telegram("sendMessage", { chat_id: chatId, text: NO_IMAGE_READING }));
-      text = [text, read].filter(Boolean).join("\n");
-    }
-  }
-  await telegram("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
-  const reply = await answer(text, `tg:${message.from?.id ?? chatId}`);
-  await telegram("sendMessage", { chat_id: chatId, text: reply.replace(/\*/g, ""), disable_web_page_preview: true });
+async function telegramImageText(image: { fileId: string; size: number; mime: string }): Promise<string | null> {
+  if (!env("GEMINI_API_KEY") || image.size > 8_000_000) return null;
+  const file = await telegram("getFile", { file_id: image.fileId });
+  const response = await fetch(`https://api.telegram.org/file/bot${env("TELEGRAM_BOT_TOKEN")}/${String(file.result.file_path ?? "")}`);
+  return response.ok ? imageText(new Uint8Array(await response.arrayBuffer()), image.mime) : null;
 }
 
 // ---------- WhatsApp (Meta Cloud API) ----------
@@ -152,8 +144,9 @@ Deno.serve(async (request) => {
   if (path.endsWith("/telegram")) {
     if (request.method !== "POST" || !env("TELEGRAM_BOT_TOKEN")) return new Response("Not found", { status: 404 });
     if (request.headers.get("x-telegram-bot-api-secret-token") !== env("TELEGRAM_WEBHOOK_SECRET") || !env("TELEGRAM_WEBHOOK_SECRET")) return new Response("Forbidden", { status: 403 });
-    const update = (await request.json().catch(() => ({}))) as TelegramUpdate;
-    background(handleTelegram(update));
+    const update = (await request.json().catch(() => ({}))) as { message?: TelegramMessage };
+    // One-to-one chats only: in a group it would answer messages nobody asked it to check.
+    if (update.message && (update.message.chat.type ?? "private") === "private") background(handleTelegram(update.message));
     return new Response("ok");
   }
   if (path.endsWith("/whatsapp")) {

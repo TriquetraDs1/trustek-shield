@@ -170,7 +170,7 @@ Add these in GitHub → Settings → Secrets and variables → Actions, then run
 | Site address for share links | Variable | `SITE_URL` | e.g. `https://trustek-shield.pages.dev` (or your own domain) |
 | Business details on About/footer | Variables | `OWNER_NAME`, `CONTACT_EMAIL`, `BUSINESS_ADDRESS`, `UDYAM_NUMBER`, `DPIIT_NUMBER`, `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL` | Empty ones are hidden |
 | News check v2, screenshot reading in bots | Secret | `GEMINI_API_KEY` | Free key from aistudio.google.com |
-| Telegram bot | Secrets | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Token from @BotFather; webhook secret = any long random string. Deploy connects the webhook. Variable `TELEGRAM_BOT_USERNAME` shows the button on the site |
+| Telegram bot | Secret | `TELEGRAM_BOT_TOKEN` | Token from @BotFather. Deploy does the rest: it makes the webhook secret, connects the bot, fills in its description and shows the button on the site |
 | WhatsApp bot | Secrets `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; variables `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER` | Not fully free: since 1 October 2026 Meta charges for service messages beyond the first 1,000 a month per number. Meta for Developers → WhatsApp → API setup. Webhook URL: `<SUPABASE_URL>/functions/v1/bots/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to `messages` |
 | Brand-protection emails | Secret `RESEND_API_KEY`, variable `ALERT_FROM_EMAIL` | Resend free plan (3,000 emails/month); needs your own domain verified there |
 | Daily cap per tool | Variable | `DAILY_CHECK_LIMIT` | Default 3000 |
