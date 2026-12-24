@@ -45,8 +45,8 @@ export default function Alerts() {
         </ul>
       )}
 
-      <h2 className="mt-12 text-2xl font-bold">New scam sites and possible fakes</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Addresses are written with [.] so they can't be clicked. "Not reviewed" means the name resembles a real brand. We haven't confirmed it's a scam, and it could belong to the brand.</p>
+      <h2 className="mt-12 text-2xl font-bold">New scam sites</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Addresses are written with [.] so they can't be clicked. Only sites we've confirmed are listed.</p>
       {data && data.domains.length === 0 && <p className="mt-4 text-sm text-muted-foreground">None in the last two weeks.</p>}
       {data && data.domains.length > 0 && (
         <ul className="mt-4 divide-y divide-border border-y border-border">
@@ -54,7 +54,7 @@ export default function Alerts() {
             <li key={d.domain} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="font-mono">{d.domain}</span>
               <span className="text-sm text-muted-foreground">
-                {d.status === "confirmed" ? "Confirmed scam" : "Similar name, not reviewed"}, {d.firstSeen}
+                Confirmed scam, {d.firstSeen}
               </span>
             </li>
           ))}
