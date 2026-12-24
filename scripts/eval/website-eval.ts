@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { runScan, score } from "../../supabase/functions/_shared/scan/index.ts";
+import { NIGHTLY_SOURCES } from "../../supabase/functions/_shared/store.ts";
 import { storeFromEnv } from "../lib/env-store.ts";
 import { recordingFetch, type Fixture } from "../../supabase/functions/_shared/scan/recording.ts";
 import type { ScanReport } from "../../supabase/functions/_shared/scan/types.ts";
@@ -46,7 +47,7 @@ async function phishingCases(): Promise<Array<{ input: string; source: string }>
   const cases: Array<{ input: string; source: string }> = [];
   try {
     const feed = await text("https://openphish.com/feed.txt");
-    cases.push(...feed.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("http")).map((input) => ({ input, source: "OpenPhish" })));
+    cases.push(...feed.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("http")).map((input) => ({ input, source: NIGHTLY_SOURCES.phishing })));
   } catch (error) {
     console.warn("OpenPhish feed unavailable:", (error as Error).message);
   }
@@ -63,7 +64,7 @@ async function phishingCases(): Promise<Array<{ input: string; source: string }>
 async function benignCases(): Promise<Array<{ input: string; source: string }>> {
   const curated = readFileSync("scripts/eval/benign-sites.txt", "utf8")
     .split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
-    .map((input) => ({ input, source: "curated list" }));
+    .map((input) => ({ input, source: NIGHTLY_SOURCES.curated }));
   let tranco: Array<{ input: string; source: string }> = [];
   try {
     const meta = JSON.parse(await text("https://tranco-list.eu/api/lists/date/latest")) as { download: string };
@@ -71,7 +72,7 @@ async function benignCases(): Promise<Array<{ input: string; source: string }>> 
     const csv = await text(meta.download.replace(/\/download\/(\w+)\/.*$/, "/download/$1/20000"));
     tranco = shuffle(csv.split("\n").slice(1000).map((l) => l.split(",")[1]?.trim()).filter(Boolean))
       .slice(0, Math.max(0, BENIGN - Math.min(curated.length, BENIGN / 2)))
-      .map((input) => ({ input, source: "Tranco top sites" }));
+      .map((input) => ({ input, source: NIGHTLY_SOURCES.popular }));
   } catch (error) {
     console.warn("Tranco list unavailable:", (error as Error).message);
   }

@@ -71,6 +71,10 @@ export interface EvalSample {
   run_date?: string;
 }
 
+/** Where the nightly accuracy test (scripts/eval/website-eval.ts) gets its links. */
+export const NIGHTLY_SOURCES = { phishing: "OpenPhish", curated: "curated list", popular: "Tranco top sites" } as const;
+export type NightlyResult = Pick<EvalSample, "label" | "verdict" | "run_date">;
+
 export interface SharedReport {
   id: string;
   tool: "website" | "news" | "reviews" | "message";
@@ -250,6 +254,8 @@ export interface Store {
   addEvalSamples(rows: EvalSample[]): Promise<void>;
   /** Labelled samples from the last N days, newest first. */
   evalSamples(days: number): Promise<EvalSample[]>;
+  /** Only the nightly test's results, without the evidence: evalSamples also holds the daily agent's, too many for a web request. */
+  nightlyResults(days: number): Promise<NightlyResult[]>;
   /** Website feedback rows from the last N days. */
   feedback(days: number, tool?: FeedbackRow["tool"]): Promise<FeedbackRow[]>;
   /** Counts one hit against a shared limit; true when the caller is over it. */
@@ -373,6 +379,8 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     addEvalSamples: (rows) => (rows.length ? insert("eval_samples", rows).then(() => undefined) : Promise.resolve()),
     evalSamples: (days) =>
       pages<EvalSample>(`/eval_samples?select=input,label,source,verdict,risk_score,signals,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&order=run_date.desc,id.desc`),
+    nightlyResults: (days) =>
+      pages<NightlyResult>(`/eval_samples?select=label,verdict,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&source=in.${encodeURIComponent(list(Object.values(NIGHTLY_SOURCES)))}&order=run_date.desc,id.desc`),
     feedback: (days, tool = "website") =>
       pages<FeedbackRow>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.${tool}&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&order=id.desc`),
     rateLimited: (key, limit, windowSeconds) => rpc<boolean>("hit_rate_limit", { key_name: key, max_hits: limit, window_seconds: windowSeconds }),
@@ -579,6 +587,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     addFeedback: async (row) => void state.feedback.push(row),
     addEvalSamples: async (rows) => void state.evalSamples.push(...rows),
     evalSamples: async () => [...state.evalSamples],
+    nightlyResults: async () => state.evalSamples.filter((s) => (Object.values(NIGHTLY_SOURCES) as Array<string | null>).includes(s.source)).map(({ label, verdict, run_date }) => ({ label, verdict, run_date })),
     feedback: async (_days, tool = "website") => state.feedback.filter((f) => f.tool === tool),
     matchFactChecks: async (embedding, minSimilarity, count) =>
       state.factChecks
