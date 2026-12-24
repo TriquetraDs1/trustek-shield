@@ -57,7 +57,7 @@ jobs:
           [ -f scripts/agent/burst.env ] && source scripts/agent/burst.env
           npx tsx scripts/agent/collect.ts --dry-run --scams "$SCAMS" --real "$REAL" \
             --shard "${{ matrix.shard }}/$SHARDS" --concurrency 32 --goal 20000
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shard-${{ matrix.shard }}
           path: eval-results/agent-*
@@ -138,7 +138,7 @@ jobs:
           else
             rm "$new"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: training-run
           path: |
