@@ -38,8 +38,9 @@ export default function Privacy() {
             <strong>Appeals and brand protection</strong>: we keep the contact details you give us to reply or send alerts, until you ask us to delete them.
           </li>
           <li>
-            <strong>Bots</strong>: messages and pictures you send to our Telegram or WhatsApp bot are checked like the website and not kept. Telegram or Meta also process
-            them under their own policies.
+            <strong>Bots</strong>: messages and pictures you send to our Telegram or WhatsApp bot are checked like the website and not kept. A copy of the report, which can
+            quote a link or a few words from the message, is stored for 90 days so its "Full report" link works. Telegram or Meta also process your messages under
+            their own policies.
           </li>
           <li>
             <strong>On your device only</strong>: your check history, watched sites, language and theme are saved in your browser's storage. You can clear them from the

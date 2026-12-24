@@ -8,7 +8,8 @@ import type { ScamFindingRow } from "../../supabase/functions/_shared/store.ts";
 import { computeAccuracy } from "../../supabase/functions/_shared/site/accuracy.ts";
 import { quickCheck } from "../../supabase/functions/_shared/site/quick.ts";
 import { runAutoCheck } from "../../supabase/functions/_shared/message/index.ts";
-import { formatReply } from "../../supabase/functions/_shared/bots/reply.ts";
+import { formatReply, welcome } from "../../supabase/functions/_shared/bots/reply.ts";
+import { isGreeting, telegramImage, telegramText } from "../../supabase/functions/_shared/bots/telegram.ts";
 import { score, serviceStatus, summarize } from "../../supabase/functions/_shared/scan/index.ts";
 import { popularitySignal } from "../../supabase/functions/_shared/scan/checks/popularity.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
@@ -192,5 +193,26 @@ describe("news suggestion", () => {
     expect(looksLikeNews("https://dailytruth-news.live/2026/12/shocking-claim-about-something")).toBe(true);
     expect(looksLikeNews("https://sbi-kyc.top/login")).toBe(false);
     expect(looksLikeNews("https://www.amazon.in/")).toBe(false);
+  });
+});
+
+describe("Telegram bot", () => {
+  const chat = { id: 1 };
+  it("reads addresses hidden behind linked words", () => {
+    expect(telegramText({ chat, text: "Update KYC here", entities: [{ type: "text_link", url: "https://sbi-kyc.top/" }] })).toBe("Update KYC here\nhttps://sbi-kyc.top/");
+    expect(telegramText({ chat, caption: "Pay now", caption_entities: [{ type: "bold" }] })).toBe("Pay now");
+  });
+  it("finds pictures sent as photos or files", () => {
+    expect(telegramImage({ chat, photo: [{ file_id: "small" }, { file_id: "big" }] })?.fileId).toBe("big");
+    expect(telegramImage({ chat, document: { file_id: "png", mime_type: "image/png" } })?.mime).toBe("image/png");
+    expect(telegramImage({ chat, document: { file_id: "pdf", mime_type: "application/pdf" } })).toBeNull();
+  });
+  it("tells greetings from messages to check", () => {
+    for (const text of ["/start", "/start site", "/help@TrustekBot", "Hi", "namaste "]) expect(isGreeting(text)).toBe(true);
+    for (const text of ["hi sir your account is blocked", "/start your KYC now", "help me"]) expect(isGreeting(text)).toBe(false);
+  });
+  it("offers screenshots only when it can read them", () => {
+    expect(welcome(true)).toContain("screenshot");
+    expect(welcome(false)).not.toContain("screenshot");
   });
 });
