@@ -32,7 +32,7 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.setup.outputs.ready == 'true'
       - uses: supabase/setup-cli@v1
         if: steps.setup.outputs.ready == 'true'
@@ -111,7 +111,7 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.setup.outputs.ready == 'true'
       - uses: actions/setup-node@v4
         if: steps.setup.outputs.ready == 'true'
@@ -141,7 +141,7 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.setup.outputs.ready == 'true'
       - uses: actions/setup-node@v4
         if: steps.setup.outputs.ready == 'true'
@@ -205,7 +205,7 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.setup.outputs.ready == 'true'
       - uses: actions/setup-node@v4
         if: steps.setup.outputs.ready == 'true'

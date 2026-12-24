@@ -25,7 +25,7 @@ jobs:
         id: setup
         run: |
           if [ -z "$SUPABASE_URL" ]; then echo "::notice::Skipping: set the VITE_SUPABASE_URL variable."; echo "ready=false" >> "$GITHUB_OUTPUT"; else echo "ready=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.setup.outputs.ready == 'true'
       - uses: actions/setup-node@v4
         if: steps.setup.outputs.ready == 'true'
