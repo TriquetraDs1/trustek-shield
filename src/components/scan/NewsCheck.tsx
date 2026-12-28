@@ -263,7 +263,7 @@ export function NewsCheck() {
         </TabsContent>
       </Tabs>
 
-      {loading && <Working>Reading the story, then looking for fact-checks and other reports of it…</Working>}
+      {loading && <Working>Reading the story, looking for fact-checks, and comparing it with other outlets' articles. This can take 20 seconds…</Working>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {report && <NewsReportView report={report} />}
     </div>

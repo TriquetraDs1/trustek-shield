@@ -8,7 +8,8 @@ import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
-import { cloakingSignal, connectionSignals, contentSignals, fetchPage, giveawaySignal, hostWarningSignal, MOBILE_UA, pageToRead, pageView, phishingKitSignal, wordingSignal } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, DESKTOP_UA, fetchPage, giveawaySignal, hostWarningSignal, MOBILE_UA, pageToRead, pageView, phishingKitSignal, wordingSignal } from "./checks/page.ts";
+import { readSite } from "./deep.ts";
 import { hostingSignal } from "./checks/hosting.ts";
 import { googleSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
@@ -19,7 +20,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.5.0";
+export const SCANNER_VERSION = "1.6.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -161,7 +162,7 @@ export function softenForBrandRedirect(signals: Signal[], target: ParsedTarget, 
 /** Endings only a checked organisation can get: Indian government, military and banks. Scammers can't register one. */
 const VERIFIED_OWNER = /\.(gov|nic|mil|bank)\.in$/;
 /** Signs that only guess at who is behind a site. Lists, fake logins and stolen-details code still count in full. */
-const GUESSES = new Set(["address-pattern", "page-wording", "scam-wording", "cloaking", "hidden-iframe", "domain-age", "email-setup", "phishing-kit"]);
+const GUESSES = new Set(["address-pattern", "page-wording", "scam-wording", "cloaking", "hidden-iframe", "domain-age", "email-setup", "phishing-kit", "empty-front", "missing-pages", "no-contact", "leftovers"]);
 
 /** On an address whose owner has been checked, guesses about the owner aren't warnings. */
 export function softenForVerifiedOwner(signals: Signal[], hostname: string) {
@@ -187,6 +188,13 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
   );
   // The same link opened as a phone, because many scam pages show themselves only there.
   const phonePromise = pagePromise.then(({ page }) => (page ? fetchPage(fetchFn, target.url.toString(), MOBILE_UA).catch(() => null) : null));
+
+  // The rest of the site, opened the same way as the page that could be read.
+  const sitePromise = Promise.all([pagePromise, phonePromise]).then(([{ page: desktop }, phone]) => {
+    if (!deps.deep || !desktop) return null;
+    const { page, seenAs } = pageToRead(desktop, phone);
+    return readSite(page, seenAs === "phone" ? MOBILE_UA : DESKTOP_UA, deps, now).catch(() => null);
+  });
 
   const groups = await Promise.all([
     Promise.resolve(structureSignals(target)),
@@ -244,7 +252,11 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     }),
   ]);
 
-  const signals = groups.flat();
+  const site = await sitePromise;
+  const onPage = groups.flat();
+  // The page itself comes first: what the full read adds is only what the page didn't already show.
+  const added = site?.signals.filter((s) => !onPage.some((p) => p.id === s.id)) ?? [];
+  const signals = [...onPage.filter((s) => !(s.id === "page-content" && s.status === "ok" && added.some((a) => a.status === "danger"))), ...added];
   softenForEstablishedDomain(signals, target.platform !== null, now);
   softenForVerifiedOwner(signals, target.hostname);
   const finalUrl = (await pagePromise).page?.finalUrl ?? null;
@@ -288,6 +300,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     headline,
     signals,
     ...(view ? { page: view } : {}),
+    ...(site ? { site: site.site } : {}),
     model: modelResult,
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,

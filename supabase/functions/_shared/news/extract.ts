@@ -1,4 +1,4 @@
-import { visibleText } from "../scan/checks/page.ts";
+import { decodeEntities as decode, visibleText } from "../scan/checks/page.ts";
 
 export interface Article {
   title: string;
@@ -12,19 +12,23 @@ export interface Article {
   externalLinks: number;
 }
 
-const decode = (text: string) =>
-  text.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
-
-const meta = (html: string, names: string[]): string | null => {
-  for (const name of names) {
-    const escaped = name.replace(/[.:]/g, "\\$&");
-    const a = html.match(new RegExp(`<meta[^>]+(?:property|name|itemprop)\\s*=\\s*["']${escaped}["'][^>]*content\\s*=\\s*["']([^"']*)["']`, "i"));
-    const b = html.match(new RegExp(`<meta[^>]+content\\s*=\\s*["']([^"']*)["'][^>]*(?:property|name|itemprop)\\s*=\\s*["']${escaped}["']`, "i"));
-    const value = (a ?? b)?.[1]?.trim();
-    if (value) return decode(value);
+/**
+ * Every <meta> tag's name and content, read in one pass. No pattern here may run on past the next "<":
+ * a hostile page of unclosed tags would otherwise keep the check busy for minutes.
+ */
+function metaTags(html: string): Map<string, string> {
+  const tags = new Map<string, string>();
+  for (const [tag] of html.matchAll(/<meta\b[^<>]{1,3000}>/gi)) {
+    const name = tag.match(/\b(?:property|name|itemprop)\s*=\s*["']([^"']{1,80})["']/i)?.[1].toLowerCase();
+    const content = (tag.match(/\bcontent\s*=\s*"([^"]*)"/i) ?? tag.match(/\bcontent\s*=\s*'([^']*)'/i))?.[1].trim();
+    if (name && content && !tags.has(name)) tags.set(name, decode(content));
   }
-  return null;
+  return tags;
+}
+
+const meta = (tags: Map<string, string>, names: string[]): string | null => {
+  const name = names.find((n) => tags.has(n.toLowerCase()));
+  return name ? tags.get(name.toLowerCase())! : null;
 };
 
 interface JsonLdArticle {
@@ -38,8 +42,9 @@ interface JsonLdArticle {
 }
 
 function jsonLdArticle(html: string): JsonLdArticle | null {
-  const blocks = [...html.matchAll(/<script[^>]+type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const [, raw] of blocks) {
+  const blocks = html.split(/<script\b[^<>]{1,300}application\/ld\+json[^<>]{0,300}>/i).slice(1, 20);
+  for (const block of blocks) {
+    const raw = block.slice(0, Math.max(0, block.search(/<\/script>/i)));
     try {
       const parsed = JSON.parse(raw.trim());
       const items: JsonLdArticle[] = (Array.isArray(parsed) ? parsed : parsed["@graph"] ?? [parsed]).flat();
@@ -63,21 +68,35 @@ const authorName = (author: JsonLdArticle["author"]): string | null => {
   return names.length ? names.join(", ") : null;
 };
 
+/** The first <article> element, or the whole page without one. */
+function articlePart(html: string): string {
+  const start = html.search(/<article\b/i);
+  const length = start < 0 ? -1 : html.slice(start).search(/<\/article>/i);
+  return length < 0 ? html : html.slice(start, start + length);
+}
+
 /** Pull the main article out of a news page, without a browser. */
 export function extractArticle(html: string, pageUrl: string): Article {
   const ld = jsonLdArticle(html);
+  const tags = metaTags(html);
   const title =
-    meta(html, ["og:title", "twitter:title"]) ?? ld?.headline ?? decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").trim();
+    meta(tags, ["og:title", "twitter:title"]) ?? (ld?.headline && decode(ld.headline)) ?? decode(html.match(/<title[^<>]{0,200}>([^<]{0,1000})<\/title>/i)?.[1] ?? "").trim();
 
   // Prefer the <article> element, then all paragraphs.
-  const articleHtml = html.match(/<article[\s\S]*?<\/article>/i)?.[0] ?? html;
-  const paragraphs = [...articleHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
-    .map(([, p]) => visibleText(p))
+  const articleHtml = articlePart(html);
+  // Cut at each <p> instead of searching for its end, so a page of unclosed tags can't slow the check down.
+  const paragraphs = articleHtml
+    .split(/<p(?=[\s>])[^<>]{0,1000}>/i)
+    .slice(1)
+    .flatMap((part) => {
+      const end = part.search(/<\/p>/i);
+      return end < 0 ? [] : [visibleText(part.slice(0, end))];
+    })
     .filter((p) => p.length > 40);
-  const body = (ld?.articleBody && ld.articleBody.length > 200 ? ld.articleBody : paragraphs.join("\n\n")).slice(0, 20000);
+  const body = (ld?.articleBody && ld.articleBody.length > 200 ? decode(ld.articleBody).replace(/(\p{Ll}[.!?])(?=\p{Lu})/gu, "$1 ") : paragraphs.join("\n\n")).slice(0, 20000);
 
   const host = new URL(pageUrl).hostname.replace(/^www\./, "");
-  const externalLinks = [...articleHtml.matchAll(/<a[^>]+href\s*=\s*["'](https?:\/\/[^"']+)["']/gi)]
+  const externalLinks = [...articleHtml.matchAll(/<a\b[^<>]{1,500}?href\s*=\s*["'](https?:\/\/[^"'<>]{1,1000})["']/gi)]
     .map(([, href]) => {
       try {
         return new URL(href).hostname.replace(/^www\./, "");
@@ -89,12 +108,12 @@ export function extractArticle(html: string, pageUrl: string): Article {
 
   return {
     title: title.replace(/\s+/g, " ").trim(),
-    description: meta(html, ["og:description", "description", "twitter:description"]),
-    siteName: meta(html, ["og:site_name", "application-name"]) ?? ld?.publisher?.name ?? null,
-    author: meta(html, ["author", "article:author", "byl"]) ?? authorName(ld?.author),
-    published: meta(html, ["article:published_time", "datePublished", "pubdate", "publish-date", "date"]) ?? ld?.datePublished ??
-      html.match(/<time[^>]+datetime\s*=\s*["']([^"']+)["']/i)?.[1] ?? null,
-    modified: meta(html, ["article:modified_time", "dateModified"]) ?? ld?.dateModified ?? null,
+    description: meta(tags, ["og:description", "description", "twitter:description"]),
+    siteName: meta(tags, ["og:site_name", "application-name"]) ?? ld?.publisher?.name ?? null,
+    author: meta(tags, ["author", "article:author", "byl"]) ?? authorName(ld?.author),
+    published: meta(tags, ["article:published_time", "datePublished", "pubdate", "publish-date", "date"]) ?? ld?.datePublished ??
+      html.match(/<time\b[^<>]{1,500}?datetime\s*=\s*["']([^"']{1,60})["']/i)?.[1] ?? null,
+    modified: meta(tags, ["article:modified_time", "dateModified"]) ?? ld?.dateModified ?? null,
     body,
     externalLinks,
   };

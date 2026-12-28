@@ -2,7 +2,7 @@ import type { MessageReport, NewsReport, ReviewReport, ScanReport } from "@/lib/
 import type { Advisory, PageView, Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
 import { clues, type Clue } from "./clues";
 import {
-  linkSentence, mainLink, messageFacts, messageLookups, messagePlaces, messageTips, newsFacts, newsLookups, newsTips, recoverySteps, reviewFacts, reviewLookups, reviewTips,
+  linkSentence, mainLink, messageFacts, messageLookups, messagePlaces, messageTips, newsGroups, newsLookups, newsTips, recoverySteps, reviewFacts, reviewLookups, reviewTips,
   scoreParts, takedownPlaces, websiteGroups, websiteLookups, type FactGroup, type Place, type ScorePart, type Step,
 } from "./details";
 
@@ -150,11 +150,11 @@ export function websiteBrief(report: ScanReport): ReportBrief {
     subject: report.hostname,
     checkedAt: report.checkedAt,
     answer: answers[report.verdict],
-    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, report.page?.seenAs === "phone" && PHONE_ONLY, weakened].filter(Boolean).join(" "),
+    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, report.page?.seenAs === "phone" && PHONE_ONLY, readSentence(report), weakened].filter(Boolean).join(" "),
     findingsTitle: report.verdict === "dangerous" || report.verdict === "suspicious" ? "Why we think so" : "Worth a look",
     findings,
     // Clean results next to a "dangerous" verdict would only be misread as reassurance.
-    inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, ["google-threats", "known-scams", "community", "domain-age", "popularity", "lookalike", "page-content", "https"]),
+    inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, ["google-threats", "known-scams", "community", "domain-age", "popularity", "lookalike", "page-content", "site-read", "https"]),
     actions: LINK_ACTIONS[report.verdict],
     notChecked: unanswered(report.signals),
     facts: websiteGroups(report),
@@ -165,6 +165,12 @@ export function websiteBrief(report: ScanReport): ReportBrief {
     lookups: websiteLookups(report),
     tips: [],
   };
+}
+
+/** How much of the site the answer rests on. */
+function readSentence(report: ScanReport): string | false {
+  const read = report.site?.pages.filter((p) => p.result === "read").length ?? 0;
+  return read > 0 && `We read ${plural(read + 1, "page")} of the site, not only the one you gave.`;
 }
 
 function hostOf(url: string): string {
@@ -263,6 +269,11 @@ export function newsBrief(report: NewsReport): ReportBrief {
     const period = since ? `since ${since.slice(0, 10)}` : "in the last three months";
     context.push(n ? `${sentence(plural(n, "other site"))} reported a matching story ${period}${est.length ? `, including ${list(est.slice(0, 3))}` : ""}.` : `${since ? "We didn't find a matching story on other news sites" : "No other news site reported a matching story"} ${period}.`);
   }
+  if (report.reading?.articles.length) {
+    const { articles, claims } = report.reading;
+    const backed = claims.filter((c) => c.agree.length).length;
+    context.push(`We read ${articles.length} of those articles in full and compared ${plural(claims.length, "claim")}: ${backed ? `${backed} ${backed === 1 ? "is" : "are"} backed up there` : "none is clearly backed up there"}.`);
+  }
   if (!context.length) context.push("We found too little to go on.");
 
   // Fact-checks come first whether they help or hurt, then anything suspicious.
@@ -292,7 +303,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
     inFavour: [],
     actions: similar ? [`Open the ${similar.publisher} fact-check below and see if it's about the same thing.`, ...actions[report.verdict]] : actions[report.verdict],
     notChecked: unanswered(report.signals),
-    facts: [{ title: "Key facts", facts: newsFacts(report) }],
+    facts: newsGroups(report),
     score: [],
     report: [],
     lookups: newsLookups(report),
