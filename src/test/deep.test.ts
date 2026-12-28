@@ -195,6 +195,8 @@ describe("reading the whole story", () => {
     const sources = '12, 2020 Check Your Fact, Fact check: Did NASA announce that earth will go dark for 6 days?';
     expect(of(`${claim} NASA has made no such statement at all. We rate this claim Pants on Fire, because it is false. ${sources}`)).toMatch(/^We rate this/);
     expect(of(`${claim} The claim appeared in an article (archived here) published by Daily Buzz Live. NASA did not confirm anything like it.`)).toMatch(/^NASA did not/);
+    expect(of(`${claim} We reached out to NASA but did not immediately receive a reply. NASA has not issued any statement like it, and the post cites a director who left in 2017.`)).toMatch(/^NASA has/);
+    expect(conclusion({ ...base, title: "No, NASA didn't confirm Earth will go dark", description: null, body: `${claim} We reached out to NASA but did not immediately receive a reply.` })).toMatch(/^No, NASA didn't/);
     expect(of(`${claim} ${sources}`, "No, NASA did not say the Earth will go dark for six days in December.")).toMatch(/^No, NASA/);
   });
 
@@ -212,6 +214,10 @@ describe("reading the whole story", () => {
     const body = extractArticle(story(`${OWN}\nBhutan Luxury Car Smuggling Case: ED Raids Homes Of Malayalam Stars Mammootty And Others`), "https://news.example.in/x").body;
     expect(body).toContain("private company");
     expect(body).not.toContain("Bhutan");
+    const glued = "The pilgrimage resumed on Wednesday after three days, officials said.Bhutan Luxury Car Smuggling Case: ED Raids Homes Of Malayalam Stars Mammootty, Prithviraj SukumaranThe Vaishno Devi Yatra was suspended on October 5. It reopened when the rain stopped and the track was cleared of stones by workers overnight.";
+    const read = extractArticle(`<script type="application/ld+json">${JSON.stringify({ "@type": "NewsArticle", headline: "Yatra resumes", articleBody: glued })}</script>`, "https://news.example.in/x").body;
+    expect(read).toContain("officials said. The Vaishno Devi Yatra was suspended on October 5. It reopened");
+    expect(read).not.toContain("Bhutan");
   });
 
   it("isn't slowed down by a page of unclosed tags", () => {

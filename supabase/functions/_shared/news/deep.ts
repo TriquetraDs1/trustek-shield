@@ -137,19 +137,28 @@ export const quotes = (text: string) =>
 
 /** Where fact-checkers state their answer outright. */
 const RULING = /\b(we rate|we rated|our ruling|our rating|our conclusion|in conclusion|to conclude|we conclude|we found (that|no)|our (investigation|fact.?check|research) (found|showed|revealed))\b/i;
-const FINDING = /\b(false|fake|hoax|misleading|incorrect|untrue|baseless|fabricated|doctored|satire|no evidence|there is no|not true|never|did not|didn't|does not|doesn't|is not|isn't|was not|wasn't|were not|confirmed|is true|out of context|unrelated|old (video|photo|image))\b|नहीं|फर्जी|झूठ|भ्रामक/i;
+const FINDING = /\b(pants on fire|false|fake|hoax|misleading|incorrect|untrue|baseless|fabricated|doctored|satire|no evidence|there is no|not true|never|did not|didn't|does not|doesn't|has not|hasn't|have not|no such|is not|isn't|was not|wasn't|were not|confirmed|is true|out of context|unrelated|old (video|photo|image))\b|नहीं|फर्जी|झूठ|भ्रामक/i;
 /** Lines from the list of sources, and links to other stories. */
 const REFERENCE = /^[\d"“'‘]|\?["”’']?$|\b(archived|accessed|published by|email interview|phone interview|also read|read more|follow us|subscribe|fact.?check(ing)?:)/i;
 
+/** "Never" and "did not" also appear in passing. These are used only for the finding itself. */
+const PLAIN_FINDING = /\b(false|fake|hoax|misleading|untrue|baseless|fabricated|no evidence|not true|out of context)\b|फर्जी|झूठ|भ्रामक/i;
+/** Asking for a comment says nothing about the claim. */
+const NO_REPLY = /\b(reached out|contacted|respon(d|ded|se)|repl(y|ied)|request for (a )?comment|get back to us)\b/i;
+
 /** The part of a fact-check that gives its answer. */
 export function conclusion(article: Article): string {
-  const all = sentences(article.body).filter((s) => !REFERENCE.test(s));
+  const all = sentences(article.body).filter((s) => !REFERENCE.test(s) && !NO_REPLY.test(s));
+  const own = all.filter((s) => !/\b(claims?|claimed|claiming|says|post(s|ed)?) (that|to)\b/i.test(s));
   const summary = article.description?.trim() ?? "";
   const answer =
     all.filter((s) => RULING.test(s) && FINDING.test(s)).pop() ??
     // The summary under the headline usually gives the finding. A copy of the claim doesn't.
     (summary.length > 40 && FINDING.test(summary) ? summary : undefined) ??
-    all.find((s) => FINDING.test(s) && !/\b(claims?|claimed|claiming|says|post(s|ed)?) (that|to)\b/i.test(s));
+    own.find((s) => PLAIN_FINDING.test(s)) ??
+    // Many fact-checks answer in the headline: "No, NASA didn't confirm Earth will go dark".
+    (FINDING.test(article.title) ? article.title : undefined) ??
+    own.find((s) => FINDING.test(s));
   return shorten(answer ?? (summary || all[0] || ""), 280);
 }
 

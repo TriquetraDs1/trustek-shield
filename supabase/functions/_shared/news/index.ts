@@ -19,7 +19,7 @@ import { writingSignals } from "./writing.ts";
 import { UserError } from "../errors.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.3.0";
+export const NEWS_CHECKER_VERSION = "1.3.1";
 
 export interface NewsInput {
   url?: string;
