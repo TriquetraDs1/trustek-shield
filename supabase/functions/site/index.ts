@@ -7,12 +7,16 @@
 //   scams            {}                             -> ScamsPayload (what the scam research agents saved)
 //   totals           {}                             -> { totals, updatedAt } or null (what the site agents have scanned)
 //   quick            { domain }                     -> QuickResult (browser extension live warnings)
+//   brand-register   { domain, contact }            -> { record } (DNS TXT record to add)
+//   brand-verify     { domain }                     -> { verified }
 //   accuracy         {}                             -> AccuracyPayload (nightly test results, last 90 days)
 //   health           {}                             -> { ok, database }
 import { clientId, getStore, hashValue, json, overLimit, rateLimited, servePost, SIGNING_SECRET } from "../_shared/http.ts";
+import { UserError } from "../_shared/errors.ts";
 import { buildAlerts } from "../_shared/site/alerts.ts";
 import { buildScams } from "../_shared/site/scams.ts";
 import { computeAccuracy } from "../_shared/site/accuracy.ts";
+import { brandDomain, hasVerificationRecord, verificationRecord } from "../_shared/site/brand.ts";
 import { quickCheck } from "../_shared/site/quick.ts";
 import { detectIdentifier } from "../_shared/message/identifiers.ts";
 import { SCAM_TYPES } from "../_shared/message/scamtypes.ts";
@@ -108,6 +112,27 @@ servePost(async (body, request) => {
       const limited = await overLimit(store, request, "quick", 120);
       if (limited) return json({ error: limited }, 429);
       return json(await quickCheck(str(body.domain, 300), { WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"), SAFE_BROWSING_API_KEY: Deno.env.get("SAFE_BROWSING_API_KEY") }, { fetch, store }));
+    }
+    case "brand-register": {
+      if (await rateLimited(store, `brand:${caller}`, 10, 3600)) return json({ error: "Too many requests. Try again in an hour." }, 429);
+      const { domain, label } = brandDomain(str(body.domain, 300));
+      const contact = str(body.contact, 200);
+      if (!/^\S+@\S+\.\S+$/.test(contact)) throw new UserError("Add the email address where alerts should go.");
+      const existing = await store.getBrand(domain);
+      if (existing?.verified) return json({ error: "This domain is already protected. Contact us to change its alert address." }, 409);
+      const token = existing?.token ?? crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+      await store.saveBrand({ domain, label, contact, token, verified: false });
+      return json({ domain, record: verificationRecord(token) });
+    }
+    case "brand-verify": {
+      if (await rateLimited(store, `brand:${caller}`, 10, 3600)) return json({ error: "Too many requests. Try again in an hour." }, 429);
+      const { domain } = brandDomain(str(body.domain, 300));
+      const brand = await store.getBrand(domain);
+      if (!brand) return json({ error: "Register the domain first." }, 404);
+      if (brand.verified) return json({ verified: true });
+      const verified = await hasVerificationRecord(fetch, domain, brand.token);
+      if (verified) await store.saveBrand({ ...brand, verified: true });
+      return json({ verified, record: verificationRecord(brand.token) });
     }
     default:
       return json({ error: "Unknown action." }, 400);

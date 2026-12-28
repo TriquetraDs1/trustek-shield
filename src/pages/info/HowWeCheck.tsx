@@ -12,7 +12,7 @@ const SOURCES: Array<{ name: string; url: string; used: string; licence: string 
   { name: "Chrome UX Report (top sites in India)", url: "https://github.com/zakird/crux-top-lists", used: "Which Indian sites the round-the-clock scan opens, and which have been in use for over a year", licence: "CC BY-SA 4.0" },
   { name: "WhoisDS newly registered domains", url: "https://github.com/cenk/nrd", used: "Finding new names that copy a known brand, for the round-the-clock scan", licence: "Free to reuse, per WhoisDS" },
   { name: "RDAP domain registries", url: "https://about.rdap.org", used: "When a domain was registered", licence: "Public registration data" },
-  { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves and its mail setup", licence: "Free public service" },
+  { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves, its mail setup, ownership proofs for businesses", licence: "Free public service" },
   { name: "crt.sh and Cert Spotter (SSLMate)", url: "https://crt.sh", used: "Certificate history and new lookalike domains", licence: "Public Certificate Transparency logs" },
   { name: "Team Cymru IP to ASN", url: "https://team-cymru.com/ip-asn-mapping", used: "Which company's network a site runs on, asked through Google Public DNS (Website and Message check)", licence: "Free public service" },
   { name: "Tranco list", url: "https://tranco-list.eu", used: "Whether a site is among the 100,000 most visited", licence: "Free for research and commercial use; Le Pochat et al., NDSS 2019" },

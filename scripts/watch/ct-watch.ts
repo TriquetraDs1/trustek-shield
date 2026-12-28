@@ -13,7 +13,6 @@ import { appendFileSync } from "node:fs";
 import { BRANDS } from "../../supabase/functions/_shared/scan/brands.ts";
 import { findLookalike, isOfficial } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
 import type { Brand } from "../../supabase/functions/_shared/scan/brands.ts";
-import type { BrandAlert, BrandWatch, Store } from "../../supabase/functions/_shared/store.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
 
@@ -84,60 +83,6 @@ async function main() {
   const md = [`## Certificate-log watch (last ${HOURS} h)`, "", `${candidates.length} new lookalike domain${candidates.length === 1 ? "" : "s"} ${store ? "queued for review" : "found (not saved)"}.`, "", ...candidates.slice(0, 50).map(([d, r]) => `- \`${d}\`: ${r}`), ""].join("\n");
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-}
-
-/**
- * Switched off on 2026-12-28, with the /business page: crt.sh kept failing, and the job ran out of time before it got here.
- * Kept, like the brand_watch and brand_alerts tables, for a version that doesn't need crt.sh.
- * Businesses that registered on /business: look for lookalikes of their own name and email them.
- */
-export async function watchRegisteredBrands(store: Store, since: Date) {
-  let brands: BrandWatch[] = [];
-  try {
-    brands = await store.verifiedBrands();
-  } catch (error) {
-    console.warn("Couldn't load registered brands:", (error as Error).message);
-    return;
-  }
-  for (const brand of brands.filter((b) => b.label.length >= 4)) {
-    const own: Brand[] = [{ name: brand.domain, keyword: brand.label, domains: [brand.domain] }];
-    const found = candidatesFrom(await search(brand.label), since, own, "warning");
-    for (const [lookalike, reason] of found) await store.addBrandAlert({ brand: brand.domain, lookalike, reason });
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  await sendBrandAlerts(store, brands);
-}
-
-/** Email each business its new lookalikes (Resend, free 3,000 emails a month). Without RESEND_API_KEY they wait in the table. */
-export function alertEmail(brand: string, alerts: BrandAlert[]): { subject: string; text: string } {
-  const list = alerts.map((a) => `- ${a.lookalike.replace(/\./g, "[.]")}${a.reason ? `: ${a.reason}` : ""}`).join("\n");
-  return {
-    subject: `Trustek Shield: ${alerts.length} new lookalike site${alerts.length === 1 ? "" : "s"} for ${brand}`,
-    text: `New HTTPS certificates were issued for sites that imitate ${brand}:\n\n${list}\n\nWhat to do: check each one, and if it copies your site, report it to the domain's registrar and hosting provider (their abuse contacts are in the WHOIS/RDAP record) and to https://cybercrime.gov.in. Warn your customers that you only use ${brand}.\n\nYou get these because ${brand} is registered at Trustek Shield's brand protection.`,
-  };
-}
-
-async function sendBrandAlerts(store: Store, brands: BrandWatch[]) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.ALERT_FROM_EMAIL;
-  const pending = await store.unnotifiedBrandAlerts();
-  if (!pending.length) return;
-  if (!key || !from) {
-    console.log(`${pending.length} brand alerts waiting: set RESEND_API_KEY and ALERT_FROM_EMAIL to email them.`);
-    return;
-  }
-  for (const brand of brands) {
-    const mine = pending.filter((a) => a.brand === brand.domain);
-    if (!mine.length) continue;
-    const email = alertEmail(brand.domain, mine);
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({ from, to: [brand.contact], subject: email.subject, text: email.text }),
-    });
-    if (response.ok) await store.markBrandAlertsNotified(mine.map((a) => a.id!).filter(Boolean));
-    else console.warn(`Alert email for ${brand.domain} failed: HTTP ${response.status}`);
-  }
 }
 
 if (process.argv[1]?.endsWith("ct-watch.ts")) {
