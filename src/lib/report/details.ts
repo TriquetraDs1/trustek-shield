@@ -1,5 +1,5 @@
 import type { MessageReport, NewsReport, ReviewReport, ScanReport } from "@/lib/scan/client";
-import type { Signal, SignalStatus } from "../../../supabase/functions/_shared/scan/types.ts";
+import type { PageView, Signal, SignalStatus } from "../../../supabase/functions/_shared/scan/types.ts";
 import { HELPLINES } from "@/lib/company";
 
 /**
@@ -67,18 +67,74 @@ export function websiteFacts(report: ScanReport): Fact[] {
   return facts([
     ["Website", report.registrableDomain ?? report.hostname],
     ["Registered", registered && `${day(registered)}, ${age(registered, report.checkedAt)} before this check`],
-    ["Registration ends", day(domain?.expires)],
     ["Sold by (registrar)", text(domain?.registrar)],
     ["Registrar's complaint desk", [text(domain?.registrarAbuseEmail), text(domain?.registrarAbusePhone)].filter(Boolean).join(", "), true],
     ["Hosted through", hosting && `${text(hosting.network)}${hosting.hidesServer ? " (hides the real server)" : ""}`],
     ["IP address", text(hosting?.ipAddress), true],
-    ["Oldest certificate still in use", day(certificates?.oldestCurrentCertificate)],
     ["Other names on its certificates", covered.slice(0, 5).join(", ")],
     ["Google's dangerous-site lists", google?.status === "danger" ? "Listed as suspected" : listed("google-threats")],
     ["Known scam lists", listed("known-scams")],
     ["Trustek reports", listed("community")],
     ["Checks that answered", answeredCount(report.signals)],
   ]);
+}
+
+/** What the page is built from, in words. */
+export function pageFacts(page: PageView | undefined): Fact[] {
+  const inside = page?.inside;
+  if (!inside) return [];
+  return facts([
+    ["Asks for", page.asksFor.join(", ")],
+    ["Sends what you type to", inside.formsSendTo.join(", ")],
+    ["Offers an app file (APK)", inside.appFiles > 0 && "Yes. Never install an app from a web page."],
+    ["Links to chats on", inside.chats.join(", ")],
+    ["Loads code from", inside.loadsFrom.join(", ")],
+    ["Tracking IDs", inside.trackingIds.join(", "), true],
+    ["Contact, privacy or terms page", inside.hasPolicies ? "Linked" : "None linked on this page"],
+  ]);
+}
+
+/** Dated events in the site's life, oldest first. */
+export function siteHistory(report: ScanReport): Fact[] {
+  const details = (id: string) => report.signals.find((s) => s.id === id)?.details;
+  const events: Array<[unknown, string]> = [
+    [details("domain-age")?.registered, "Domain registered"],
+    [details("certificate-history")?.oldestCurrentCertificate, "Oldest certificate still in use was issued"],
+    [details("known-scams")?.since, "First seen on a public scam list"],
+    [details("community")?.since ?? details("community")?.firstSeen, "First seen by Trustek"],
+    [report.checkedAt, "Checked for this report"],
+    [details("domain-age")?.expires, "Registration runs out unless it's renewed"],
+  ];
+  const dated = events.flatMap(([when, what]) => {
+    const label = day(when);
+    return label ? [{ at: Date.parse(when as string), label, value: what, plain: true }] : [];
+  });
+  // The check itself is no history.
+  return dated.length < 2 ? [] : dated.sort((a, b) => a.at - b.at).map(({ label, value, plain }) => ({ label, value, plain }));
+}
+
+const siteGroups = (report: ScanReport): FactGroup[] => [
+  { title: "Inside the page", facts: pageFacts(report.page) },
+  { title: "History of the site", facts: siteHistory(report) },
+];
+
+export const websiteGroups = (report: ScanReport): FactGroup[] => [{ title: "Key facts", facts: websiteFacts(report) }, ...siteGroups(report)];
+
+export interface Step {
+  when: string;
+  then: string;
+}
+
+/** For someone who finds out too late. Only shown with a warning. */
+export function recoverySteps(kind: "website" | "message"): Step[] {
+  return [
+    { when: "Only opened it", then: "Close the page. Opening it rarely does harm by itself, but don't install or allow anything it offered." },
+    { when: "Typed a password", then: "Change it on the real site now, and anywhere else you use the same one. Turn on two-step login." },
+    { when: "Shared card details, an OTP or a PIN", then: `Call your bank on the number printed on your card and have the card or UPI blocked. Then call ${HELPLINES.phone}.` },
+    { when: "Paid", then: `Call ${HELPLINES.phone} straight away and complain at cybercrime.gov.in. The sooner you do, the better the chance the money can be stopped. Keep the transaction number and screenshots.` },
+    { when: "Installed an app", then: "Switch on flight mode, remove the app, and call your bank from another phone. If it won't go, back up your photos and reset the phone." },
+    ...(kind === "message" ? [{ when: "Forwarded it", then: "Tell those people it's a scam and delete it from the groups you sent it to." }] : []),
+  ];
 }
 
 /** The link in a message that matters most: the one with the worst result. */
@@ -88,13 +144,16 @@ export function mainLink(report: MessageReport) {
 
 export function messageFacts(report: MessageReport): FactGroup[] {
   const type = report.signals.find((s) => s.id.startsWith("type-"));
-  const { background } = report;
+  const { background, names } = report;
   const link = mainLink(report);
   const groups: FactGroup[] = [
     {
       title: "Key facts",
       facts: facts([
         ["Kind of scam", type?.label],
+        ["Names this organisation", names?.name],
+        ["Its real sites", names && (names.sites[0].startsWith(".") ? `Addresses ending in ${names.sites.join(" or ")}` : names.sites.join(", ")), true],
+        ["Where the message sends you", names && names.linksMatch !== null && link && `${link.report?.registrableDomain ?? new URL(link.url).hostname}, ${names.linksMatch ? "which belongs to them" : "which isn't one of those"}`],
         ["How it works", background?.how],
         ["Seen on Trustek", background && background.checks > 0 && `${plural(background.checks, "check")} matched this kind in the last ${background.days} days`],
         ["News reports about it", background && background.reports.length > 0 && `${background.reports.length}, listed below`],
@@ -108,7 +167,7 @@ export function messageFacts(report: MessageReport): FactGroup[] {
       ]),
     },
   ];
-  if (link?.report) groups.push({ title: report.links.length > 1 ? "About the riskiest link" : "About the link", facts: websiteFacts(link.report) });
+  if (link?.report) groups.push({ title: report.links.length > 1 ? "About the riskiest link" : "About the link", facts: websiteFacts(link.report) }, ...siteGroups(link.report));
   return groups;
 }
 

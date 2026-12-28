@@ -1,3 +1,4 @@
+import type { Clue } from "@/lib/report/clues";
 import type { Fact, Place, ScorePart } from "@/lib/report/details";
 import type { PageView } from "../../../supabase/functions/_shared/scan/types.ts";
 import { StatusWord } from "./StatusWord";
@@ -5,8 +6,8 @@ import { StatusWord } from "./StatusWord";
 export function FactsTable({ facts }: { facts: Fact[] }) {
   return (
     <dl className="divide-y divide-border border-y border-border">
-      {facts.map((f) => (
-        <div key={f.label} className="gap-4 py-2 sm:grid sm:grid-cols-[14rem_1fr]">
+      {facts.map((f, i) => (
+        <div key={`${f.label}-${i}`} className="gap-4 py-2 sm:grid sm:grid-cols-[14rem_1fr]">
           <dt className="text-muted-foreground">{f.label}</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">{f.value}</dd>
         </div>
@@ -79,5 +80,21 @@ export function Places({ items }: { items: Place[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+export function Clues({ items }: { items: Clue[] }) {
+  return (
+    <>
+      <ul className="divide-y divide-border border-y border-border">
+        {items.map((c) => (
+          <li key={c.why} className="gap-4 py-2 sm:grid sm:grid-cols-[14rem_1fr]">
+            <q className="font-semibold [overflow-wrap:anywhere]">{c.quote}</q>
+            <p>{c.why}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-sm text-muted-foreground">An honest message can use any one of these. Several together is how scams work. Only you see these quotes: they aren't saved or shared.</p>
+    </>
   );
 }

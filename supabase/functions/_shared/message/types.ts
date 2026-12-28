@@ -23,6 +23,15 @@ export interface ScamBackground {
   days: number;
 }
 
+/** The organisation a message names, and where its real sites are. */
+export interface NamedOrganisation {
+  name: string;
+  /** A few real sites, for the reader. ".gov.in" means any address with that ending. */
+  sites: string[];
+  /** Every real site we know. */
+  all: string[];
+}
+
 export interface MessageReport {
   kind: MessageKind;
   verdict: Verdict;
@@ -37,6 +46,8 @@ export interface MessageReport {
   /** Phone numbers and UPI IDs found, masked for display. */
   identifiers: Array<{ kind: "phone" | "upi"; display: string; reporters: number; about?: string }>;
   background?: ScamBackground;
+  /** Who the message names, and whether its links go to that organisation. */
+  names?: { name: string; sites: string[]; linksMatch: boolean | null };
   /** Full Website check report, when the input was a single link. */
   website?: ScanReport;
   checkedAt: string;
