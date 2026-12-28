@@ -105,7 +105,7 @@ export default function Index() {
         {(COMPANY.telegramBot || COMPANY.whatsappNumber) && (
           <section className="container px-4 pt-14 sm:px-6">
             <h2 className="text-3xl font-bold">Check from your chat app</h2>
-            <p className="mt-2 max-w-prose">Forward the message, link, number or screenshot to Trustek and it replies there, in Hindi or English.</p>
+            <p className="mt-2 max-w-prose">Forward a suspicious message, link or number to Trustek and it replies there.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               {COMPANY.whatsappNumber && (
                 <Button asChild>
