@@ -1,0 +1,109 @@
+name: Site agents
+
+# Round the clock, every three hours, four agents hand work to each other:
+#  1. Finder: picks about 3,000 addresses. Listed scams, newly registered names that copy a brand,
+#     sites due for another look, and Indian sites never scanned before.
+#  2. Scanners: three side by side, opening those pages.
+#  3. Judge: fixed rules sort each site into scam, flagged, trusted, unproven or gone.
+#  4. Record keeper: saves that, sets the next check, and updates the totals shown on the website.
+# The scanners read pages strangers wrote, so they have no secrets. The others have the database key
+# and never open a web page. About 24,000 pages a day and 100 runner minutes, free while the repository is
+# public. If it goes private again, run this once a day at most.
+# A pull request that changes the agents gets a small round that saves nothing.
+on:
+  schedule:
+    - cron: "25 */3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: [scripts/agent/sites/**, scripts/agent/india/scan.ts, .github/workflows/site-agents.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-agents-${{ github.ref }}
+
+env:
+  # Only the main branch reads or writes the database.
+  DRY_RUN: ${{ github.ref == 'refs/heads/main' && ' ' || '--dry-run' }}
+
+jobs:
+  find:
+    name: Finder
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pick this round's addresses
+        shell: bash # So a failure isn't hidden by the pipe
+        env:
+          SUPABASE_URL: ${{ github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL || '' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
+          MAX: ${{ github.ref == 'refs/heads/main' && '3000' || '450' }}
+        run: npx tsx scripts/agent/sites/find.ts queue --max "$MAX" --shards 3 $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: queue
+          path: queue/
+          retention-days: 1
+
+  scan:
+    name: Scanner ${{ matrix.shard }}
+    needs: find
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: queue
+          path: queue
+      - name: Open and scan the pages
+        run: npx tsx scripts/agent/sites/open.ts "queue/part-${{ matrix.shard }}.json" "results/results-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.shard }}
+          path: results/
+          retention-days: 1
+
+  record:
+    name: Judge and record keeper
+    needs: [find, scan]
+    # One scanner failing shouldn't lose the others' work.
+    if: ${{ !cancelled() && needs.find.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: queue
+          path: queue
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+      - name: Judge, save and count
+        env:
+          SUPABASE_URL: ${{ github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL || '' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
+        run: npx tsx scripts/agent/sites/record.ts queue results $DRY_RUN

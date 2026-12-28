@@ -158,6 +158,40 @@ export interface SiteScan {
   signals: Record<string, string>;
   scanner_version: string;
   scanned_at: string;
+  /** Kept by the site agents (scripts/agent/sites). Bulk imports leave these out. */
+  standing?: SiteStanding;
+  first_scanned?: string;
+  clean_since?: string | null;
+  scans?: number;
+  misses?: number;
+  next_check?: string;
+}
+
+/** What the site agents think of a site. The rules are in scripts/agent/sites/standing.ts. */
+export type SiteStanding = "scam" | "flagged" | "trusted" | "unproven" | "gone";
+
+/** What the database already knows about an address. All null when it knows nothing. */
+export interface SiteFacts {
+  host: string;
+  standing: SiteStanding | null;
+  clean_since: string | null;
+  first_scanned: string | null;
+  scans: number | null;
+  misses: number | null;
+  /** The kind of public list it's on, if any. */
+  listed: ScamCategory | null;
+}
+
+export interface ScanTotals {
+  /** Scans done, counting a site again each time it's looked at. */
+  checked: number;
+  checkedToday: number;
+  sites: number;
+  trusted: number;
+  flagged: number;
+  scams: number;
+  scamsOnline: number;
+  since: string | null;
 }
 
 export interface KnownScamMatch {
@@ -223,7 +257,19 @@ export interface Store {
   matchScamMessage(words: string, minSimilarity: number): Promise<ScamMessageMatch[]>;
   /** Save bulk scans. A site scanned again replaces its earlier row. */
   saveSiteScans(rows: SiteScan[]): Promise<void>;
-  siteScanCount(country: string): Promise<number>;
+  siteScanCount(country?: string): Promise<number>;
+  /** Sites whose next check is due, longest overdue first. */
+  dueSites(max: number): Promise<Array<Pick<SiteScan, "host" | "country" | "kind" | "source">>>;
+  /** Which of these addresses have never been scanned. */
+  unscannedHosts(hosts: string[]): Promise<string[]>;
+  siteFacts(hosts: string[]): Promise<Map<string, SiteFacts>>;
+  /** Listed scam addresses (not betting) to open: ones never opened, newest first, or ones that were online over three days ago. */
+  scamsToOpen(which: "new" | "online", max: number): Promise<string[]>;
+  markScamsChecked(rows: Array<{ host: string; online: boolean }>): Promise<void>;
+  /** Add a round to today's numbers. Returns the new totals. */
+  finishScanRound(round: { checked: number; answered: number; newSites: number }): Promise<ScanTotals>;
+  /** The totals after the last round, or null before the first. */
+  scanTotals(): Promise<{ totals: ScanTotals; updated_at: string } | null>;
   /** Save recent news headlines. Ones already saved are left alone. */
   saveHeadlines(rows: Headline[]): Promise<void>;
   /** Headlines sharing at least minShared words with these, best first (up to 100). */
@@ -332,7 +378,30 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     allKnownScamHosts: async () => new Set((await pages<{ host: string }>("/known_scams?select=host&order=host", 500000)).map((r) => r.host)),
     pruneAgentSamples: async (keepDays) => Number(await rpc<number>("prune_agent_samples", { keep_days: keepDays })),
     saveSiteScans: (rows) => (rows.length ? insert("site_scans?on_conflict=host", rows, "merge").then(() => undefined) : Promise.resolve()),
-    siteScanCount: (country) => count(`/site_scans?select=host&country=eq.${encodeURIComponent(country)}`),
+    siteScanCount: (country) => count(`/site_scans?select=host${country ? `&country=eq.${encodeURIComponent(country)}` : ""}`),
+    dueSites: async (max) => (await pages<Pick<SiteScan, "host" | "country" | "kind" | "source">>(`/site_scans?select=host,country,kind,source&next_check=lte.${new Date().toISOString()}&order=next_check,host`, max)).slice(0, max),
+    unscannedHosts: async (hosts) => {
+      const fresh: string[] = [];
+      for (let i = 0; i < hosts.length; i += 1000) fresh.push(...(await rpc<string[]>("unscanned_hosts", { hosts: hosts.slice(i, i + 1000) })));
+      return fresh;
+    },
+    siteFacts: async (hosts) => {
+      const facts = new Map<string, SiteFacts>();
+      for (let i = 0; i < hosts.length; i += 1000) for (const row of await rpc<SiteFacts[]>("site_facts", { hosts: hosts.slice(i, i + 1000) })) facts.set(row.host, row);
+      return facts;
+    },
+    scamsToOpen: async (which, max) => {
+      const filter = which === "new" ? "checked_at=is.null&order=first_seen.desc,host" : `reached=is.true&checked_at=lt.${new Date(Date.now() - 3 * 864e5).toISOString()}&order=checked_at,host`;
+      return (await pages<{ host: string }>(`/known_scams?select=host&category=neq.betting&${filter}`, max)).slice(0, max).map((r) => r.host);
+    },
+    markScamsChecked: async (rows) => {
+      for (let i = 0; i < rows.length; i += 1000) {
+        const batch = rows.slice(i, i + 1000);
+        await rpc<null>("mark_scams_checked", { hosts: batch.map((r) => r.host), online: batch.map((r) => r.online) });
+      }
+    },
+    finishScanRound: ({ checked, answered, newSites }) => rpc<ScanTotals>("finish_scan_round", { add_checked: checked, add_answered: answered, add_new: newSites }),
+    scanTotals: async () => (await call<Array<{ totals: ScanTotals; updated_at: string }>>("/scan_totals?select=totals,updated_at"))[0] ?? null,
     saveHeadlines: (rows) => (rows.length ? insert("headlines?on_conflict=url", rows, "ignore").then(() => undefined) : Promise.resolve()),
     matchHeadlines: (words, minShared) => rpc<Headline[]>("match_headlines", { query_words: words, min_shared: minShared }),
     headlineRange: async () => {
@@ -475,6 +544,8 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     brands: new Map<string, BrandWatch>(),
     brandAlerts: [] as BrandAlert[],
     siteScans: new Map<string, SiteScan>(),
+    scamChecks: new Map<string, boolean>(),
+    scanTotals: null as { totals: ScanTotals; updated_at: string } | null,
     scamFindings: new Map<string, ScamFindingRow>(),
     headlines: new Map<string, Headline>(),
     scamMessages: { rows: [] as ScamMessage[], sizes: [] as number[], byGram: new Map<string, number[]>() },
@@ -512,7 +583,35 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     pruneAgentSamples: async () => 0,
     allKnownScamHosts: async () => new Set(state.knownScams.map((k) => k.host)),
     saveSiteScans: async (rows) => rows.forEach((row) => state.siteScans.set(row.host, row)),
-    siteScanCount: async (country) => [...state.siteScans.values()].filter((r) => r.country === country).length,
+    siteScanCount: async (country) => [...state.siteScans.values()].filter((r) => !country || r.country === country).length,
+    dueSites: async (max) => [...state.siteScans.values()].filter((r) => (r.next_check ?? "") <= new Date().toISOString()).slice(0, max),
+    unscannedHosts: async (hosts) => hosts.filter((h) => !state.siteScans.has(h)),
+    siteFacts: async (hosts) =>
+      new Map(
+        hosts.map((host) => {
+          const s = state.siteScans.get(host);
+          const scam = state.knownScams.find((k) => k.host === host);
+          return [host, { host, standing: s?.standing ?? null, clean_since: s?.clean_since ?? null, first_scanned: s?.first_scanned ?? null, scans: s?.scans ?? null, misses: s?.misses ?? null, listed: scam ? (scam.category ?? "phishing") : null }];
+        }),
+      ),
+    scamsToOpen: async (which, max) => (which === "new" ? state.knownScams.filter((k) => k.category !== "betting" && !state.scamChecks.has(k.host)).slice(0, max).map((k) => k.host) : []),
+    markScamsChecked: async (rows) => rows.forEach((r) => state.scamChecks.set(r.host, r.online)),
+    finishScanRound: async ({ checked }) => {
+      const having = (standing: SiteStanding) => [...state.siteScans.values()].filter((r) => r.standing === standing).length;
+      const totals: ScanTotals = {
+        checked: (state.scanTotals?.totals.checked ?? 0) + checked,
+        checkedToday: checked,
+        sites: state.siteScans.size - having("gone"),
+        trusted: having("trusted"),
+        flagged: having("flagged"),
+        scams: new Set([...state.knownScams.filter((k) => k.category !== "betting").map((k) => k.host), ...[...state.siteScans.values()].filter((r) => r.standing === "scam").map((r) => r.host)]).size,
+        scamsOnline: [...state.scamChecks.values()].filter(Boolean).length,
+        since: null,
+      };
+      state.scanTotals = { totals, updated_at: new Date().toISOString() };
+      return totals;
+    },
+    scanTotals: async () => state.scanTotals,
     saveHeadlines: async (rows) => rows.forEach((row) => state.headlines.has(row.url) || state.headlines.set(row.url, row)),
     matchHeadlines: async (words, minShared) =>
       [...state.headlines.values()]
