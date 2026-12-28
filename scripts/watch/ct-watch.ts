@@ -78,7 +78,6 @@ async function main() {
     await new Promise((r) => setTimeout(r, 2000)); // be polite to crt.sh
   }
   const candidates = [...all].slice(0, MAX_CANDIDATES);
-  if (store) await watchRegisteredBrands(store, since);
   if (store) {
     for (const [domain, reason] of candidates) await store.addBlockCandidate({ domain, source: "ct_log", reason });
   }
@@ -87,8 +86,12 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
 }
 
-/** Businesses that registered on /business: look for lookalikes of their own name and email them. */
-async function watchRegisteredBrands(store: Store, since: Date) {
+/**
+ * Switched off on 2026-12-28, with the /business page: crt.sh kept failing, and the job ran out of time before it got here.
+ * Kept, like the brand_watch and brand_alerts tables, for a version that doesn't need crt.sh.
+ * Businesses that registered on /business: look for lookalikes of their own name and email them.
+ */
+export async function watchRegisteredBrands(store: Store, since: Date) {
   let brands: BrandWatch[] = [];
   try {
     brands = await store.verifiedBrands();

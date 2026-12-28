@@ -103,7 +103,9 @@ export async function recordRound(store: Store, queue: QueueItem[], results: unk
   for (let i = 0; i < rows.length; i += 500) await store.saveSiteScans(rows.slice(i, i + 500));
 
   const answered = [...scans.values()].filter(Boolean).length;
-  const totals = await store.finishScanRound({ checked: scans.size, answered, newSites });
+  // Everything above is saved by now. A failed count changes nothing, so it's safe to ask again.
+  const finish = () => store.finishScanRound({ checked: scans.size, answered, newSites });
+  const totals = await finish().catch(() => new Promise((r) => setTimeout(r, 20_000)).then(finish));
   return { opened: scans.size, answered, newSites, scamsOpened: scams.length, scamsOnline: scams.filter((s) => s.online).length, changes, totals };
 }
 

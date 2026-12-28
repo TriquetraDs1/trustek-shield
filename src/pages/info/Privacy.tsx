@@ -35,7 +35,7 @@ export default function Privacy() {
             <strong>Shared reports</strong>: when you press share, a copy of that report is stored for 90 days so the link works, then deleted.
           </li>
           <li>
-            <strong>Appeals and brand protection</strong>: we keep the contact details you give us to reply or send alerts, until you ask us to delete them.
+            <strong>Appeals</strong>: we keep the contact details you give us to reply, until you ask us to delete them. The same goes for businesses that signed up for lookalike alerts, which are switched off for now.
           </li>
           <li>
             <strong>Bots</strong>: messages and pictures you send to our Telegram or WhatsApp bot are checked like the website and not kept. A copy of the report, which can

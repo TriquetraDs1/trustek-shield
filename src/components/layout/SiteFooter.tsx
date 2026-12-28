@@ -18,7 +18,6 @@ const GROUPS: Array<{ title: StringKey; links: Array<[string, StringKey]> }> = [
     links: [
       ["/report-number", "footer.reportNumber"],
       ["/appeal", "footer.appeal"],
-      ["/business", "footer.business"],
       ["/developers", "footer.developers"],
     ],
   },

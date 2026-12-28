@@ -339,8 +339,12 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
 
   async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await fetchFn(`${base}${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });
-    if (!response.ok) throw new Error(`Database request failed (HTTP ${response.status})`);
     const text = await response.text();
+    if (!response.ok) {
+      // For the logs: which table or function, and Postgres's error code. Never the rows themselves.
+      const cause = `${path.split("?")[0]} ${text.match(/"code":\s*"(\w+)"/)?.[1] ?? ""}`.trim();
+      throw Object.assign(new Error(`Database request failed (HTTP ${response.status})`), { cause });
+    }
     return (text ? JSON.parse(text) : null) as T;
   }
   const rpc = <T>(name: string, args: unknown) => call<T>(`/rpc/${name}`, { method: "POST", body: JSON.stringify(args) });
