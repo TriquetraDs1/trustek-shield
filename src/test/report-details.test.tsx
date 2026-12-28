@@ -1,0 +1,119 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import { MessageReportView } from "@/components/scan/MessageCheck";
+import { briefText, messageBrief, websiteBrief } from "@/lib/report/brief";
+import { searchPhrase } from "@/lib/report/details";
+import { runMessageCheck } from "../../supabase/functions/_shared/message/index.ts";
+import { claimSignal, scamBackground } from "../../supabase/functions/_shared/message/background.ts";
+import { giveawaySignal } from "../../supabase/functions/_shared/scan/checks/page.ts";
+import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
+import { memoryStore, type Store } from "../../supabase/functions/_shared/store.ts";
+
+/** Modelled on a real scam seen in December 2026: computers get an error, phones get the scam page. */
+const LINK = "https://gift.festival-cash.click/abc?p=w";
+const MESSAGE = `PM Narendra Modi: Cash Benefit of ₹2,500 for All Indian Citizens\nClick the link below to receive it instantly.\n${LINK}`;
+const SCAM = `<title>Every Indian citizen can receive ₹2,500</title><h1>PM Narendra Modi cash benefit</h1><p>Answer 3 questions to claim it. Share with 15 friends on WhatsApp to receive the money.</p>`;
+const now = () => new Date("2026-12-28T05:30:00Z");
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+const html = (body: string) => new Response(body, { headers: { "content-type": "text/html" } });
+const txt = (data: string) => json({ Status: 0, Answer: [{ type: 16, data: `"${data}"` }] });
+
+const scamSite = async (input: string | URL | Request, init?: RequestInit) => {
+  const url = new URL(String(input));
+  if (url.hostname === "dns.google") {
+    const name = url.searchParams.get("name")!;
+    if (name === "31.87.21.104.origin.asn.cymru.com") return txt("13335 | 104.21.80.0/20 | US | arin | 2014-03-28");
+    if (name === "AS13335.asn.cymru.com") return txt("13335 | US | arin | 2010-07-14 | CLOUDFLARENET - Cloudflare, Inc., US");
+    return url.searchParams.get("type") === "A" ? json({ Status: 0, Answer: [{ name, type: 1, data: "104.21.87.31" }] }) : json({ Status: 0 });
+  }
+  if (url.hostname === "rdap.org") {
+    const registrar = { roles: ["registrar"], vcardArray: ["vcard", [["fn", {}, "text", "Example Registrar"]]], entities: [{ roles: ["abuse"], vcardArray: ["vcard", [["email", {}, "text", "abuse@registrar.test"], ["tel", {}, "uri", "tel:+1.555"]]] }] };
+    return json({ events: [{ eventAction: "registration", eventDate: "2026-11-28T08:00:00Z" }], entities: [registrar] });
+  }
+  if (url.hostname === "gift.festival-cash.click") {
+    return /iPhone|Android/.test(JSON.stringify(init?.headers ?? {})) ? html(SCAM) : new Response("error code: 520", { status: 520 });
+  }
+  throw new TypeError("offline");
+};
+
+describe("a scam that hides from computers", () => {
+  const deps = { fetch: scamSite as typeof fetch, now, background: true };
+
+  it("reads the page phones get, and names the owner's registrar and host", async () => {
+    const report = await runScan(LINK, {}, deps);
+    expect(report.verdict).toBe("dangerous");
+    expect(report.page).toMatchObject({ seenAs: "phone", title: "Every Indian citizen can receive ₹2,500" });
+    expect(report.signals.some((s) => s.id === "page-content" && s.status === "ok")).toBe(false);
+    const brief = websiteBrief(report);
+    const facts = Object.fromEntries(brief.facts[0].facts.map((f) => [f.label, f.value]));
+    expect(facts).toMatchObject({
+      Registered: "28 Nov 2026, 29 days before this check",
+      "Sold by (registrar)": "Example Registrar",
+      "Registrar's complaint desk": "abuse@registrar.test, +1.555",
+      "Hosted through": "Cloudflare (hides the real server)",
+    });
+    const email = decodeURIComponent(brief.report[0].url);
+    expect(email).toMatch(/^mailto:abuse@registrar\.test\?/);
+    expect(email).not.toContain(LINK);
+    expect(brief.score[0].weight).toBe(60);
+  });
+
+  it("tells the same story in the message report", async () => {
+    const report = await runMessageCheck(MESSAGE, {}, deps);
+    const brief = messageBrief(report, MESSAGE);
+    expect(brief.summary).toMatch(/festival-cash\.click, a website registered 29 days before this check/);
+    expect(brief.findings[0].label).toBe("Link: Government giveaway on a private site");
+    expect(brief.facts.map((g) => g.title)).toEqual(["Key facts", "About the link"]);
+    expect(brief.report.map((p) => p.label)).toContain("PIB Fact Check");
+    // The full link never goes to another site, only the site's name.
+    expect(brief.lookups.every((p) => !p.url.includes("abc"))).toBe(true);
+    expect(briefText(brief, "x")).not.toMatch(/festival-cash\.click/);
+    render(<MemoryRouter><MessageReportView report={report} message={MESSAGE} /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Search for the wording" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What the page says" })).toBeInTheDocument();
+  });
+
+  it("asks for hosting only when a person will read the report", async () => {
+    const report = await runScan(LINK, {}, { ...deps, background: false });
+    expect(report.signals.some((s) => s.id === "hosting")).toBe(false);
+  });
+});
+
+describe("government giveaways", () => {
+  const page = (body: string, finalUrl = "https://yojana-help.example.com/") => giveawaySignal({ html: body, finalUrl, status: 200 } as Parameters<typeof giveawaySignal>[0]);
+
+  it("leaves government sites and long articles alone", () => {
+    expect(page(SCAM)?.weight).toBe(60);
+    expect(page(SCAM, "https://pmkisan.gov.in/")).toBeNull();
+    expect(page(`${SCAM}<p>${"The scheme was announced in parliament. ".repeat(300)}</p>`)).toBeNull();
+    expect(page("<title>Handmade mugs</title><p>Free gift with every order, share with 5 friends.</p>")).toBeNull();
+  });
+});
+
+describe("message background", () => {
+  it("adds news reports by publisher and date, and how often the scam was seen", async () => {
+    const row = { kind: "fake-kyc", trustek_type: "kyc", status: "confirmed", publishers: 2, last_seen: "2026-12-20", objections: [], evidence: [{ publisher: "The Hindu", url: "https://www.thehindu.com/x", published: "2026-12-20", title: "Private person named" }] };
+    const store = { ...memoryStore().store, scamFindings: async () => [row], scamStats: async () => [{ category: "kyc", hits: 3 }, { category: "job", hits: 9 }] } as unknown as Store;
+    const background = await scamBackground(store, ["kyc"]);
+    expect(background?.checks).toBe(3);
+    expect(JSON.stringify(background)).not.toContain("Private person");
+    expect(await scamBackground(store, [])).toBeUndefined();
+  });
+
+  it("warns when fact-checkers already rated the claim false, using our own archive only", async () => {
+    const embed = async () => [1, 0, 0];
+    const claim = "PM Narendra Modi has approved a cash benefit of ₹2,500 for all Indian citizens to celebrate Christmas";
+    const factCheck = { claim, claimant: null, publisher: "PIB Fact Check", publisher_site: null, url: "https://pib.gov.in/1", title: null, rating: "false", rating_text: "Fake", review_date: "2026-12-20", language: "en", embedding: [1, 0, 0] };
+    const { store } = memoryStore({ factChecks: [factCheck] });
+    const found = await claimSignal(`${claim}.`, store, embed as never);
+    expect(found).toMatchObject({ status: "warning", source: { name: "PIB Fact Check" } });
+    expect(await claimSignal("See you at lunch.", store, embed as never)).toBeNull();
+    expect(await claimSignal(`${claim}.`, store, undefined)).toBeNull();
+  });
+
+  it("searches for the wording without links or numbers", () => {
+    expect(searchPhrase("Dear user, call 98765 43210 now to update your KYC https://x.in/a")).toBe("Dear user, call now to update your KYC");
+    expect(searchPhrase("ok")).toBeNull();
+  });
+});

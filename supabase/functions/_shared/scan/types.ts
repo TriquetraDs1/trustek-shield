@@ -39,6 +39,16 @@ export interface Signal {
   subdomainOnly?: boolean;
 }
 
+export interface PageView {
+  /** Some sites show an error to computers and their real page only to phones. */
+  seenAs: "computer" | "phone";
+  title: string;
+  /** The start of the visible text. */
+  excerpt: string;
+  /** What its forms ask for, such as "a password". */
+  asksFor: string[];
+}
+
 export type Verdict = "dangerous" | "suspicious" | "no_red_flags" | "incomplete";
 
 export interface ScanReport {
@@ -56,6 +66,8 @@ export interface ScanReport {
   /** Which outside services answered during this check. */
   services?: Array<{ name: string; status: "answered" | "failed" | "not_set_up" }>;
   signals: Signal[];
+  /** What the page said when we opened it, in its own words. Missing when it couldn't be read. */
+  page?: PageView;
   /** Proof that Trustek made this report, so it can be shared without being altered. */
   signature?: string;
   /** Estimate from the trained model, when one is available (see model.ts). */
@@ -84,4 +96,6 @@ export interface ScanDeps {
   now?: () => Date;
   /** Trustek's own database (blocklist, reports). Optional so the engine runs without one. */
   store?: Store;
+  /** Look up background facts for a report a person will read. Left off for bulk scans. */
+  background?: boolean;
 }

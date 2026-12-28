@@ -81,6 +81,7 @@ export function VerdictBanner({ verdict, riskScore, headline, compact = false }:
 }
 
 export function ScanReportView({ report, shared = false }: { report: ScanReport; shared?: boolean }) {
+  const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
   const [watched, setWatched] = useState(() => isWatched(report.url));
   const grouped = CATEGORY_ORDER.map((category) => ({
     category,
@@ -100,8 +101,7 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
 
   return (
     <section aria-label="Scan report" className="space-y-6">
-      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} />
-      <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
+      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />} />
 
       <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
@@ -161,7 +161,7 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         <>
           <ShareBar tool="website" report={report} verdictLabel={fullLabel(VERDICT_STYLES[report.verdict])} subject={report.registrableDomain ?? report.hostname} headline={report.headline} />
           <ReportFeedback tool="website" subject={report.url} verdict={report.verdict} version={report.version} signals={report.signals} />
-          <ReportSite url={report.finalUrl ?? report.url} flagged={report.verdict === "dangerous" || report.verdict === "suspicious"} />
+          <ReportSite url={report.finalUrl ?? report.url} flagged={flagged} />
         </>
       )}
 

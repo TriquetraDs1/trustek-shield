@@ -49,9 +49,10 @@ export default function Privacy() {
 
         <h2>Who else sees data</h2>
         <p>
-          To run checks we send the minimum needed to these services: the address you check to Google (Safe Browsing or Web Risk), DNS, domain registries and certificate logs;
+          To run checks we send the minimum needed to these services: the address you check to Google (Safe Browsing or Web Risk), DNS, domain registries and certificate logs, and its server's IP address to Team Cymru (through DNS);
           keywords and claims to GDELT and Google Fact Check Tools; and, only when that optional feature is on, text or pictures to Google Gemini. Our hosting
-          providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>.
+          providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>. Reports also link to other sites where you can look further. Nothing goes to them unless you open one;
+          then they get what the link says, such as a website's name or a few words of the message you pasted.
         </p>
 
         <h2>Your rights</h2>

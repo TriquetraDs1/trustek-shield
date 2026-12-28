@@ -3,7 +3,7 @@ import { assertPublicHost, fetchWithTimeout } from "../net.ts";
 import { pageWordingSignal } from "../page-model.ts";
 import { analyzeText } from "../text.ts";
 import { redactUrl, registrableDomainOf } from "../url.ts";
-import type { FetchLike, Signal } from "../types.ts";
+import type { FetchLike, PageView, Signal } from "../types.ts";
 
 const MAX_REDIRECTS = 10;
 /** Characters of visible text past which a few alarming words say little. */
@@ -220,6 +220,53 @@ function secretFormTargets(html: string, pageUrl: string): string[] {
   return targets;
 }
 
+const secretsAsked = (html: string) =>
+  [PASSWORD_FIELD.test(html) && "a password", CARD_FIELD.test(html) && "card details", OTP_FIELD.test(html) && "an OTP or PIN"].filter(Boolean) as string[];
+
+const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
+
+/** What a visitor would read on the page, for the report. Null for errors, files and host warnings. */
+export function pageView(page: FetchedPage, seenAs: PageView["seenAs"]): PageView | null {
+  if (!page.html || page.status >= 400 || isHostWarning(page)) return null;
+  const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const text = visibleText(page.html);
+  if (!title && !text) return null;
+  return { seenAs, title: shorten(title, 160), excerpt: shorten(text.startsWith(title) ? text.slice(title.length).trim() : text, 320), asksFor: secretsAsked(page.html) };
+}
+
+/**
+ * The page to judge. Some scam sites answer computers with an error and show the scam only to phones,
+ * so when the computer got nothing and the phone got a page, the phone's page is the one to read.
+ */
+export function pageToRead(desktop: FetchedPage, phone: FetchedPage | null): { page: FetchedPage; seenAs: PageView["seenAs"] } {
+  const phoneOnly = desktop.status >= 400 && !isHostWarning(desktop) && phone?.html && phone.status < 300;
+  return phoneOnly ? { page: phone, seenAs: "phone" } : { page: desktop, seenAs: "computer" };
+}
+
+const GOVERNMENT = /\b(pm|prime minister|narendra) modi\b|\bgovernment of india\b|\b(every|all) indian citizens?\b|\b(pradhan mantri|sarkari) \w+|प्रधानमंत्री|भारत सरकार/i;
+const HANDOUT = /\b(cash|benefit|gift|bonus|relief fund|free (recharge|laptop|ration)|scholarship|subsidy)\b|(₹|\brs\.?)\s?\d|मुफ्त|फ्री|उपहार/i;
+const CLAIM_IT = /\b(claim|receive|collect|get|apply|check (your )?eligib\w+|can)\b|पाएं|प्राप्त/i;
+const PASS_IT_ON = /\b(share|send|forward)\b.{0,60}\b\d+\s*(whatsapp )?(friends|groups|people|contacts)\b/i;
+
+/** A money giveaway in the government's name, on a site that isn't the government's. News about schemes is longer. */
+export function giveawaySignal(page: FetchedPage): Signal | null {
+  if (!page.html || page.status >= 400 || /\.(gov|nic|mil)\.in$/.test(new URL(page.finalUrl).hostname)) return null;
+  const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const text = `${title} ${visibleText(page.html)}`;
+  if (text.length > LONG_PAGE || !GOVERNMENT.test(text) || !HANDOUT.test(text) || !CLAIM_IT.test(text)) return null;
+  const chain = PASS_IT_ON.test(text);
+  return {
+    id: "government-giveaway",
+    category: "content",
+    label: "Government giveaway on a private site",
+    status: "warning",
+    // Without the "send this to 10 friends" step it could still be someone writing about a real scheme.
+    weight: chain ? 60 : 30,
+    summary: `The page offers money or a gift in the government's name, but it isn't on a government address (.gov.in).${chain ? " It also makes visitors pass the link on, which is how these scams spread." : ""}`,
+    details: { pageTitle: title.slice(0, 160) },
+  };
+}
+
 /** Signals from the page's HTML and visible text. */
 export function contentSignals(page: FetchedPage): Signal[] {
   const signals: Signal[] = [];
@@ -256,7 +303,7 @@ export function contentSignals(page: FetchedPage): Signal[] {
   });
 
   const asksSecrets = hasPassword || hasCard || otpField;
-  const secretKinds = [hasPassword && "a password", hasCard && "card details", otpField && "an OTP or PIN"].filter(Boolean) as string[];
+  const secretKinds = secretsAsked(html);
 
   if (asksSecrets && claimed.length) {
     signals.push({
@@ -379,8 +426,8 @@ function similarTitles(a: string, b: string): boolean {
  * Cloaking: phishing kits often show a harmless page to scanners and the real one to phones.
  * Fetch again as a phone and compare where it ends up and what it shows.
  */
-export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, desktop: FetchedPage): Promise<Signal | null> {
-  const mobile = await fetchPage(fetchFn, startUrl, MOBILE_UA);
+export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, desktop: FetchedPage, phone?: FetchedPage): Promise<Signal | null> {
+  const mobile = phone ?? (await fetchPage(fetchFn, startUrl, MOBILE_UA));
   // A server that turned away the second visit (too many requests, a robot check) shows nothing about the site.
   if (mobile.status === 429 || mobile.status === 403 || mobile.status >= 500 || /^https:\/\/(www\.)?google\.[a-z.]+\/sorry\//.test(mobile.finalUrl)) return null;
   // Company portals send some visitors straight to their staff sign-in. A phone that ends on the real one is safe there.
