@@ -31,7 +31,7 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 
 | Name | Type | Value |
 | --- | --- | --- |
-| `SUPABASE_ACCESS_TOKEN` | Secret | supabase.com → Account → Access Tokens → new token |
+| `SUPABASE_ACCESS_TOKEN` | Secret | supabase.com → Account → Access Tokens → new token. If you limit its permissions, include **Logs: Read**, or the weekly report can't count server errors |
 | `SUPABASE_DB_PASSWORD` | Secret | The database password from step 1 |
 | `SUPABASE_PROJECT_REF` | Variable | The project ref |
 | `SAFE_BROWSING_API_KEY` | Secret | Google API key |
@@ -106,7 +106,8 @@ This key can read and write everything: keep it only in GitHub secrets.
   anything the model wrote.
 - **Background jobs** (every 12 hours): pulls new fact-checks from Indian and international
   fact-checkers into the archive (with meaning-based matching), fingerprints their images, and
-  queues new lookalike domains found in certificate logs.
+  queues new lookalike domains found in certificate logs. If one of them fails the others still run,
+  and the run is then marked failed. The last step lists which one.
 - **Accuracy** (nightly): tests Website check on fresh phishing links and real sites, saves the
   labelled results, retrains the scoring model, and opens a pull request only when the new model
   beats the rules on held-out sites without raising false alarms above 5%.
