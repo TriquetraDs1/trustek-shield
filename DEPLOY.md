@@ -92,6 +92,12 @@ This key can read and write everything: keep it only in GitHub secrets.
   To stay inside the free 500 MB database it keeps at most 300,000 addresses, drops ones no list
   has shown for 30 days, and deletes agent training samples after 30 days. For more, run
   **Training burst** (about 21,000 pages in 15 minutes, roughly 100 of the 2,000 free minutes).
+- **Site agents** (every three hours): a finder picks about 3,000 addresses (listed scams, newly
+  registered names that copy a brand, sites due for another look, Indian sites never scanned), three
+  scanners open them, a judge sorts each site into scam, flagged, trusted, unproven or gone by the fixed
+  rules in `scripts/agent/sites/standing.ts`, and a record keeper saves it in `site_scans` and updates
+  the totals on the home page. The scanners have no keys. New sites stop at 250,000, or when the
+  database passes 400 MB; known ones keep being checked. No site is named in the logs.
 - **Scam research** (03:40 India time every night, about 20 min): reads the last two days' reports of
   scams in India, argues against each one, and saves what survives in the `scam_findings` table with
   its sources. It uses a free model that runs on the runner, so it needs no key. Scam addresses named

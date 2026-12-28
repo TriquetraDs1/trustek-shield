@@ -9,6 +9,8 @@ const SOURCES: Array<{ name: string; url: string; used: string; licence: string 
   { name: "Phishing & Malware Website Snapshots", url: "https://huggingface.co/datasets/nyuuzyou/phishing-snapshots", used: "Saved scam pages that teach Website check how scams are worded (training)", licence: "CC0 1.0" },
   { name: "Phishing Dataset (ealvaradob)", url: "https://huggingface.co/datasets/ealvaradob/phishing-dataset", used: "Saved real pages for the same training; its scam pages are only used for testing", licence: "Apache 2.0" },
   { name: "The Block List Project", url: "https://github.com/blocklistproject/Lists", used: "Listed phishing, scam, fraud and betting addresses, refreshed daily (Website check)", licence: "Unlicense (public domain)" },
+  { name: "Chrome UX Report (top sites in India)", url: "https://github.com/zakird/crux-top-lists", used: "Which Indian sites the round-the-clock scan opens, and which have been in use for over a year", licence: "CC BY-SA 4.0" },
+  { name: "WhoisDS newly registered domains", url: "https://github.com/cenk/nrd", used: "Finding new names that copy a known brand, for the round-the-clock scan", licence: "Free to reuse, per WhoisDS" },
   { name: "RDAP domain registries", url: "https://about.rdap.org", used: "When a domain was registered", licence: "Public registration data" },
   { name: "Google Public DNS", url: "https://developers.google.com/speed/public-dns", used: "Whether a domain resolves, its mail setup, ownership proofs for businesses", licence: "Free public service" },
   { name: "crt.sh and Cert Spotter (SSLMate)", url: "https://crt.sh", used: "Certificate history and new lookalike domains", licence: "Public Certificate Transparency logs" },
@@ -63,6 +65,13 @@ export default function HowWeCheck() {
         <p>
           The weights come from testing against fresh phishing links and real sites every night. See the <Link to="/accuracy">accuracy page</Link>. Reports from
           users never block anything on their own: they appear as a warning until someone reviews them, and site owners can <Link to="/appeal">appeal</Link>.
+        </p>
+        <h2>The round-the-clock scan</h2>
+        <p>
+          Every few hours a program opens about 3,000 pages: listed scam addresses, new names that copy a brand, and Indian sites, each looked at again after a few days
+          or weeks. The home page shows the totals. A site counts as trustworthy only if its owner is checked (government, banks, colleges and known brands) or it has
+          been widely used in India for over a year and came back clean twice, at least a week apart. One warning sign and it drops out. This never changes a result:
+          when you check a link, it's scanned from scratch.
         </p>
         <h2>About Google's threat lists</h2>
         <p>

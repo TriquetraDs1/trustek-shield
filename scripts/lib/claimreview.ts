@@ -4,8 +4,10 @@
  * credit "Data Commons ClaimReview feed" wherever the archive's matches are shown.
  * https://datacommons.org/factcheck/download
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline as pipe } from "node:stream/promises";
 import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
 import type { StoredFactCheck } from "../../supabase/functions/_shared/store.ts";
 
@@ -76,15 +78,55 @@ export function parseFeed(feed: unknown): FeedClaim[] {
   return [...out.values()];
 }
 
-/** Reads the feed from a local copy, downloading it first if needed (about 200 MB). */
+/**
+ * The objects inside the feed's one long list, one at a time. The whole file passed 512 MB in
+ * December 2026, which is more than Node can hold as one string.
+ */
+export async function* feedElements(chunks: AsyncIterable<Buffer> | Iterable<Buffer>): AsyncGenerator<unknown> {
+  const [QUOTE, BACKSLASH, OPEN, CLOSE] = [34, 92, 123, 125];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let kept: Buffer[] = [];
+  for await (const chunk of chunks) {
+    // Depth 1 is the feed itself, so each object that opens at depth 1 is one element.
+    let start = depth >= 2 ? 0 : -1;
+    for (let i = 0; i < chunk.length; i++) {
+      const c = chunk[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === BACKSLASH) escaped = true;
+        else if (c === QUOTE) inString = false;
+      } else if (c === QUOTE) inString = true;
+      else if (c === OPEN) {
+        if (++depth === 2) start = i;
+      } else if (c === CLOSE && depth-- === 2) {
+        kept.push(chunk.subarray(start, i + 1));
+        yield JSON.parse(Buffer.concat(kept).toString("utf8"));
+        kept = [];
+        start = -1;
+      }
+    }
+    if (start >= 0) kept.push(Buffer.from(chunk.subarray(start)));
+  }
+  if (depth !== 0) throw new Error("The ClaimReview feed is cut short.");
+}
+
+/** Reads the feed from a local copy, downloading it first if needed (1.5 GB in December 2026). */
 export async function loadFeed(path = "eval-results/claimreview.json"): Promise<FeedClaim[]> {
   if (!existsSync(path)) {
     mkdirSync(dirname(path) || ".", { recursive: true });
-    const response = await fetch(FEED_URL, { signal: AbortSignal.timeout(300_000) });
-    if (!response.ok) throw new Error(`ClaimReview feed: HTTP ${response.status}`);
-    writeFileSync(path, Buffer.from(await response.arrayBuffer()));
+    const response = await fetch(FEED_URL, { signal: AbortSignal.timeout(600_000) });
+    if (!response.ok || !response.body) throw new Error(`ClaimReview feed: HTTP ${response.status}`);
+    // Under another name until it's complete, so a broken download is never read as the feed.
+    await pipe(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(`${path}.part`));
+    renameSync(`${path}.part`, path);
   }
-  return parseFeed(JSON.parse(readFileSync(path, "utf8")));
+  const claims = new Map<string, FeedClaim>();
+  for await (const element of feedElements(createReadStream(path, { highWaterMark: 1 << 20 }))) {
+    for (const claim of parseFeed({ dataFeedElement: [element] })) claims.set(claim.url, claim);
+  }
+  return [...claims.values()];
 }
 
 /**
