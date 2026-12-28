@@ -137,6 +137,35 @@ describe("common Indian scams", () => {
     expect(await check("Redeem 300 bonus points on Rs 1500 shopping. Click bit.ly/example and enter your UPI PIN")).toBe("dangerous");
   });
 
+  it("spots fake government gifts and tax refunds, but not real scheme messages", async () => {
+    const check = async (text: string) => runMessageCheck(text, {}, deps);
+    const gift = "PM Narendra Modi: Cash Benefit of ₹2,500 for All Indian Citizens During Christmas. Click the link below and you will instantly receive the cash benefit provided by the Government of India. https://example.click/abc";
+    for (const text of [
+      gift,
+      // A real address next to the fake one doesn't help it.
+      `${gift} More at https://www.india.gov.in`,
+      "जन धन योजना के माध्यम से सभी नागरिकों को 5000 रुपये मुफ्त दिए जा रहे हैं। क्लिक करें https://example.click/abc",
+      "Dear Taxpayer, IncomeTax requires you to submit a formal refund request for your approved refund of Rs 1,45,290. https://example.click/abc",
+    ]) expect(await check(text), text).toMatchObject({ verdict: "dangerous", scamTypes: ["govt-scheme"] });
+    expect((await check("PM-KISAN: Rs 2,000 has been credited to your account. Check status at https://pmkisan.gov.in")).verdict).toBe("no_red_flags");
+  });
+
+  it("spots offers of money that ask for your details, a charge or one more click", async () => {
+    const types = async (text: string) => {
+      const report = await runMessageCheck(text, {}, deps);
+      return [report.verdict, ...report.scamTypes];
+    };
+    expect(await types("YOUR MOBILE NO HAS GOT 3 CRORE FROM RBI FUND. TO RECEIVE SEND NAME, AGE, ADDRESS, MOBILE NO")).toEqual(["dangerous", "prize-refund"]);
+    expect(await types("Your A/C is credited INR 45,000 but on HOLD. Please pay GST charge 1,200 to receive it")).toEqual(["dangerous", "prize-refund"]);
+    expect(await types("Mobile tower on your plot, advance 65 lakh and monthly rent. Call 9876501234")).toEqual(["dangerous", "tower-rent"]);
+    expect(await types("You are shortlisted for interview in Tata Group. Download your letter: https://example.click/abc")).toEqual(["dangerous", "job-task"]);
+    expect(await types("Accountant needed, package 6 lakh, salary monthly. Send name, age, address and mobile no")).toEqual(["no_red_flags"]);
+  });
+
+  it("reads a zero typed for the letter o", () => {
+    expect(readFacts("Y0N0 acc0unt CL0SED, you w0n Rs 500 on 10 May").words).toBe("yono account closed, you won rs 500 on 10 may");
+  });
+
   it("doesn't warn about genuine messages that use the same words", async () => {
     const results = await evaluate(readCases("genuine"));
     expect(results.length).toBeGreaterThan(100);

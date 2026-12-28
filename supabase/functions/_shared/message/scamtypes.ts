@@ -72,6 +72,7 @@ export const SCAM_TYPES: ScamType[] = [
       /\b(stock|share market|ipo|trading|crypto|bitcoin|usdt|forex|f&o|options)\b/i,
       /\b(guaranteed|assured|double|\d{2,3}% (returns?|profit)|daily profit|vip group|expert tips|institutional account|allotment)\b/i,
       /\b(whats ?app|telegram) (group|channel)\b/i,
+      /\b(multi-?bagger|special operator|no advance payment|earn up ?to|get return)\b/i,
     ],
     advice: "Nobody can guarantee stock or crypto returns. Invest only through a SEBI-registered broker's own app, never through a WhatsApp group's link.",
   },
@@ -96,6 +97,20 @@ export const SCAM_TYPES: ScamType[] = [
     advice: "Check challans only on echallan.parivahan.gov.in. Fake challan messages often carry a harmful app.",
   },
   {
+    id: "govt-scheme",
+    label: "Fake government scheme or refund",
+    weight: 80,
+    advice: "The government doesn't hand out money through forwarded links. Look the scheme up yourself on a site ending in .gov.in, and check tax refunds only on incometax.gov.in.",
+    next: "The page asks for your bank details or a small fee, or makes you forward the message to your contacts.",
+  },
+  {
+    id: "tower-rent",
+    label: "Fake mobile tower rent offer",
+    weight: 78,
+    advice: "Phone companies don't offer tower rent by message, and they never ask the owner to pay. Don't send documents, a deposit or a \"tax\".",
+    next: "They ask for a registration fee or tax first, and the tower and the advance never come.",
+  },
+  {
     id: "apk",
     label: "Asks you to install an app file",
     min: 1,
@@ -108,7 +123,7 @@ export const SCAM_TYPES: ScamType[] = [
     label: "Video-call blackmail",
     min: 2,
     weight: 70,
-    patterns: [/\b(video|recording|photos?|clip)\b/i, /\b(viral|leak|upload|share with (your )?(family|contacts|friends))\b.{0,40}\b(pay|send|money|₹)/i],
+    patterns: [/\b(video|recording|photos?|clip)\b/i, /\b(viral|leak|upload|share with (your )?(family|contacts|friends))\b.{0,40}\b(pay|send|money|₹)/i, /\b(nudes?|naked|private (photos?|videos?)|on the web)\b.{0,60}\b(pay|send|transfer)\b|\b(pay|send|transfer)\b.{0,60}\b(nudes?|naked|private (photos?|videos?))\b/i],
     advice: "Don't pay: payment leads to more demands. Report at cybercrime.gov.in or call 1930, and block the caller.",
   },
 ];
