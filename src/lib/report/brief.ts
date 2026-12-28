@@ -120,6 +120,13 @@ const LINK_ACTIONS: Record<Verdict, string[]> = {
   incomplete: ["Treat the link with care until it can be checked.", "Try again in a few minutes."],
 };
 
+/** For a page that turned our server away, trying again rarely helps. */
+const UNREAD_ACTIONS = [
+  "If a message sent you this link, don't use it. Open the company's own site or app yourself.",
+  "Check that the address is exactly the one you expected, letter by letter.",
+  "Don't enter passwords, OTPs or card details there unless you are sure whose site it is.",
+];
+
 const PHONE_ONLY = "It showed computers an error, so we read the page it shows to phones.";
 const isFlagged = (verdict: Verdict) => verdict === "dangerous" || verdict === "suspicious";
 
@@ -135,12 +142,13 @@ export function websiteBrief(report: ScanReport): ReportBrief {
   }
   const advisory = report.signals.some((s) => s.advisory);
   const known = report.signals.some((s) => s.category === "reputation" && s.status === "danger");
-  const unopened = report.signals.some((s) => s.id === "page" && s.status === "error");
+  const unopened = report.signals.some((s) => (s.id === "page" || s.id === "page-unread") && s.status === "error");
+  const reason = report.signals.find((s) => s.id === "page-unread")?.summary;
   const answers: Record<Verdict, string> = {
     dangerous: advisory ? "Google lists this site as suspected of being dangerous. Don't open it." : known ? "This site is on a list of known dangerous sites. Don't open it." : "This is very likely a scam site. Don't enter any details.",
     suspicious: "This site shows warning signs of a scam. Don't trust it with your details.",
-    no_red_flags: unopened ? "We couldn't open the page, so we only checked its address and background. That isn't enough to call it safe." : findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam. New scam sites often pass every check, so decide for yourself before you log in or pay.",
-    incomplete: "Too many checks failed, so we can't give a verdict yet.",
+    no_red_flags: unopened ? "We found nothing wrong with the address, but we couldn't open the page, so nothing on it was checked." : findings.length ? `We didn't find signs of a scam, but ${findings.length === 1 ? "one thing is" : `${findings.length} things are`} worth a look.` : "We didn't find signs of a scam. New scam sites often pass every check, so decide for yourself before you log in or pay.",
+    incomplete: unopened ? "We couldn't read this page, so we can't say if it's safe. We only checked its address and background." : "Too many checks failed, so we can't give a verdict yet.",
   };
   const redirected = report.finalUrl && hostOf(report.finalUrl) !== hostOf(report.url) ? hostOf(report.finalUrl) : null;
   // Without Google's list a clean result rests on much less, so say so next to it.
@@ -150,12 +158,12 @@ export function websiteBrief(report: ScanReport): ReportBrief {
     subject: report.hostname,
     checkedAt: report.checkedAt,
     answer: answers[report.verdict],
-    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, report.page?.seenAs === "phone" && PHONE_ONLY, readSentence(report), weakened].filter(Boolean).join(" "),
+    summary: [reason, countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, report.page?.seenAs === "phone" && PHONE_ONLY, readSentence(report), weakened].filter(Boolean).join(" "),
     findingsTitle: report.verdict === "dangerous" || report.verdict === "suspicious" ? "Why we think so" : "Worth a look",
     findings,
     // Clean results next to a "dangerous" verdict would only be misread as reassurance.
     inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, ["google-threats", "known-scams", "community", "domain-age", "popularity", "lookalike", "page-content", "site-read", "https"]),
-    actions: LINK_ACTIONS[report.verdict],
+    actions: unopened && report.verdict === "incomplete" ? UNREAD_ACTIONS : LINK_ACTIONS[report.verdict],
     notChecked: unanswered(report.signals),
     facts: websiteGroups(report),
     recovery: isFlagged(report.verdict) ? recoverySteps("website") : [],
@@ -203,14 +211,15 @@ export function messageBrief(report: MessageReport, message?: string): ReportBri
       report.kind === "identifier"
         ? `Nobody has reported this ${what} to us. Most scam numbers and IDs are never reported, so this tells you very little.`
         : `We didn't find signs of a scam in this ${what}. A new or carefully written scam can still look like this.`,
-    incomplete: `We couldn't check this ${what}.`,
+    incomplete: `We couldn't check everything in this ${what}, so we can't say if it's safe.`,
   };
 
   const context: string[] = [];
   if (type) context.push(`It matches a scam we know: ${type.label}.`);
   if (report.links.length) {
+    const unread = report.links.filter((l) => l.verdict === "incomplete").length;
     const bad = report.links.filter((l) => l.verdict === "dangerous" || l.verdict === "suspicious").length;
-    context.push(`We checked ${plural(report.links.length, "link")} in it and ${bad ? `${bad} ${bad === 1 ? "looks" : "look"} unsafe` : "found no warning signs"}.`);
+    context.push(`We checked ${plural(report.links.length, "link")} in it and ${bad ? `${bad} ${bad === 1 ? "looks" : "look"} unsafe` : unread ? `couldn't read the page behind ${unread === 1 ? "one" : unread} of them` : "found no warning signs"}.`);
   }
   if (link?.report) context.push(linkSentence(link.report));
   if (page?.seenAs === "phone") context.push(PHONE_ONLY);
