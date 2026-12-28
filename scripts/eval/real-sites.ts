@@ -37,7 +37,7 @@ async function main() {
   const seen: Seen[] = [];
   let next = 0;
   let betting = 0;
-  await Promise.all(Array.from({ length: 96 }, async () => {
+  await Promise.all(Array.from({ length: 48 }, async () => {
     while (next < links.length) {
       const link = links[next++];
       let html = "";

@@ -70,7 +70,7 @@ for r in json.load(open(os.path.join(folder, "webs.json"))):
     rows.append(("real", 0, title_of(r["text"]), visible(r["text"])) if int(r["label"]) == 0 else ("other", 1, title_of(r["text"]), visible(r["text"])))
 for path in sorted(glob.glob(os.path.join(folder, "real", "*.jsonl"))):  # Written by real-pages.ts
     with open(path, encoding="utf-8") as lines:
-        rows += [(os.path.basename(path)[:-6], 0, r["title"], r["text"]) for r in map(json.loads, lines)]
+        rows += [(re.split("[-.]", os.path.basename(path))[0], 0, r["title"], r["text"]) for r in map(json.loads, lines)]
 data = pd.DataFrame(rows, columns=["source", "y", "title", "text"])
 data = data[~data.title.str.lower().str.contains(EMPTY.pattern.replace("(", "(?:"), regex=True)]
 start = [words(t, SHORT_WORDS) for t in data.text]
