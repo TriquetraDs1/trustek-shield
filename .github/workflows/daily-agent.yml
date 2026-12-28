@@ -1,7 +1,7 @@
 name: Daily agent
 
 # Every day, for as long as Trustek runs:
-#  1. Lists: saves up to 50,000 addresses from today's public phishing, scam, fraud and betting
+#  1. Lists: adds addresses (up to 50,000 while there is room, then 5,000) from today's public phishing, scam, fraud and betting
 #     lists into known_scams (no pages opened), and trims old ones to stay inside the free database.
 #  2. Scan: opens about 4,000 pages (3,000 listed scam links, 1,000 real sites), saves the results
 #     as training samples, retrains the Website check model, and proposes it as a pull request
