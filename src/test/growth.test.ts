@@ -79,7 +79,10 @@ describe("scam alerts and accuracy", () => {
       now,
     );
     expect(alerts.trends).toEqual([expect.objectContaining({ id: "kyc-update", thisWeek: 5, lastWeek: 2 })]);
-    expect(alerts.domains[0]).toMatchObject({ domain: "sbi-kyc[.]top", status: "confirmed" });
+    expect(alerts.domains[0]).toMatchObject({ domain: "sbi-kyc[.]top" });
+    // Name matches nobody has reviewed are never published.
+    const found = { domain: "fedex-parcel.top", status: "pending" as const, source: "ct_log" as const, reason: null, reporters: 0, first_seen: "2026-12-20T00:00:00Z" };
+    expect(buildAlerts([], [found, { ...found, domain: "fedex.in", status: "confirmed" }], now).domains).toEqual([]);
     expect(defang("a.b.c")).toBe("a[.]b[.]c");
   });
   it("computes catch and false-alarm rates", () => {

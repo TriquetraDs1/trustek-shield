@@ -10,6 +10,7 @@ import { readImageText } from "@/lib/scan/ocr";
 import { readQrCode } from "@/lib/scan/qr";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
 import { messageBrief } from "@/lib/report/brief";
+import { day } from "@/lib/report/details";
 import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
 import { SectionTitle } from "@/components/report/SectionTitle";
 import { Working } from "@/components/ui/working";
@@ -17,7 +18,7 @@ import { fullLabel, TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
 import { ScanReportView, SignalRow } from "./ScanReportView";
 import { ReportNumberForm } from "./ReportNumberForm";
 
-export function MessageReportView({ report, shared = false }: { report: MessageReport; shared?: boolean }) {
+export function MessageReportView({ report, message, shared = false }: { report: MessageReport; message?: string; shared?: boolean }) {
   if (report.kind === "link" && report.website) return <ScanReportView report={report.website} shared={shared} />;
   const style = VERDICT_STYLES[report.verdict];
   const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
@@ -25,8 +26,7 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
   const signals = [...report.signals].sort((a, b) => order[a.status] - order[b.status]);
   return (
     <section aria-label="Message report" className="space-y-6">
-      <ReportBrief brief={messageBrief(report)} style={style} riskScore={report.riskScore} />
-      <HelpBox show={flagged} />
+      <ReportBrief brief={messageBrief(report, message)} style={style} riskScore={report.riskScore} help={flagged && <HelpBox />} />
 
       {(report.links.length > 0 || report.identifiers.length > 0 || signals.length > 0) && <EvidenceHeading />}
 
@@ -76,6 +76,22 @@ export function MessageReportView({ report, shared = false }: { report: MessageR
         </div>
       )}
 
+      {report.background && report.background.reports.length > 0 && (
+        <div>
+          <SectionTitle>News reports about this kind of scam</SectionTitle>
+          <ul className="divide-y divide-border text-sm">
+            {report.background.reports.map((r) => (
+              <li key={r.url} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <a href={r.url} target="_blank" rel="noreferrer noopener" className="text-primary underline hover:no-underline">
+                  {r.publisher}
+                </a>
+                <span className="text-muted-foreground">{day(r.date)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <p className="text-sm text-muted-foreground">
         Your message isn't stored. Only the scam type found (like "fake KYC") is counted for the Scam alerts page. Checker version {report.version}.
       </p>
@@ -94,6 +110,8 @@ function useCheck() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<MessageReport | null>(null);
+  // Kept only on this page, for the "search for the wording" links.
+  const [checked, setChecked] = useState("");
   const run = async (kind: "message" | "email" | "identifier" | "auto", text: string) => {
     setLoading(true);
     setError(null);
@@ -101,6 +119,7 @@ function useCheck() {
     try {
       const result = await checkMessage(kind, text);
       setReport(result);
+      setChecked(text);
       const subject = result.kind === "identifier" ? result.identifiers[0]?.display ?? text.slice(0, 40) : text.replace(/\s+/g, " ").slice(0, 60);
       saveActivity({ tool: "message", subject, verdict: result.verdict, verdictLabel: fullLabel(VERDICT_STYLES[result.verdict]), checkedAt: result.checkedAt });
     } catch (e) {
@@ -109,7 +128,7 @@ function useCheck() {
       setLoading(false);
     }
   };
-  return { loading, error, report, run, setError };
+  return { loading, error, report, checked, run, setError };
 }
 
 export function MessageCheck() {
@@ -168,7 +187,7 @@ export function MessageCheck() {
         </form>
         {message.loading && <Working>Reading it and checking every link and number inside…</Working>}
         {message.error && <p className="text-sm text-destructive" role="alert">{message.error}</p>}
-        {message.report && <MessageReportView report={message.report} />}
+        {message.report && <MessageReportView report={message.report} message={message.checked} />}
       </TabsContent>
 
       <TabsContent value="email" className="mt-6 space-y-8">
@@ -181,7 +200,7 @@ export function MessageCheck() {
         </form>
         {email.loading && <Working>Reading it and checking every link and number inside…</Working>}
         {email.error && <p className="text-sm text-destructive" role="alert">{email.error}</p>}
-        {email.report && <MessageReportView report={email.report} />}
+        {email.report && <MessageReportView report={email.report} message={email.checked} />}
       </TabsContent>
 
       <TabsContent value="number" className="mt-6 space-y-8">

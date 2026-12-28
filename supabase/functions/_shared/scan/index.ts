@@ -1,5 +1,5 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
-import { destinationLookalikeSignal, isOfficial, lookalikeSignal } from "./checks/lookalike.ts";
+import { destinationLookalikeSignal, findLookalike, isOfficial, lookalikeSignal } from "./checks/lookalike.ts";
 import { addressSignal } from "./address-model.ts";
 import { communitySignal } from "./checks/community.ts";
 import { popularitySignal } from "./checks/popularity.ts";
@@ -8,17 +8,18 @@ import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
-import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal, wordingSignal } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, fetchPage, giveawaySignal, hostWarningSignal, MOBILE_UA, pageToRead, pageView, phishingKitSignal, wordingSignal } from "./checks/page.ts";
+import { hostingSignal } from "./checks/hosting.ts";
 import { googleSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
-import { parseTarget } from "./url.ts";
+import { parseTarget, type ParsedTarget } from "./url.ts";
 import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } from "./types.ts";
 
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.3.0";
+export const SCANNER_VERSION = "1.5.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -133,6 +134,30 @@ export function softenForEstablishedDomain(signals: Signal[], hosted: boolean, n
   }
 }
 
+/**
+ * A brand's other address that isn't on our list yet (delhivery.in): exactly the brand's name, years old,
+ * and it leads to the brand's real site. A redirect alone proves nothing, because scam sites do it too.
+ * Fake logins, scam lists and people's reports still count in full.
+ */
+export function softenForBrandRedirect(signals: Signal[], target: ParsedTarget, finalUrl: string | null, now: Date) {
+  const lookalike = signals.find((s) => s.id === "lookalike" && s.status === "danger");
+  const registered = signals.find((s) => s.id === "domain-age")?.details?.registered;
+  if (!lookalike || !finalUrl || target.platform || typeof registered !== "string") return;
+  if ((now.getTime() - new Date(registered).getTime()) / 86_400_000 < ESTABLISHED_DAYS) return;
+  const brand = findLookalike(target)?.brand;
+  const landed = parseTarget(finalUrl);
+  if (!brand || target.domainLabel?.toLowerCase() !== brand.keyword || !["", "www"].includes(target.subdomain)) return;
+  if (landed.platform || !landed.registrableDomain || !brand.domains.includes(landed.registrableDomain)) return;
+  lookalike.status = "info";
+  lookalike.weight = 10;
+  lookalike.summary = `Not on our list of ${brand.name}'s sites, but it has existed for years and leads to ${landed.registrableDomain}, which is ${brand.name}'s.`;
+  const watch = signals.find((s) => s.id === "community" && s.status === "warning" && s.details?.foundBy === "certificate-log watch");
+  if (watch) {
+    watch.status = "info"; // The same guess from the name, made a second time.
+    watch.weight = 0;
+  }
+}
+
 /** Endings only a checked organisation can get: Indian government, military and banks. Scammers can't register one. */
 const VERIFIED_OWNER = /\.(gov|nic|mil|bank)\.in$/;
 /** Signs that only guess at who is behind a site. Lists, fake logins and stolen-details code still count in full. */
@@ -160,6 +185,8 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     (page) => ({ page, error: null as unknown }),
     (error) => ({ page: null, error }),
   );
+  // The same link opened as a phone, because many scam pages show themselves only there.
+  const phonePromise = pagePromise.then(({ page }) => (page ? fetchPage(fetchFn, target.url.toString(), MOBILE_UA).catch(() => null) : null));
 
   const groups = await Promise.all([
     Promise.resolve(structureSignals(target)),
@@ -180,19 +207,21 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
       if (page && page.finalUrl !== urls[0]) urls.push(page.finalUrl);
       return safely("google-threats", "reputation", "Google threat lists", () => googleSignal(fetchFn, env, urls));
     }),
-    pagePromise.then(({ page, error }) => {
-      if (!page) {
+    Promise.all([pagePromise, phonePromise]).then(([{ page: desktop, error }, phone]) => {
+      if (!desktop) {
         return connectionFailure(error);
       }
+      const { page } = pageToRead(desktop, phone);
       const kit = phishingKitSignal(page);
+      const giveaway = isOfficial(parseTarget(page.finalUrl).registrableDomain) ? null : giveawaySignal(page);
       // A brand's real sign-in page reads just like the copies of it, so its own domain is left out.
       const landed = parseTarget(page.finalUrl);
       const wording = isOfficial(landed.registrableDomain) && !landed.platform ? null : wordingSignal(page);
       // Drop the "nothing suspicious on the page" note if one of these checks found something.
-      const content = contentSignals(page).filter((s) => !((kit || wording) && s.id === "page-content" && s.status === "ok"));
-      const blocked = hostWarningSignal(page);
+      const content = contentSignals(page).filter((s) => !((kit || wording || giveaway) && s.id === "page-content" && s.status === "ok"));
+      const blocked = hostWarningSignal(desktop);
       const destination = destinationLookalikeSignal(target, page.finalUrl);
-      return [...connectionSignals(target.url.toString(), page), ...content, ...[kit, wording, blocked, destination].filter((s): s is Signal => s !== null)];
+      return [...connectionSignals(target.url.toString(), desktop), ...content, ...[kit, wording, giveaway, blocked, destination].filter((s): s is Signal => s !== null)];
     }),
     pagePromise.then(async ({ page }) => {
       if (!page?.html) return [];
@@ -203,10 +232,11 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
         return [];
       }
     }),
-    pagePromise.then(async ({ page }) => {
-      if (!page) return [];
+    deps.background && !target.platform ? hostingSignal(fetchFn, target.hostname).then((s) => (s ? [s] : []), () => []) : Promise.resolve([]),
+    Promise.all([pagePromise, phonePromise]).then(async ([{ page }, phone]) => {
+      if (!page || !phone) return [];
       try {
-        const signal = await cloakingSignal(fetchFn, target.url.toString(), page);
+        const signal = await cloakingSignal(fetchFn, target.url.toString(), page, phone);
         return signal ? [signal] : [];
       } catch {
         return [];
@@ -217,6 +247,8 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
   const signals = groups.flat();
   softenForEstablishedDomain(signals, target.platform !== null, now);
   softenForVerifiedOwner(signals, target.hostname);
+  const finalUrl = (await pagePromise).page?.finalUrl ?? null;
+  softenForBrandRedirect(signals, target, finalUrl, now);
   if (target.platform) {
     // Age, DNS and mail records describe the platform, not the person who made this page.
     for (const signal of signals) {
@@ -240,8 +272,9 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     }
     modelResult = { phishingProbability: Number(probability.toFixed(3)), version: model.version, usedForVerdict };
   }
-  const finalUrl = (await pagePromise).page?.finalUrl ?? null;
-
+  const [{ page: desktop }, phone] = await Promise.all([pagePromise, phonePromise]);
+  const read = desktop && pageToRead(desktop, phone);
+  const view = read && pageView(read.page, read.seenAs);
   return {
     summary: summarize(verdict, signals),
     services: serviceStatus(signals),
@@ -254,6 +287,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     riskScore,
     headline,
     signals,
+    ...(view ? { page: view } : {}),
     model: modelResult,
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,
@@ -268,6 +302,7 @@ const SERVICES: Array<[string, string[]]> = [
   ["Domain registry (RDAP)", ["domain-age"]],
   ["DNS", ["dns-resolves", "email-setup"]],
   ["Certificate logs", ["certificate-history"]],
+  ["Network owner (Team Cymru)", ["hosting"]],
   ["The website itself", ["page", "https", "http-status", "redirects", "page-content"]],
   ["Screenshot service", ["visual"]],
 ];

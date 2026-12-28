@@ -71,6 +71,10 @@ export interface EvalSample {
   run_date?: string;
 }
 
+/** Where the nightly accuracy test (scripts/eval/website-eval.ts) gets its links. */
+export const NIGHTLY_SOURCES = { phishing: "OpenPhish", curated: "curated list", popular: "Tranco top sites" } as const;
+export type NightlyResult = Pick<EvalSample, "label" | "verdict" | "run_date">;
+
 export interface SharedReport {
   id: string;
   tool: "website" | "news" | "reviews" | "message";
@@ -250,6 +254,8 @@ export interface Store {
   addEvalSamples(rows: EvalSample[]): Promise<void>;
   /** Labelled samples from the last N days, newest first. */
   evalSamples(days: number): Promise<EvalSample[]>;
+  /** Only the nightly test's results, without the evidence: evalSamples also holds the daily agent's, too many for a web request. */
+  nightlyResults(days: number): Promise<NightlyResult[]>;
   /** Website feedback rows from the last N days. */
   feedback(days: number, tool?: FeedbackRow["tool"]): Promise<FeedbackRow[]>;
   /** Counts one hit against a shared limit; true when the caller is over it. */
@@ -267,7 +273,7 @@ export interface Store {
   /** Adds one to today's count for each scam type. */
   bumpScamStats(categories: string[]): Promise<void>;
   scamStats(days: number): Promise<ScamStat[]>;
-  /** Blocklist entries first seen in the last N days (confirmed ones, and lookalikes from the certificate watch). */
+  /** Reviewed scam sites first seen in the last N days. */
   recentBlocklist(days: number): Promise<BlockEntry[]>;
   getBrand(domain: string): Promise<BrandWatch | null>;
   /** Registers a brand, or replaces an unverified registration. */
@@ -373,6 +379,8 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     addEvalSamples: (rows) => (rows.length ? insert("eval_samples", rows).then(() => undefined) : Promise.resolve()),
     evalSamples: (days) =>
       pages<EvalSample>(`/eval_samples?select=input,label,source,verdict,risk_score,signals,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&order=run_date.desc,id.desc`),
+    nightlyResults: (days) =>
+      pages<NightlyResult>(`/eval_samples?select=label,verdict,run_date&run_date=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&source=in.${encodeURIComponent(list(Object.values(NIGHTLY_SOURCES)))}&order=run_date.desc,id.desc`),
     feedback: (days, tool = "website") =>
       pages<FeedbackRow>(`/feedback?select=tool,subject,verdict,correct,signals,version,reporter&tool=eq.${tool}&created_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&order=id.desc`),
     rateLimited: (key, limit, windowSeconds) => rpc<boolean>("hit_rate_limit", { key_name: key, max_hits: limit, window_seconds: windowSeconds }),
@@ -400,7 +408,7 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     bumpScamStats: (categories) => (categories.length ? rpc<null>("bump_scam_stats", { categories }).then(() => undefined) : Promise.resolve()),
     scamStats: (days) => call<ScamStat[]>(`/scam_stats?day=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&select=day,category,hits&order=day.desc&limit=2000`),
     recentBlocklist: (days) =>
-      call<BlockEntry[]>(`/blocklist_view?first_seen=gte.${new Date(Date.now() - days * 864e5).toISOString()}&or=(status.eq.confirmed,source.eq.ct_log)&select=*&order=first_seen.desc&limit=100`),
+      call<BlockEntry[]>(`/blocklist_view?first_seen=gte.${new Date(Date.now() - days * 864e5).toISOString()}&status=eq.confirmed&select=*&order=first_seen.desc&limit=100`),
     getBrand: async (domain) => (await call<BrandWatch[]>(`/brand_watch?domain=eq.${encodeURIComponent(domain)}&select=domain,label,contact,token,verified`))[0] ?? null,
     saveBrand: (row) =>
       call<null>(`/brand_watch?on_conflict=domain`, {
@@ -579,6 +587,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     addFeedback: async (row) => void state.feedback.push(row),
     addEvalSamples: async (rows) => void state.evalSamples.push(...rows),
     evalSamples: async () => [...state.evalSamples],
+    nightlyResults: async () => state.evalSamples.filter((s) => (Object.values(NIGHTLY_SOURCES) as Array<string | null>).includes(s.source)).map(({ label, verdict, run_date }) => ({ label, verdict, run_date })),
     feedback: async (_days, tool = "website") => state.feedback.filter((f) => f.tool === tool),
     matchFactChecks: async (embedding, minSimilarity, count) =>
       state.factChecks
@@ -627,7 +636,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
       for (const c of categories) state.scamStats.set(`${day}|${c}`, (state.scamStats.get(`${day}|${c}`) ?? 0) + 1);
     },
     scamStats: async () => [...state.scamStats].map(([key, hits]) => ({ day: key.split("|")[0], category: key.split("|")[1], hits })),
-    recentBlocklist: async () => state.blocklist.filter((e) => e.status === "confirmed" || e.source === "ct_log"),
+    recentBlocklist: async () => state.blocklist.filter((e) => e.status === "confirmed"),
     getBrand: async (domain) => state.brands.get(domain) ?? null,
     saveBrand: async (row) => void state.brands.set(row.domain, row),
     verifiedBrands: async () => [...state.brands.values()].filter((b) => b.verified),

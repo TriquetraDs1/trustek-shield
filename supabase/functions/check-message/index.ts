@@ -1,6 +1,6 @@
 // Supabase Edge Function: POST { kind: "auto" | "message" | "email" | "identifier", text } -> MessageReport JSON.
 // Checks SMS and WhatsApp messages, emails, phone numbers and UPI IDs. Uses the same secrets as scan-url.
-import { getStore, hashValue, json, overLimit, servePost, signed } from "../_shared/http.ts";
+import { embed, getStore, hashValue, json, overLimit, servePost, signed } from "../_shared/http.ts";
 import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "../_shared/message/index.ts";
 
 const store = getStore();
@@ -16,7 +16,7 @@ servePost(async (body, request) => {
     SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET"),
     USE_MODEL: Deno.env.get("USE_MODEL"),
   };
-  const deps = { fetch, store, hash: hashValue };
+  const deps = { fetch, store, hash: hashValue, embed, background: true };
   const report =
     body.kind === "email" ? await runEmailCheck(body.text, env, deps)
     : body.kind === "identifier" ? await runIdentifierCheck(body.text, deps)

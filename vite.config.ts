@@ -30,7 +30,7 @@ function localScanApi(env: Record<string, string>): Plugin {
   const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
     "/api/check-message": async (body) => {
       if (typeof body.text !== "string") throw new Error("Send text.");
-      const deps = { fetch, store, hash };
+      const deps = { fetch, store, hash, background: true };
       const report =
         body.kind === "email" ? await runEmailCheck(body.text, scanEnv, deps)
         : body.kind === "identifier" ? await runIdentifierCheck(body.text, deps)
@@ -88,7 +88,7 @@ function localScanApi(env: Record<string, string>): Plugin {
           SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET,
           USE_MODEL: env.USE_MODEL,
         },
-        { fetch, store },
+        { fetch, store, background: true },
       ));
     },
     "/api/check-news": async (body) => {

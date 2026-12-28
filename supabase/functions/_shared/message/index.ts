@@ -2,9 +2,12 @@ import { UserError } from "../errors.ts";
 import { jobScamSignal } from "../reviews/jobscam.ts";
 import { runScan } from "../scan/index.ts";
 import { analyzeText, extractLinks } from "../scan/text.ts";
+import type { Embedder } from "../news/semantic.ts";
 import type { ScanDeps, ScanEnv, Signal, Verdict, ScanReport } from "../scan/types.ts";
 import { emailHeaderSignals, parseEmail } from "./email.ts";
-import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, upiSignals, type PhoneInfo } from "./identifiers.ts";
+import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, UPI_HANDLES, upiSignals, type PhoneInfo } from "./identifiers.ts";
+import { claimSignal, scamBackground } from "./background.ts";
+import { namedOrganisation, ownsHost } from "./claimed.ts";
 import { exampleSignal } from "./examples.ts";
 import { readFacts } from "./facts.ts";
 import { matchScams, scamTypeSignal } from "./scamtypes.ts";
@@ -12,13 +15,29 @@ import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
 
 export type { MessageReport, MessageKind } from "./types.ts";
 
-export const MESSAGE_CHECKER_VERSION = "2.1.0";
+export const MESSAGE_CHECKER_VERSION = "2.3.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {
   /** Salted one-way hash, so phone numbers and UPI IDs are looked up without storing them. */
   hash?: (value: string) => Promise<string>;
+  /** Turns text into numbers for comparing meanings, on our own server. Without it, claims aren't compared with fact-checks. */
+  embed?: Embedder;
 }
+
+const PHONE_KINDS: Record<PhoneInfo["kind"], string> = {
+  "indian-mobile": "A personal Indian mobile number",
+  "indian-landline": "An Indian landline number",
+  "toll-free": "A toll-free number",
+  "service-1600": "A 1600 number, the series banks and government offices call from",
+  "telemarketing-140": "A 140 number, the series for telemarketing calls",
+  international: "A number from outside India",
+};
+const aboutPhone = (phone: PhoneInfo) => `${PHONE_KINDS[phone.kind]}${phone.kind === "international" && phone.country ? ` (${phone.country})` : ""}`;
+const aboutUpi = (upi: string) => {
+  const handle = upi.split("@")[1] ?? "";
+  return UPI_HANDLES.has(handle) ? `Ends in @${handle}, a known UPI handle. Anyone can choose the name before it.` : `Ends in @${handle}, which isn't a UPI handle we know.`;
+};
 
 /** Combine signals and link results into a verdict. */
 export function scoreMessage(signals: Signal[], links: LinkResult[]): { verdict: Verdict; riskScore: number } {
@@ -87,21 +106,21 @@ async function identifierSignals(phones: PhoneInfo[], upis: string[], deps: Mess
     signals.push(...phoneSignals(phone));
     const r = reportSignal("phone", phone.e164, reporters);
     if (r) signals.push(r);
-    identifiers.push({ kind: "phone", display: maskIdentifier(phone.e164), reporters });
+    identifiers.push({ kind: "phone", display: maskIdentifier(phone.e164), reporters, about: aboutPhone(phone) });
   }
   for (const upi of upis) {
     const reporters = await lookup("upi", upi);
     signals.push(...upiSignals(upi));
     const r = reportSignal("upi", upi, reporters);
     if (r) signals.push(r);
-    identifiers.push({ kind: "upi", display: maskIdentifier(upi), reporters });
+    identifiers.push({ kind: "upi", display: maskIdentifier(upi), reporters, about: aboutUpi(upi) });
   }
   return { signals, identifiers };
 }
 
 function linkResult(report: ScanReport): LinkResult {
   const advisory = report.signals.find((s) => s.advisory)?.advisory;
-  return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline, ...(advisory ? { advisory } : {}) };
+  return { url: report.url, verdict: report.verdict, riskScore: report.riskScore, headline: report.headline, ...(advisory ? { advisory } : {}), report };
 }
 
 async function checkLinks(urls: string[], env: ScanEnv, deps: MessageDeps): Promise<LinkResult[]> {
@@ -155,7 +174,8 @@ function textSignals(text: string): { signals: Signal[]; types: string[] } {
 /** The wording checks, plus a comparison with known scam messages when the database is connected. */
 async function wordingSignals(text: string, deps: MessageDeps): Promise<{ signals: Signal[]; types: string[] }> {
   const { signals, types } = textSignals(text);
-  const example = await exampleSignal(text, deps.store);
+  const [example, claim] = await Promise.all([exampleSignal(text, deps.store), claimSignal(text, deps.store, deps.embed).catch(() => null)]);
+  if (claim) signals.push(claim);
   if (example) {
     signals.push(example.signal);
     // A near copy of a reported message says which scam it is better than a rule does.
@@ -167,7 +187,17 @@ async function wordingSignals(text: string, deps: MessageDeps): Promise<{ signal
   return { signals, types };
 }
 
-function finish(kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[]): MessageReport {
+/** The main things wrong with a link, so the message report says why and not only that it is suspicious. */
+function linkReasons(link: LinkResult): string {
+  const reasons = (link.report?.signals ?? [])
+    .filter((s) => (s.status === "danger" || s.status === "warning") && !s.advisory)
+    .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
+    .slice(0, 3)
+    .map((s) => s.summary);
+  return reasons.length ? ` ${reasons.join(" ")}` : "";
+}
+
+async function finish(deps: MessageDeps, kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[], text = ""): Promise<MessageReport> {
   const { verdict, riskScore } = scoreMessage(signals, links);
   for (const link of links) {
     if (link.verdict === "dangerous" || link.verdict === "suspicious") {
@@ -177,11 +207,18 @@ function finish(kind: MessageKind, started: number, now: Date, signals: Signal[]
         label: link.verdict === "dangerous" ? "Likely dangerous link" : "Suspicious link",
         status: link.verdict === "dangerous" ? "danger" : "warning",
         weight: link.riskScore,
-        summary: `${link.url}: ${link.headline}`,
+        summary: `${link.url}: ${link.headline}${linkReasons(link)}`,
         ...(link.advisory ? { advisory: link.advisory } : {}),
       });
     }
   }
+  const background = await scamBackground(deps.store, types).catch(() => undefined);
+  const organisation = namedOrganisation(text);
+  const names = organisation && {
+    name: organisation.name,
+    sites: organisation.sites,
+    linksMatch: links.length ? links.every((link) => ownsHost(organisation, new URL(link.report?.finalUrl ?? link.url).hostname)) : null,
+  };
   return {
     kind,
     verdict,
@@ -192,6 +229,8 @@ function finish(kind: MessageKind, started: number, now: Date, signals: Signal[]
     scamTypes: types,
     links,
     identifiers,
+    ...(background ? { background } : {}),
+    ...(names ? { names } : {}),
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,
     version: MESSAGE_CHECKER_VERSION,
@@ -207,7 +246,7 @@ export async function runMessageCheck(text: string, env: ScanEnv, deps: MessageD
   const { signals, types } = await wordingSignals(clean, deps);
   const ids = await identifierSignals(extractPhones(clean), extractUpiIds(clean), deps);
   const links = await checkLinks(extractLinks(clean), env, deps);
-  return finish("message", started, now, [...signals, ...ids.signals], links, ids.identifiers, types);
+  return finish(deps, "message", started, now, [...signals, ...ids.signals], links, ids.identifiers, types, clean);
 }
 
 /** Check an email: who really sent it (when headers are pasted), plus everything the message check does. */
@@ -220,7 +259,7 @@ export async function runEmailCheck(raw: string, env: ScanEnv, deps: MessageDeps
   const { signals, types } = await wordingSignals(body, deps);
   const ids = await identifierSignals(extractPhones(body), extractUpiIds(body), deps);
   const links = await checkLinks(extractLinks(body), env, deps);
-  return finish("email", started, now, [...emailHeaderSignals(email), ...signals, ...ids.signals], links, ids.identifiers, types);
+  return finish(deps, "email", started, now, [...emailHeaderSignals(email), ...signals, ...ids.signals], links, ids.identifiers, types, body);
 }
 
 /** Check one phone number or UPI ID. */
@@ -233,7 +272,7 @@ export async function runIdentifierCheck(value: string, deps: MessageDeps): Prom
   if (ids.identifiers[0]?.reporters === 0) {
     ids.signals.push({ id: "no-reports", category: "reputation", label: "Reports", status: "ok", summary: "Nobody has reported this to Trustek yet. Scammers change numbers often, so this alone doesn't mean it's safe." });
   }
-  return finish("identifier", started, now, ids.signals, [], ids.identifiers, []);
+  return finish(deps, "identifier", started, now, ids.signals, [], ids.identifiers, []);
 }
 
 /** One box for everything: a link, a phone number, a UPI ID, an email or a message. */

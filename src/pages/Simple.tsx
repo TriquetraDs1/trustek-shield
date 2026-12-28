@@ -146,7 +146,7 @@ export default function Simple() {
             {details && (
               <div className="text-base">
                 <Suspense fallback={<Working />}>
-                  <MessageReportView report={report} />
+                  <MessageReportView report={report} message={text} />
                 </Suspense>
               </div>
             )}

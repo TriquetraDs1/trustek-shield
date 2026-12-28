@@ -3,6 +3,7 @@ import { briefText, type Finding, type ReportBrief as Brief } from "@/lib/report
 import { fullLabel, TONE_BAND, type VerdictStyle } from "@/lib/report/verdict";
 import { cn } from "@/lib/utils";
 import { AdvisoryLine } from "./ReportExtras";
+import { Clues, FactsTable, PageQuote, Places, ScoreTable } from "./ReportDetails";
 import { StatusWord } from "./StatusWord";
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -32,7 +33,7 @@ function Findings({ items }: { items: Finding[] }) {
  * The first page of every report: the answer, a short summary, the reasons, what to do and
  * what wasn't checked. The full evidence follows below it.
  */
-export function ReportBrief({ brief, style, riskScore, children }: { brief: Brief; style: VerdictStyle; riskScore?: number; children?: ReactNode }) {
+export function ReportBrief({ brief, style, riskScore, help, children }: { brief: Brief; style: VerdictStyle; riskScore?: number; help?: ReactNode; children?: ReactNode }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const heading = useId();
 
@@ -80,9 +81,9 @@ export function ReportBrief({ brief, style, riskScore, children }: { brief: Brie
             <Findings items={brief.findings} />
           </Part>
         )}
-        {brief.inFavour.length > 0 && (
-          <Part title="In its favour">
-            <Findings items={brief.inFavour} />
+        {brief.clues && brief.clues.length > 0 && (
+          <Part title="The words that push you">
+            <Clues items={brief.clues} />
           </Part>
         )}
         <Part title="What to do">
@@ -92,6 +93,52 @@ export function ReportBrief({ brief, style, riskScore, children }: { brief: Brie
             ))}
           </ol>
         </Part>
+        {help}
+        {brief.recovery && brief.recovery.length > 0 && (
+          <Part title="If you already…">
+            <FactsTable facts={brief.recovery.map((s) => ({ label: s.when, value: s.then }))} />
+          </Part>
+        )}
+        {brief.facts.map((group) => group.facts.length > 0 && (
+          <Part key={group.title} title={group.title}>
+            <FactsTable facts={group.facts} />
+          </Part>
+        ))}
+        {brief.page && (
+          <Part title="What the page says">
+            <PageQuote page={brief.page} />
+          </Part>
+        )}
+        {brief.inFavour.length > 0 && (
+          <Part title="In its favour">
+            <Findings items={brief.inFavour} />
+          </Part>
+        )}
+        {brief.score.length > 0 && riskScore !== undefined && (
+          <Part title="How the score was worked out">
+            <ScoreTable parts={brief.score} total={riskScore} />
+          </Part>
+        )}
+        {brief.report.length > 0 && (
+          <Part title="Help get it taken down">
+            <Places items={brief.report} />
+          </Part>
+        )}
+        {brief.lookups.length > 0 && (
+          <Part title="Look further yourself">
+            <p className="mb-2 text-muted-foreground">These are other people's sites. Nothing goes to them unless you open one.</p>
+            <Places items={brief.lookups} />
+          </Part>
+        )}
+        {brief.tips.length > 0 && (
+          <Part title="For a firmer answer">
+            <ul className="list-disc space-y-1 pl-5">
+              {brief.tips.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </Part>
+        )}
         {brief.notChecked.length > 0 && (
           <p>
             <span className="font-semibold">Not checked:</span> {brief.notChecked.join(", ")}. These gave no answer, so the result leaves them out.

@@ -40,8 +40,7 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
 
   return (
     <section aria-label="Review report" className="space-y-6">
-      <ReportBrief brief={reviewBrief(report)} style={style} />
-      <HelpBox show={report.verdict === "job_scam"} />
+      <ReportBrief brief={reviewBrief(report)} style={style} help={report.verdict === "job_scam" && <HelpBox />} />
 
       <EvidenceHeading />
 

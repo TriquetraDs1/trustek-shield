@@ -1,5 +1,10 @@
 import type { MessageReport, NewsReport, ReviewReport, ScanReport } from "@/lib/scan/client";
-import type { Advisory, Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
+import type { Advisory, PageView, Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
+import { clues, type Clue } from "./clues";
+import {
+  linkSentence, mainLink, messageFacts, messageLookups, messagePlaces, messageTips, newsFacts, newsLookups, newsTips, recoverySteps, reviewFacts, reviewLookups, reviewTips,
+  scoreParts, takedownPlaces, websiteGroups, websiteLookups, type FactGroup, type Place, type ScorePart, type Step,
+} from "./details";
 
 /**
  * Turns the result of any check into the same short written report: the answer, a summary,
@@ -33,10 +38,25 @@ export interface ReportBrief {
   actions: string[];
   /** Checks that gave no answer, so the reader knows what the result leaves out. */
   notChecked: string[];
+  facts: FactGroup[];
+  /** Quotes from the message that push the reader. Only right after a check. */
+  clues?: Clue[];
+  /** What to do if it already worked on the reader. */
+  recovery?: Step[];
+  /** What the site says about itself, when its page could be read. */
+  page?: PageView;
+  /** What made up the risk score. Empty when no score is shown. */
+  score: ScorePart[];
+  /** Who can take it down. */
+  report: Place[];
+  /** Free places that know more. */
+  lookups: Place[];
+  /** What the reader could add for a firmer answer. */
+  tips: string[];
 }
 
-const MAX_FINDINGS = 4;
-const MAX_IN_FAVOUR = 3;
+const MAX_FINDINGS = 6;
+const MAX_IN_FAVOUR = 5;
 /** Notes that add this much risk are worth a line in the summary. */
 const NOTABLE_WEIGHT = 10;
 
@@ -100,6 +120,9 @@ const LINK_ACTIONS: Record<Verdict, string[]> = {
   incomplete: ["Treat the link with care until it can be checked.", "Try again in a few minutes."],
 };
 
+const PHONE_ONLY = "It showed computers an error, so we read the page it shows to phones.";
+const isFlagged = (verdict: Verdict) => verdict === "dangerous" || verdict === "suspicious";
+
 export function websiteBrief(report: ScanReport): ReportBrief {
   const worries = concerns(report.signals);
   const findings = worries.slice(0, MAX_FINDINGS).map(toFinding);
@@ -127,13 +150,20 @@ export function websiteBrief(report: ScanReport): ReportBrief {
     subject: report.hostname,
     checkedAt: report.checkedAt,
     answer: answers[report.verdict],
-    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, weakened].filter(Boolean).join(" "),
+    summary: [countsSentence(report.signals), redirected && `The link ends up at ${redirected}.`, report.page?.seenAs === "phone" && PHONE_ONLY, weakened].filter(Boolean).join(" "),
     findingsTitle: report.verdict === "dangerous" || report.verdict === "suspicious" ? "Why we think so" : "Worth a look",
     findings,
     // Clean results next to a "dangerous" verdict would only be misread as reassurance.
     inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, ["google-threats", "known-scams", "community", "domain-age", "popularity", "lookalike", "page-content", "https"]),
     actions: LINK_ACTIONS[report.verdict],
     notChecked: unanswered(report.signals),
+    facts: websiteGroups(report),
+    recovery: isFlagged(report.verdict) ? recoverySteps("website") : [],
+    page: report.page,
+    score: isFlagged(report.verdict) ? scoreParts(report.signals) : [],
+    report: takedownPlaces(report),
+    lookups: websiteLookups(report),
+    tips: [],
   };
 }
 
@@ -151,11 +181,13 @@ function countIdentifiers(ids: MessageReport["identifiers"]): string {
   return list([phones && plural(phones, "phone number"), upis && plural(upis, "UPI ID")].filter((p): p is string => Boolean(p)));
 }
 
-export function messageBrief(report: MessageReport): ReportBrief {
+export function messageBrief(report: MessageReport, message?: string): ReportBrief {
   const what = report.kind === "email" ? "email" : report.kind === "identifier" ? (report.identifiers[0]?.kind === "upi" ? "UPI ID" : "number") : "message";
   const type = report.signals.find((s) => s.id.startsWith("type-"));
   const typeAdvice = type?.summary.replace(/^This matches a common scam in India\.\s*/, "");
-  const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
+  const flagged = isFlagged(report.verdict);
+  const link = mainLink(report);
+  const page = link?.report?.page;
   const worries = concerns(report.signals);
   const answers: Record<Verdict, string> = {
     dangerous: `This ${what} is very likely a scam. Don't reply, click, call back or pay.`,
@@ -174,6 +206,8 @@ export function messageBrief(report: MessageReport): ReportBrief {
     const bad = report.links.filter((l) => l.verdict === "dangerous" || l.verdict === "suspicious").length;
     context.push(`We checked ${plural(report.links.length, "link")} in it and ${bad ? `${bad} ${bad === 1 ? "looks" : "look"} unsafe` : "found no warning signs"}.`);
   }
+  if (link?.report) context.push(linkSentence(link.report));
+  if (page?.seenAs === "phone") context.push(PHONE_ONLY);
   if (report.identifiers.length) {
     const reported = report.identifiers.filter((i) => i.reporters > 0).length;
     const subject = report.kind === "identifier" ? `This ${what}` : `It contains ${countIdentifiers(report.identifiers)}, and ${reported || "none"}`;
@@ -189,13 +223,30 @@ export function messageBrief(report: MessageReport): ReportBrief {
     summary: context.join(" "),
     findingsTitle: flagged ? "Why we think so" : "Worth a look",
     // The scam type's advice moves to "What to do", so it isn't said twice.
-    findings: worries.slice(0, MAX_FINDINGS).map((s) => (s === type ? { ...toFinding(s), text: typeof s.details?.why === "string" ? s.details.why : "The wording matches a scam that is common in India." } : toFinding(s))),
+    // The link's own findings say more than "suspicious link", so they take its place.
+    findings: worries.flatMap((s) => (s.id === "link-check" && link?.report && s.summary.startsWith(link.url) ? concerns(link.report.signals).map((c) => ({ ...c, label: `Link: ${c.label}` })) : [s])).slice(0, MAX_FINDINGS).map((s) => (s === type ? { ...toFinding(s), text: typeof s.details?.why === "string" ? s.details.why : "The wording matches a scam that is common in India." } : toFinding(s))),
     inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, []),
     actions: flagged
-      ? [typeAdvice, "Don't share OTPs, PINs or card details, and don't pay.", "If you already paid or shared details, call your bank and then 1930."].filter((a): a is string => Boolean(a))
+      ? [typeAdvice, link && isFlagged(link.verdict) && "Don't open the link, and don't forward the message.", "Don't share OTPs, PINs or card details, and don't pay.", "If you already paid or shared details, call your bank and then 1930."].filter((a): a is string => Boolean(a))
       : ["If someone is rushing you, stop and call the company on a number you already know.", "Never share an OTP or PIN, whoever asks."],
     notChecked: unanswered(report.signals),
+    facts: messageFacts(report),
+    // Honest messages use some of the same words, so they are only pointed out next to a warning.
+    clues: flagged && message ? clues(message) : [],
+    recovery: flagged && report.kind !== "identifier" ? recoverySteps("message") : [],
+    page,
+    score: flagged ? messageScore(report) : [],
+    report: messagePlaces(report),
+    lookups: messageLookups(report, message),
+    tips: messageTips(report),
   };
+}
+
+/** When the link alone made the score, show what made up the link's score. */
+function messageScore(report: MessageReport): ScorePart[] {
+  const parts = scoreParts(report.signals);
+  const link = mainLink(report);
+  return parts.length === 1 && link?.report && link.riskScore === report.riskScore && report.signals.some((s) => s.id === "link-check" && (s.weight ?? 0) > 0) ? scoreParts(link.report.signals) : parts;
 }
 
 export function newsBrief(report: NewsReport): ReportBrief {
@@ -241,6 +292,11 @@ export function newsBrief(report: NewsReport): ReportBrief {
     inFavour: [],
     actions: similar ? [`Open the ${similar.publisher} fact-check below and see if it's about the same thing.`, ...actions[report.verdict]] : actions[report.verdict],
     notChecked: unanswered(report.signals),
+    facts: [{ title: "Key facts", facts: newsFacts(report) }],
+    score: [],
+    report: [],
+    lookups: newsLookups(report),
+    tips: newsTips(report),
   };
 }
 
@@ -280,6 +336,11 @@ export function reviewBrief(report: ReviewReport): ReportBrief {
     inFavour: report.verdict === "job_scam" || report.verdict === "coordinated" ? [] : passed(report.signals, ["copied-text", "burst"]),
     actions: actions[report.verdict],
     notChecked: unanswered(report.signals),
+    facts: [{ title: "Key facts", facts: reviewFacts(report) }],
+    score: [],
+    report: [],
+    lookups: reviewLookups(report),
+    tips: reviewTips(report),
   };
 }
 
@@ -299,6 +360,9 @@ export function briefText(brief: ReportBrief, verdictLabel: string): string {
     ...block(brief.findingsTitle, brief.findings.map((f) => `${f.label}: ${defang(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
     ...block("In its favour", brief.inFavour.map((f) => `${f.label}: ${defang(f.text)}`)),
     ...block("What to do", brief.actions),
+    ...block("If you already", (brief.recovery ?? []).map((s) => `${s.when}: ${s.then}`)),
+    ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${f.label}: ${f.plain ? f.value : defang(f.value)}`))),
+    ...(brief.page?.title ? block("What the page says", [defang(brief.page.title)]) : []),
     ...block("Not checked", brief.notChecked),
   ]
     .join("\n")

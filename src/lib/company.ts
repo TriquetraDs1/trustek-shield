@@ -18,6 +18,9 @@ export const COMPANY = {
   statusPage: env.VITE_STATUS_PAGE_URL ?? "",
 };
 
+/** The site's own address, for messages about Trustek itself. */
+export const SITE_HOST = "trustek-shield.pages.dev";
+
 /** Official places to report scams in India. */
 export const HELPLINES = {
   phone: "1930",
