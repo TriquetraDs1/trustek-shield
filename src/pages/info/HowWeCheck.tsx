@@ -41,7 +41,7 @@ export default function HowWeCheck() {
           </li>
           <li>
             <strong>News check</strong> reads the story, looks up as many as six of its claims, and opens up to four other outlets' articles and two fact-checks to compare
-            numbers, statements and quotes. What differs is shown to you, but only fact-checks, the publisher and coverage decide the result.
+            numbers, statements and quotes. What differs is shown to you, but only fact-checks, the publisher and how many outlets really carry the story decide the result.
           </li>
           <li>Links inside a message get the page checks, without the rest of the site.</li>
         </ul>

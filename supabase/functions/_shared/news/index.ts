@@ -7,7 +7,7 @@ import { parseTarget } from "../scan/url.ts";
 import type { FetchLike, ScanDeps, Signal } from "../scan/types.ts";
 import { gemini } from "../gemini.ts";
 import { findCoverage, type Coverage } from "./coverage.ts";
-import { headlineFits, readNews, storySignals } from "./deep.ts";
+import { headlineFits, onlyThisStory, readNews, storySignals } from "./deep.ts";
 import { extractArticle, type Article } from "./extract.ts";
 import { searchFactChecks, type FactCheck } from "./factcheck.ts";
 import { ESTABLISHED_OUTLETS, establishedOutlet, factChecker, satireSite } from "./sources.ts";
@@ -202,9 +202,23 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     signals.push({ id: "fact-checks", category: "reputation", label: "Published fact-checks", status: "skipped", summary: "Not set up yet: add a Google Fact Check Tools API key on the server." });
   }
 
-  let coverage: Coverage | null = null;
-  if ("ok" in coverageResult) {
-    coverage = coverageResult.ok;
+  const found = "ok" in coverageResult ? coverageResult.ok : null;
+  let coverage: Coverage | null = found;
+  let reading: NewsReport["reading"];
+  if (deps.deep && (article.body || article.title)) {
+    const further = await Promise.all(furtherClaims.map((claim) => checkFurtherClaim(fetchFn, env, deps, claim, language).catch(() => [])));
+    // Which of the main claims each fact-check is about.
+    const main = claims.map((claim) => factChecks.filter((f) => f.relevance >= RELEVANT && claims.every((c) => overlap(c, f.claim) <= overlap(claim, f.claim))));
+    const result = await readNews(fetchFn, { title: article.title, body: article.body, claims: [...claims, ...furtherClaims] }, found, factChecks, [...main, ...further]).catch(() => undefined);
+    reading = result?.reading;
+    if (result && found) coverage = onlyThisStory(found, result.otherStories);
+    if (reading) signals.push(...storySignals(reading, claims.length));
+    if (pageUrl && !headlineFits(article)) {
+      signals.push({ id: "headline-body", category: "content", label: "Headline and story", status: "warning", weight: 15, summary: "The headline names things the story itself hardly mentions. Read the story, not just the headline, before you share it." });
+    }
+  }
+
+  if (coverage) {
     const { independentSites: n, establishedSites: est, since } = coverage;
     // Our own index holds days, not months, and lags by up to half a day: finding nothing there proves little.
     const missing = n <= 1 && !since;
@@ -225,18 +239,6 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     });
   } else if ("error" in coverageResult) {
     signals.push({ ...failed("coverage", "Reported elsewhere", coverageResult.error) });
-  }
-
-  let reading: NewsReport["reading"];
-  if (deps.deep && (article.body || article.title)) {
-    const further = await Promise.all(furtherClaims.map((claim) => checkFurtherClaim(fetchFn, env, deps, claim, language).catch(() => [])));
-    // Which of the main claims each fact-check is about.
-    const main = claims.map((claim) => factChecks.filter((f) => f.relevance >= RELEVANT && claims.every((c) => overlap(c, f.claim) <= overlap(claim, f.claim))));
-    reading = await readNews(fetchFn, { title: article.title, body: article.body, claims: [...claims, ...furtherClaims] }, coverage, factChecks, [...main, ...further]).catch(() => undefined);
-    if (reading) signals.push(...storySignals(reading, claims.length));
-    if (pageUrl && !headlineFits(article)) {
-      signals.push({ id: "headline-body", category: "content", label: "Headline and story", status: "warning", weight: 15, summary: "The headline names things the story itself hardly mentions. Read the story, not just the headline, before you share it." });
-    }
   }
 
   if (article.body || article.title) signals.push(...writingSignals(article, now, Boolean(pageUrl)));

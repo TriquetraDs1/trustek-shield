@@ -3,13 +3,14 @@ import type { FetchLike, Signal } from "../scan/types.ts";
 import type { Coverage } from "./coverage.ts";
 import { extractArticle, type Article } from "./extract.ts";
 import type { FactCheck } from "./factcheck.ts";
-import { keywords, sentences } from "./text.ts";
+import { isDevanagari, keywords, sentences } from "./text.ts";
 import type { ClaimResult, NewsReading, ReadArticle, ReadFactCheck } from "./types.ts";
 
 /**
  * The full read for News check: opens other outlets' articles and the fact-checks, and compares them with the
- * story sentence by sentence. It reports what agrees and what differs, and never decides the verdict: two
- * honest articles about the same event often give different numbers.
+ * story sentence by sentence. What agrees and what differs is only reported: two honest articles about the same
+ * event often give different numbers. It touches the verdict in one way: a listed article that turns out to be
+ * about something else no longer counts as coverage.
  */
 
 /** Some sites turn servers away, so more are tried than are kept. */
@@ -34,7 +35,7 @@ const DENIAL = /\b(denie[sd]|deny|denying|fake|hoax|rumou?rs?|refuted|refutes|ba
  * for a third day" share everything else. When a claim has one, a sentence without it doesn't back it up.
  */
 const DECISIVE = /(?<!\p{L})(resum|reopen|restor|lift|withdr|cancel|postpon|reject|approv|clear|acquit|convict|arrest|releas|bann?ed|unban|surviv|die[sd]?|dead|kill|won|wins|lost|loses|resign|appoint|clos|shut|revok|revers|overturn|quash|den[iy])/giu;
-const decisive = (text: string) => new Set([...text.toLowerCase().matchAll(DECISIVE)].map((m) => m[1]));
+const decisive = (text: string) => new Set([...text.toLowerCase().matchAll(DECISIVE)].map((m) => (/^(die|dead|kill)/.test(m[1]) ? "death" : /^(clos|shut)/.test(m[1]) ? "clos" : m[1])));
 
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
 
@@ -149,23 +150,25 @@ export interface Story {
   claims: string[];
 }
 
-export async function readNews(fetchFn: FetchLike, story: Story, coverage: Coverage | null, factChecks: FactCheck[], claimChecks: FactCheck[][]): Promise<NewsReading> {
+export async function readNews(fetchFn: FetchLike, story: Story, coverage: Coverage | null, factChecks: FactCheck[], claimChecks: FactCheck[][]): Promise<{ reading: NewsReading; otherStories: Set<string> }> {
+  // Words can only be compared within one language.
+  const hindi = isDevanagari(`${story.title} ${story.body}`);
   // One article per site, outlets we know first.
   const bySite = new Map<string, Coverage["articles"][number]>();
-  for (const a of [...(coverage?.articles ?? [])].sort((a, b) => Number(Boolean(b.established)) - Number(Boolean(a.established)))) if (!bySite.has(a.domain)) bySite.set(a.domain, a);
+  for (const a of (coverage?.articles ?? []).filter((a) => isDevanagari(a.title) === hindi).sort((a, b) => Number(Boolean(b.established)) - Number(Boolean(a.established)))) if (!bySite.has(a.domain)) bySite.set(a.domain, a);
   const toRead = [...bySite.values()].slice(0, TRY_ARTICLES);
   const checks = factChecks.filter((f) => f.relevance >= 0.5 || f.close).slice(0, MAX_FACT_CHECKS);
 
   const [opened, checked] = await Promise.all([Promise.all(toRead.map((a) => open(fetchFn, a.url))), Promise.all(checks.map((f) => open(fetchFn, f.url)))]);
 
   const topic = [story.title, ...story.claims.slice(0, 2)].join(" ");
-  let offTopic = 0;
+  const otherStories = new Set<string>();
   const others = toRead.flatMap((listed, i) => {
     const article = opened[i];
     // A page that turned out to be about something else can't confirm anything.
     if (!article) return [];
     if (shared(topic, stems(`${article.title} ${article.body}`)).share < SAME_STORY) {
-      offTopic++;
+      otherStories.add(listed.domain);
       return [];
     }
     const lines = sentences(`${article.title}. ${article.body}`).slice(0, 120).map((text) => ({ text, words: stems(text) }));
@@ -193,7 +196,7 @@ export async function readNews(fetchFn: FetchLike, story: Story, coverage: Cover
 
   const said = quotes(story.body).slice(0, 5);
   const texts = others.map((o) => ({ name: o.name, text: plain(`${o.article.title} ${o.article.body}`) }));
-  return {
+  const reading: NewsReading = {
     words: story.body.split(/\s+/).filter(Boolean).length,
     articles: others.map(({ name, listed, article }): ReadArticle => ({
       outlet: name, url: listed.url, title: shorten(article.title || listed.title, 160), published: article.published ?? listed.seen, words: article.body.split(/\s+/).length,
@@ -201,13 +204,29 @@ export async function readNews(fetchFn: FetchLike, story: Story, coverage: Cover
       copied: sameCopy(story.body, article.body),
     })),
     unopened: opened.filter((a) => !a).length,
-    offTopic,
+    offTopic: otherStories.size,
     factChecks: checks.flatMap((f, i): ReadFactCheck[] => {
       const article = checked[i];
       return article ? [{ publisher: f.publisher, url: f.url, rating: f.ratingText.slice(0, 80), exact: f.relevance >= 0.5, says: conclusion(article) }] : [];
     }),
     claims,
     quotes: others.length ? said.map((quote) => ({ quote: shorten(quote, 160), foundIn: texts.filter((t) => t.text.includes(plain(quote).slice(0, 120))).map((t) => t.name) })) : [],
+  };
+  return { reading, otherStories };
+}
+
+/** Coverage without the sites whose article turned out to be about something else. */
+export function onlyThisStory(coverage: Coverage, otherStories: Set<string>): Coverage {
+  if (!otherStories.size) return coverage;
+  const articles = coverage.articles.filter((a) => !otherStories.has(a.domain));
+  const dropped = coverage.articles.filter((a) => otherStories.has(a.domain)).map((a) => a.established);
+  const seen = articles.map((a) => a.seen).filter((d): d is string => Boolean(d)).sort();
+  return {
+    ...coverage,
+    articles,
+    independentSites: Math.max(0, coverage.independentSites - otherStories.size),
+    establishedSites: coverage.establishedSites.filter((name) => !dropped.includes(name) || articles.some((a) => a.established === name)),
+    firstSeen: seen[0] ?? null,
   };
 }
 

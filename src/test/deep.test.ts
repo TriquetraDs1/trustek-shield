@@ -149,11 +149,13 @@ describe("reading the whole story", () => {
     expect(brief.findings.map((f) => f.label)).toContain("Numbers differ");
   });
 
-  it("gives the same verdict with and without the full read", async () => {
+  it("stops counting sites whose article is about something else", async () => {
     const run = (deep: boolean) => runNewsCheck({ url: "https://news.example.in/morbi" }, {}, { fetch: withNews, now: () => NOW, deep });
-    const [with_, without] = [await run(true), await run(false)];
-    expect(with_.verdict).toBe(without.verdict);
-    expect(without.reading).toBeUndefined();
+    const [read, unread] = [await run(true), await run(false)];
+    expect(unread.reading).toBeUndefined();
+    expect(unread.coverage?.independentSites).toBe(2);
+    expect(read.coverage).toMatchObject({ independentSites: 1, establishedSites: ["NDTV"] });
+    expect(read.headline).toMatch(/^Only one other site/);
   });
 
   it("doesn't take a story about the opposite for confirmation", async () => {
