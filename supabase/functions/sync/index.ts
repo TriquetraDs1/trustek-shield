@@ -63,7 +63,7 @@ servePost(async (body, request) => {
   const rows = [];
   for (const row of fresh.slice(0, PER_CALL)) {
     // gte-small is English-only; other languages are still saved for image and keyword matching.
-    rows.push({ ...row, embedding: row.language.startsWith("en") && row.claim ? await embed(row.claim) : null });
+    rows.push({ ...row, embedding: row.language?.startsWith("en") && row.claim ? await embed(row.claim) : null });
   }
   await store.saveFactChecks(rows);
   return json({ saved: rows.length, left: fresh.length - rows.length, sites: FACT_CHECK_SITES.length, failures });
