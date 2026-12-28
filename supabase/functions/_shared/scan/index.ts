@@ -8,7 +8,8 @@ import { faviconSignal } from "./checks/favicon.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
-import { cloakingSignal, connectionSignals, contentSignals, fetchPage, hostWarningSignal, phishingKitSignal, wordingSignal } from "./checks/page.ts";
+import { cloakingSignal, connectionSignals, contentSignals, fetchPage, giveawaySignal, hostWarningSignal, MOBILE_UA, pageToRead, pageView, phishingKitSignal, wordingSignal } from "./checks/page.ts";
+import { hostingSignal } from "./checks/hosting.ts";
 import { googleSignal } from "./checks/reputation.ts";
 import { structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
@@ -18,7 +19,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.3.1";
+export const SCANNER_VERSION = "1.4.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -184,6 +185,8 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     (page) => ({ page, error: null as unknown }),
     (error) => ({ page: null, error }),
   );
+  // The same link opened as a phone, because many scam pages show themselves only there.
+  const phonePromise = pagePromise.then(({ page }) => (page ? fetchPage(fetchFn, target.url.toString(), MOBILE_UA).catch(() => null) : null));
 
   const groups = await Promise.all([
     Promise.resolve(structureSignals(target)),
@@ -204,19 +207,21 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
       if (page && page.finalUrl !== urls[0]) urls.push(page.finalUrl);
       return safely("google-threats", "reputation", "Google threat lists", () => googleSignal(fetchFn, env, urls));
     }),
-    pagePromise.then(({ page, error }) => {
-      if (!page) {
+    Promise.all([pagePromise, phonePromise]).then(([{ page: desktop, error }, phone]) => {
+      if (!desktop) {
         return connectionFailure(error);
       }
+      const { page } = pageToRead(desktop, phone);
       const kit = phishingKitSignal(page);
+      const giveaway = isOfficial(parseTarget(page.finalUrl).registrableDomain) ? null : giveawaySignal(page);
       // A brand's real sign-in page reads just like the copies of it, so its own domain is left out.
       const landed = parseTarget(page.finalUrl);
       const wording = isOfficial(landed.registrableDomain) && !landed.platform ? null : wordingSignal(page);
       // Drop the "nothing suspicious on the page" note if one of these checks found something.
-      const content = contentSignals(page).filter((s) => !((kit || wording) && s.id === "page-content" && s.status === "ok"));
-      const blocked = hostWarningSignal(page);
+      const content = contentSignals(page).filter((s) => !((kit || wording || giveaway) && s.id === "page-content" && s.status === "ok"));
+      const blocked = hostWarningSignal(desktop);
       const destination = destinationLookalikeSignal(target, page.finalUrl);
-      return [...connectionSignals(target.url.toString(), page), ...content, ...[kit, wording, blocked, destination].filter((s): s is Signal => s !== null)];
+      return [...connectionSignals(target.url.toString(), desktop), ...content, ...[kit, wording, giveaway, blocked, destination].filter((s): s is Signal => s !== null)];
     }),
     pagePromise.then(async ({ page }) => {
       if (!page?.html) return [];
@@ -227,10 +232,11 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
         return [];
       }
     }),
-    pagePromise.then(async ({ page }) => {
-      if (!page) return [];
+    deps.background && !target.platform ? hostingSignal(fetchFn, target.hostname).then((s) => (s ? [s] : []), () => []) : Promise.resolve([]),
+    Promise.all([pagePromise, phonePromise]).then(async ([{ page }, phone]) => {
+      if (!page || !phone) return [];
       try {
-        const signal = await cloakingSignal(fetchFn, target.url.toString(), page);
+        const signal = await cloakingSignal(fetchFn, target.url.toString(), page, phone);
         return signal ? [signal] : [];
       } catch {
         return [];
@@ -266,6 +272,9 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     }
     modelResult = { phishingProbability: Number(probability.toFixed(3)), version: model.version, usedForVerdict };
   }
+  const [{ page: desktop }, phone] = await Promise.all([pagePromise, phonePromise]);
+  const read = desktop && pageToRead(desktop, phone);
+  const view = read && pageView(read.page, read.seenAs);
   return {
     summary: summarize(verdict, signals),
     services: serviceStatus(signals),
@@ -278,6 +287,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     riskScore,
     headline,
     signals,
+    ...(view ? { page: view } : {}),
     model: modelResult,
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,
@@ -292,6 +302,7 @@ const SERVICES: Array<[string, string[]]> = [
   ["Domain registry (RDAP)", ["domain-age"]],
   ["DNS", ["dns-resolves", "email-setup"]],
   ["Certificate logs", ["certificate-history"]],
+  ["Network owner (Team Cymru)", ["hosting"]],
   ["The website itself", ["page", "https", "http-status", "redirects", "page-content"]],
   ["Screenshot service", ["visual"]],
 ];
