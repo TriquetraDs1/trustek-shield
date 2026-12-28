@@ -47,6 +47,23 @@ export interface PageView {
   excerpt: string;
   /** What its forms ask for, such as "a password". */
   asksFor: string[];
+  /** What the page is built from. Missing in older reports. */
+  inside?: PageContents;
+}
+
+export interface PageContents {
+  /** Other sites its forms send what you type to. */
+  formsSendTo: string[];
+  /** Other sites its scripts and frames come from. */
+  loadsFrom: string[];
+  /** Tracking and advertising IDs. The same ID on two sites usually means one owner. */
+  trackingIds: string[];
+  /** App files it offers, which is how banking malware spreads. */
+  appFiles: number;
+  /** Chat apps it links to. */
+  chats: string[];
+  /** Whether it links to a contact, privacy or terms page, as real businesses do. */
+  hasPolicies: boolean;
 }
 
 export type Verdict = "dangerous" | "suspicious" | "no_red_flags" | "incomplete";
