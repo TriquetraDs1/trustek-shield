@@ -1,7 +1,7 @@
 /**
  * Agent 2, the scanners: several of these run side by side, each opening its share of the queue.
  *
- *   npx tsx scripts/agent/sites/scan.ts <part.json> <results.json> [--concurrency 32] [--minutes 12]
+ *   npx tsx scripts/agent/sites/open.ts <part.json> <results.json> [--concurrency 32] [--minutes 12]
  *
  * The only agent that opens web pages, so it has no keys and touches no database. It uses the same
  * scan as the bulk run of Indian sites, which never asks Google or the certificate logs.
@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { arg } from "../../lib/env-store.ts";
 import { politeRegistry, scanSite } from "../india/scan.ts";
+// Not called scan.ts: the file imported above runs itself when the script has that name.
 import type { QueueItem, ScanResult } from "./types.ts";
 
 /** Scans can hang on odd servers; past this the site counts as not answering. */
@@ -17,7 +18,7 @@ const LONGEST_SCAN = 120_000;
 
 async function main() {
   const [, , input, output] = process.argv;
-  if (!input || !output) throw new Error("Usage: npx tsx scripts/agent/sites/scan.ts <part.json> <results.json>");
+  if (!input || !output) throw new Error("Usage: npx tsx scripts/agent/sites/open.ts <part.json> <results.json>");
   const queue = JSON.parse(readFileSync(input, "utf8")) as QueueItem[];
   const deadline = Date.now() + Number(arg("minutes", "12")) * 60_000;
   const registry = politeRegistry(fetch);
@@ -49,7 +50,7 @@ async function main() {
   process.exit(0); // Don't wait for slow connections that were given up on.
 }
 
-if (process.argv[1]?.endsWith("scan.ts")) {
+if (process.argv[1]?.endsWith("sites/open.ts")) {
   main().catch((error) => {
     console.error(error);
     process.exit(1);

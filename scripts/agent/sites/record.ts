@@ -61,6 +61,7 @@ export interface Round {
 
 export async function recordRound(store: Store, queue: QueueItem[], results: unknown[], now = new Date()): Promise<Round> {
   const scans = checkResults(queue, results);
+  if (!scans.size) throw new Error("The scanners handed over no usable result.");
   const done = queue.filter((q) => scans.has(q.host));
 
   const scams = done.filter((q) => q.reason === "listed").map((q) => ({ host: q.host, online: scans.get(q.host) !== null }));
@@ -138,9 +139,7 @@ async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const live = dryRun ? undefined : storeFromEnv();
   if (!live && !dryRun) throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, or use --dry-run.");
-  const results = readAll<unknown>(resultsFolder);
-  if (!results.length) throw new Error("The scanners handed over nothing.");
-  const round = await recordRound(live ?? memoryStore().store, readAll<QueueItem>(queueFolder), results);
+  const round = await recordRound(live ?? memoryStore().store, readAll<QueueItem>(queueFolder), readAll<unknown>(resultsFolder));
   const md = summary(round, dryRun);
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);

@@ -98,6 +98,13 @@ describe("the record keeper", () => {
   });
 });
 
+describe("a round where nothing was opened", () => {
+  it("fails instead of looking like a quiet success", async () => {
+    const queue: QueueItem[] = [{ host: "a.in", reason: "new", country: "in", kind: "general", source: "x", longUsed: false }];
+    await expect(recordRound(memoryStore().store, queue, [{ tried: 1, rows: [] }])).rejects.toThrow(/no usable result/);
+  });
+});
+
 describe("the fact-check feed", () => {
   it("is read one entry at a time, wherever the pieces are cut", async () => {
     const elements = [{ item: [{ url: "a", note: 'brace } and "quote" \\' }] }, { item: [], text: "धोखा {" }];

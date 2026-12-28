@@ -73,7 +73,7 @@ jobs:
           name: queue
           path: queue
       - name: Open and scan the pages
-        run: npx tsx scripts/agent/sites/scan.ts "queue/part-${{ matrix.shard }}.json" "results/results-${{ matrix.shard }}.json"
+        run: npx tsx scripts/agent/sites/open.ts "queue/part-${{ matrix.shard }}.json" "results/results-${{ matrix.shard }}.json"
       - uses: actions/upload-artifact@v7
         with:
           name: results-${{ matrix.shard }}
