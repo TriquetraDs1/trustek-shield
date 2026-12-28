@@ -75,6 +75,16 @@ function otherHeadline(paragraph: string): boolean {
   return words.length >= 6 && words.filter((w) => /^[A-Z]/.test(w)).length >= words.length * 0.7;
 }
 
+/** Article text a site published without its line breaks: "…Prithviraj SukumaranThe yatra was suspended." */
+function spaced(text: string): string {
+  return text
+    .replace(/(\p{Ll}[.!?]["”]?)(?=["“]?\p{Lu})/gu, "$1 ")
+    .replace(/(\p{Ll})(?=(The|A|An|In|On|At|It|He|She|They|This|As|After|While|Earlier|Meanwhile|According) )/gu, "$1\n")
+    .split(/(?<=[.!?]["”]?) +|\n+/)
+    .filter((part) => !otherHeadline(part.trim()))
+    .join(" ");
+}
+
 /** The first <article> element, or the whole page without one. */
 function articlePart(html: string): string {
   const start = html.search(/<article\b/i);
@@ -100,7 +110,7 @@ export function extractArticle(html: string, pageUrl: string): Article {
       return end < 0 ? [] : [visibleText(part.slice(0, end))];
     })
     .filter((p) => p.length > 40 && !otherHeadline(p));
-  const body = (ld?.articleBody && ld.articleBody.length > 200 ? decode(ld.articleBody).replace(/(\p{Ll}[.!?])(?=\p{Lu})/gu, "$1 ") : paragraphs.join("\n\n")).slice(0, 20000);
+  const body = (ld?.articleBody && ld.articleBody.length > 200 ? spaced(decode(ld.articleBody)) : paragraphs.join("\n\n")).slice(0, 20000);
 
   const host = new URL(pageUrl).hostname.replace(/^www\./, "");
   const externalLinks = [...articleHtml.matchAll(/<a\b[^<>]{1,500}?href\s*=\s*["'](https?:\/\/[^"'<>]{1,1000})["']/gi)]
