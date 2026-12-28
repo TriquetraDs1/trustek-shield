@@ -19,16 +19,21 @@ export default function ToolPage() {
   const [params] = useSearchParams();
   const { lang } = useLanguage();
   const tool = getTool(slug);
-  const Check = tool && CHECKS[tool.slug];
-  if (!tool || !Check) return <NotFound />;
+  if (!tool || !CHECKS[tool.slug]) return <NotFound />;
 
   return (
     <PageShell title={tool.title}>
       <h1>{lang === "hi" ? tool.titleHi : tool.title}</h1>
       <p className="mb-8 mt-2 print:hidden">{lang === "hi" ? tool.descriptionHi : tool.description}</p>
       <Suspense fallback={<Working />}>
-        <Check key={tool.slug} initialUrl={tool.slug === "website-scanner" ? (params.get("url") ?? undefined) : undefined} />
+        <CheckFor key={tool.slug} slug={tool.slug} initialUrl={tool.slug === "website-scanner" ? (params.get("url") ?? undefined) : undefined} />
       </Suspense>
     </PageShell>
   );
+}
+
+/** Shows the check for one tool. The checks are made once, above, not on each render. */
+function CheckFor({ slug, initialUrl }: { slug: string; initialUrl?: string }) {
+  const Check = CHECKS[slug];
+  return <Check initialUrl={initialUrl} />;
 }
