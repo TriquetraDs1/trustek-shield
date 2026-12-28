@@ -3,6 +3,7 @@ import type { FetchLike, Signal } from "../scan/types.ts";
 import type { Coverage } from "./coverage.ts";
 import { extractArticle, type Article } from "./extract.ts";
 import type { FactCheck } from "./factcheck.ts";
+import { differentPlaces } from "./places.ts";
 import { isDevanagari, keywords, sentences } from "./text.ts";
 import type { ClaimResult, NewsReading, ReadArticle, ReadFactCheck } from "./types.ts";
 
@@ -186,7 +187,7 @@ export async function readNews(fetchFn: FetchLike, story: Story, coverage: Cover
     const article = opened[i];
     // A page that turned out to be about something else can't confirm anything.
     if (!article) return [];
-    if (shared(topic, stems(`${article.title} ${article.body}`)).share < SAME_STORY) {
+    if (shared(topic, stems(`${article.title} ${article.body}`)).share < SAME_STORY || differentPlaces(story.title, article.title || listed.title)) {
       otherStories.add(listed.domain);
       return [];
     }

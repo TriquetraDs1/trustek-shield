@@ -3,6 +3,7 @@ import { registrableDomainOf } from "../scan/url.ts";
 import type { FetchLike } from "../scan/types.ts";
 import type { Store } from "../store.ts";
 import { searchHeadlines } from "./headlines.ts";
+import { differentPlaces } from "./places.ts";
 import { establishedOutlet } from "./sources.ts";
 
 export interface CoverageArticle {
@@ -66,12 +67,14 @@ export async function findCoverage(
   story: { texts: string[]; words: string[]; ownDomain: string | null; sourceLanguage?: string },
 ): Promise<Coverage> {
   const { texts, words, ownDomain, sourceLanguage } = story;
-  const indexed = store ? await searchHeadlines(store, texts, establishedOutlet(ownDomain) ? "trusted" : "anyone").catch(() => null) : null;
-  if (!indexed) return summarise(words.join(" "), await searchGdelt(fetchFn, words, sourceLanguage, GDELT_TIMEOUT_MS), ownDomain, null);
+  const indexed = store ? await searchHeadlines(store, texts, establishedOutlet(ownDomain) ? "trusted" : "anyone", ownDomain ? texts[0] : null).catch(() => null) : null;
+  // GDELT looks for the words anywhere in an article, so its answers can be the same kind of story from another city.
+  const wide = async (timeoutMs: number) => (await searchGdelt(fetchFn, words, sourceLanguage, timeoutMs)).filter((a) => !differentPlaces(texts[0], a.title));
+  if (!indexed) return summarise(words.join(" "), await wide(GDELT_TIMEOUT_MS), ownDomain, null);
   const fromIndex = summarise(words.join(" "), indexed.articles, ownDomain, indexed.since);
   if (fromIndex.independentSites >= 2) return fromIndex;
   try {
-    const wider = await searchGdelt(fetchFn, words, sourceLanguage, GDELT_BACKUP_TIMEOUT_MS);
+    const wider = await wide(GDELT_BACKUP_TIMEOUT_MS);
     const urls = new Set(indexed.articles.map((a) => a.url));
     return summarise(words.join(" "), [...indexed.articles, ...wider.filter((a) => !urls.has(a.url))], ownDomain, null);
   } catch {

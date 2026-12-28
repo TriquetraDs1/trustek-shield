@@ -8,7 +8,7 @@ import type { FetchLike, ScanDeps, Signal } from "../scan/types.ts";
 import { gemini } from "../gemini.ts";
 import { findCoverage, type Coverage } from "./coverage.ts";
 import { headlineFits, onlyThisStory, readNews, storySignals } from "./deep.ts";
-import { extractArticle, type Article } from "./extract.ts";
+import { extractArticle, isFrontPage, type Article } from "./extract.ts";
 import { searchFactChecks, type FactCheck } from "./factcheck.ts";
 import { ESTABLISHED_OUTLETS, establishedOutlet, factChecker, satireSite } from "./sources.ts";
 import { semanticMatch, type Embedder } from "./semantic.ts";
@@ -19,7 +19,7 @@ import { writingSignals } from "./writing.ts";
 import { UserError } from "../errors.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.3.1";
+export const NEWS_CHECKER_VERSION = "1.4.0";
 
 export interface NewsInput {
   url?: string;
@@ -121,7 +121,10 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   // News check v2: Gemini picks out the main factual claims, which finds fact-checks the keyword picker misses.
   const aiClaims = env.GEMINI_API_KEY && article.body.length >= 80 ? await extractClaims(fetchFn, env, article, language).catch(() => []) : [];
   if (aiClaims.length) claims = [...new Set([...aiClaims, ...claims])].slice(0, 5);
-  const searchWords = keywords(`${article.title} ${article.description ?? ""}`);
+  const frontPage = pageUrl !== null && isFrontPage(article, pageUrl);
+  // A front page has no story of its own, so its headlines would each match a different one.
+  if (frontPage) claims = [];
+  const searchWords = frontPage ? [] : keywords(`${article.title} ${article.description ?? ""}`);
 
   // Has this exact picture been debunked before?
   let imageMatches: ImageMatch[] = [];
@@ -152,7 +155,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   const outletInfo = establishedOutlet(domain);
   const satire = satireSite(domain);
 
-  const furtherClaims = deps.deep && article.body.length >= 200 ? checkWorthyClaims(article.title, article.body, ALL_CLAIMS).filter((c) => !claims.includes(c)).slice(0, ALL_CLAIMS - claims.length) : [];
+  const furtherClaims = deps.deep && !frontPage && article.body.length >= 200 ? checkWorthyClaims(article.title, article.body, ALL_CLAIMS).filter((c) => !claims.includes(c)).slice(0, ALL_CLAIMS - claims.length) : [];
 
   // Fact-checks and wider coverage run in parallel.
   const [factResult, coverageResult] = await Promise.all([
@@ -205,7 +208,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   const found = "ok" in coverageResult ? coverageResult.ok : null;
   let coverage: Coverage | null = found;
   let reading: NewsReport["reading"];
-  if (deps.deep && (article.body || article.title)) {
+  if (deps.deep && !frontPage && (article.body || article.title)) {
     const further = await Promise.all(furtherClaims.map((claim) => checkFurtherClaim(fetchFn, env, deps, claim, language).catch(() => [])));
     // Which of the main claims each fact-check is about.
     const main = claims.map((claim) => factChecks.filter((f) => f.relevance >= RELEVANT && claims.every((c) => overlap(c, f.claim) <= overlap(claim, f.claim))));
@@ -241,7 +244,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     signals.push({ ...failed("coverage", "Reported elsewhere", coverageResult.error) });
   }
 
-  if (article.body || article.title) signals.push(...writingSignals(article, now, Boolean(pageUrl)));
+  if (!frontPage && (article.body || article.title)) signals.push(...writingSignals(article, now, Boolean(pageUrl)));
 
   // Verdict: published fact-checks first, then the publisher, then coverage.
   const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
@@ -252,6 +255,9 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   if (satire) {
     verdict = "satire";
     headline = `This is satire from ${satire.name}. It's meant as a joke, not as news.`;
+  } else if (frontPage && !imitation) {
+    verdict = "cant_tell";
+    headline = "This page lists many stories, so there isn't one to check. Open the story you mean and paste its link.";
   } else if (relevant.some((f) => f.rating === "false")) {
     verdict = "rated_false";
     headline = "Fact-checkers have rated this claim false.";
@@ -294,6 +300,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     headline,
     factChecks,
     coverage,
+    ...(frontPage ? { frontPage } : {}),
     ...(reading ? { reading } : {}),
     imageMatches,
     language,

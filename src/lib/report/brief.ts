@@ -269,7 +269,8 @@ export function newsBrief(report: NewsReport): ReportBrief {
   const similar = onTopic.length ? undefined : report.factChecks.find((f) => f.close && f.ratingText);
   const searched = report.signals.some((s) => s.id === "fact-checks" && s.status !== "error" && s.status !== "skipped");
   const context: string[] = [];
-  if (report.outlet.domain) context.push(`The story was published by ${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? ", an established outlet" : ""}.`);
+  if (report.frontPage) context.push("News check looks at one story at a time.");
+  else if (report.outlet.domain) context.push(`The story was published by ${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? ", an established outlet" : ""}.`);
   if (searched) context.push(onTopic.length ? `We found ${plural(onTopic.length, "published fact-check")} of this claim, from ${list(unique(onTopic.map((f) => f.publisher)).slice(0, 3))}.` : similar
       ? `We found no fact-check of this exact claim, but ${similar.publisher} looked into a similar one and rated it "${similar.ratingText}". It may or may not be the same story.`
       : "We found no published fact-check of this exact claim.");
@@ -299,7 +300,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
     satire: ["Enjoy it as a joke, and don't share it as news."],
     widely_reported: ["Compare how two or three outlets tell it. Early details often change."],
     unverified: [share, "Look for the story on outlets you trust, and check again in a day."],
-    cant_tell: [share, "Look for the story on outlets you trust before you decide."],
+    cant_tell: report.frontPage ? ["Open the story you want checked, copy its link and paste that here."] : [share, "Look for the story on outlets you trust before you decide."],
   };
   return {
     title: "News check report",
