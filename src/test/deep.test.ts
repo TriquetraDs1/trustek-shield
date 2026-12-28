@@ -75,6 +75,16 @@ describe("reading the whole site", () => {
     expect(after.signals.find((s) => s.id === "brand-login")?.summary).toMatch(/^On its sign-in page \(\/login\.php\)/);
   });
 
+  it("doesn't take a page about a brand for a fake login", async () => {
+    const { fetch } = web({
+      "https://shop.example.in/": () => page(`<title>Repairs</title><a href="/samsung">Phones</a>`),
+      "https://shop.example.in/samsung": () => page(`<title>Repair for your PayPal card reader</title><form><input type="password"></form>`),
+    });
+    const report = await runScan("https://shop.example.in/", {}, { fetch, now: () => NOW, deep: true });
+    expect(report.site?.pages[0].result).toBe("read");
+    expect(report.verdict).toBe("no_red_flags");
+  });
+
   it("reads the site's own scripts, and finds where typed details go", async () => {
     const { fetch } = web({
       "https://loan.example.in/": () => page(`<title>KYC</title><div id="root"></div><script src="/app.js"></script><script src="/jquery.min.js"></script>`),

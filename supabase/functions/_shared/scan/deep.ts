@@ -157,11 +157,17 @@ interface ReadPage {
   text: string;
 }
 
+/**
+ * A fake login names the brand first ("HDFC Bank NetBanking") or says what to do. Real sites also have pages about
+ * a brand with their own sign-in box on them ("Repair for your Samsung phone").
+ */
+const posesAsBrand = (title: string) => /\b(log ?in|sign ?in|net ?banking|verif\w+|kyc|unlock|account|wallet)\b/i.test(title) || BRANDS.some((b) => title.toLowerCase().startsWith(b.name.toLowerCase()));
+
 /** Findings on an inner page that count against the whole site. Milder ones would only repeat what most sites have. */
 function innerFindings({ link, page }: ReadPage): Signal[] {
   if (page.status >= 400) return [];
   const where = `On its ${(link.kind ?? "inner page").toLowerCase()} (${new URL(page.finalUrl).pathname.slice(0, 60)}): `;
-  const found = [...contentSignals(page).filter((s) => s.id === "brand-login" || s.id === "offsite-form"), phishingKitSignal(page), giveawaySignal(page)];
+  const found = [...contentSignals(page).filter((s) => (s.id === "brand-login" && posesAsBrand(titleOf(page.html))) || s.id === "offsite-form"), phishingKitSignal(page), giveawaySignal(page)];
   return found
     .filter((s): s is Signal => s !== null && (s.status === "danger" || s.status === "warning"))
     .map((s) => ({ ...s, weight: Math.round((s.weight ?? 0) * 0.75), summary: where + s.summary }));
