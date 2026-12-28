@@ -10,7 +10,7 @@ on:
       part:
         description: What to measure
         type: choice
-        options: [both, website, news]
+        options: [both, website, news, real-sites]
         default: both
 
 permissions:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   news:
-    if: inputs.part != 'website'
+    if: inputs.part == 'both' || inputs.part == 'news'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -36,7 +36,7 @@ jobs:
         run: npx tsx scripts/eval/news-read-eval.ts
 
   measure:
-    if: inputs.part != 'news'
+    if: inputs.part == 'both' || inputs.part == 'website'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -68,3 +68,22 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           USE_MODEL: ${{ vars.USE_MODEL }}
         run: npx tsx scripts/eval/whole-check.ts --phish "${{ inputs.phish || '300' }}" --real real/indian-sites.json
+
+  real-sites:
+    # Popular sites from around the world, counted the way the daily agent does, with the checks to blame.
+    if: inputs.part == 'real-sites'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/eval/real-sites.ts --pages pages.jsonl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: real-pages
+          path: pages.jsonl
+          retention-days: 1
