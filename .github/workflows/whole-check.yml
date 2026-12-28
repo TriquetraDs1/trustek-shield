@@ -82,6 +82,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsx scripts/eval/real-sites.ts --pages pages.jsonl
+        env:
+          UV_THREADPOOL_SIZE: "128" # Node looks up only 4 names at a time by default
       - uses: actions/upload-artifact@v7
         with:
           name: real-pages

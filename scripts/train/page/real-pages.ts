@@ -64,7 +64,7 @@ async function main() {
   const pages: string[] = [];
   const stop = Date.now() + 8 * 60e3; // A few slow sites shouldn't hold up the rest
   let next = 0;
-  const work = Promise.all(Array.from({ length: 96 }, async () => {
+  const work = Promise.all(Array.from({ length: 48 }, async () => {
     while (next < rows.length && Date.now() < stop) {
       const page = await readPage(rows[next++][1]).catch(() => null);
       if (next % 1000 === 0) console.log(`${next} tried, ${pages.length} read`);
@@ -72,6 +72,8 @@ async function main() {
     }
   }));
   await Promise.race([work, new Promise((r) => setTimeout(r, 9 * 60e3))]);
+  // Slow name lookups once stalled nearly every request, and the model was trained without these pages.
+  if (pages.length < Math.min(rows.length, 1000) / 3) throw new Error(`Only ${pages.length} of ${rows.length} pages could be read.`);
   mkdirSync(dirname(to), { recursive: true });
   writeFileSync(to, `${pages.join("\n")}\n`);
   console.log(`Read ${pages.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} pages.`);

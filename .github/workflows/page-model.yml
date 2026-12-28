@@ -10,11 +10,15 @@ on:
         default: "9000"
       world:
         description: Popular home pages from the rest of the world to read
-        default: "20000"
+        default: "18000"
 
 permissions:
   contents: write
   actions: read
+
+env:
+  # Node looks up only 4 names at a time by default, and a few dead ones hold up all the rest.
+  UV_THREADPOOL_SIZE: "128"
 
 jobs:
   train:
@@ -35,10 +39,15 @@ jobs:
           github-token: ${{ github.token }}
           path: real
       - name: Read real pages
+        env:
+          WORLD: ${{ inputs.world || '18000' }}
         run: |
-          npx tsx scripts/train/page/real-pages.ts world "$RUNNER_TEMP/pages/real/world.jsonl" --count "${{ inputs.world || '20000' }}" &
-          npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "${{ inputs.pages || '9000' }}"
-          wait $!
+          jobs=()
+          for n in 1 2 3; do
+            npx tsx scripts/train/page/real-pages.ts world "$RUNNER_TEMP/pages/real/world-$n.jsonl" --count "$((WORLD / 3))" & jobs+=($!)
+          done
+          npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "${{ inputs.pages || '9000' }}" & jobs+=($!)
+          for job in "${jobs[@]}"; do wait "$job"; done
       - name: Download the scam pages
         run: |
           mkdir -p "$RUNNER_TEMP/pages/scam" && cd "$RUNNER_TEMP/pages"
