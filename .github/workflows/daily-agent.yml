@@ -63,6 +63,7 @@ jobs:
       - name: Retrain the scoring model
         run: npx tsx scripts/train/train-website-model.ts
       - name: Retrain the address model
+        id: address
         # Mondays (India time), or when asked.
         if: inputs.address_model || github.event_name == 'schedule'
         continue-on-error: true
@@ -103,6 +104,11 @@ jobs:
           add-paths: |
             supabase/functions/_shared/scan/model-weights.ts
             supabase/functions/_shared/scan/address-weights.ts
+      - name: Fail if the address model failed
+        if: always() && steps.address.outcome == 'failure'
+        env:
+          JOBS: '[{"name": "Address model", "outcome": "${{ steps.address.outcome }}"}]'
+        run: bash scripts/ops/job-results.sh
 
   news:
     runs-on: ubuntu-latest

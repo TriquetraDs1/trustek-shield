@@ -3,6 +3,9 @@ name: Background jobs
 # Every 12 hours: pull new fact-checks into the archive, collect recent headlines, fingerprint their images,
 # and search certificate logs for new lookalike domains. Also keeps the free Supabase
 # project active, so it isn't paused for inactivity.
+#
+# One job failing doesn't stop the others, but the last step then fails the run, so GitHub shows it in
+# red and emails about it.
 on:
   schedule:
     - cron: "15 */12 * * *"
@@ -39,24 +42,34 @@ jobs:
       - if: steps.setup.outputs.ready == 'true'
         run: npm ci
       - name: Pull new fact-checks
+        id: facts
         if: steps.setup.outputs.ready == 'true' && env.CRON_SECRET != ''
         continue-on-error: true
-        run: |
-          curl -sS --fail-with-body -X POST "$SUPABASE_URL/functions/v1/sync" \
-            -H "content-type: application/json" -H "x-cron-secret: $CRON_SECRET" \
-            -d '{"job":"fact-checks","maxAgeDays":3}'
+        run: npx tsx scripts/sync/fact-checks.ts --days 3
       - name: Collect recent headlines
+        id: headlines
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
         timeout-minutes: 10
         run: npx tsx scripts/sync/headlines.ts
       - name: Fingerprint fact-checked images
+        id: images
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
         run: npx tsx scripts/sync/image-hashes.ts --limit 150
       - name: Watch certificate logs
+        id: certificates
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
-        # crt.sh is often slow; without a limit this step alone used ~23 minutes a run.
-        timeout-minutes: 5
-        run: npx tsx scripts/watch/ct-watch.ts --hours 13
+        # crt.sh is often slow; without a limit this step alone used ~23 minutes a run. The script stops itself first.
+        timeout-minutes: 12
+        run: npx tsx scripts/watch/ct-watch.ts --hours 26 --minutes 8
+      - name: Fail if a job failed
+        if: always() && steps.setup.outputs.ready == 'true'
+        env:
+          JOBS: >-
+            [{"name": "New fact-checks", "outcome": "${{ steps.facts.outcome }}"},
+             {"name": "Recent headlines", "outcome": "${{ steps.headlines.outcome }}"},
+             {"name": "Fact-checked images", "outcome": "${{ steps.images.outcome }}"},
+             {"name": "Certificate logs", "outcome": "${{ steps.certificates.outcome }}"}]
+        run: bash scripts/ops/job-results.sh
