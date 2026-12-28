@@ -52,6 +52,8 @@ What it checks, in parallel, each with its own timeout:
 - **Connection:** redirect chain (followed hop by hop with private-network protection), HTTPS, certificate history from CT logs
 - **Page:** fake login pages for known brands, forms that send passwords/cards/OTPs to another site, scrambled code, hidden frames, in-browser redirects, scam wording
 
+- **The rest of the site** (`scan/deep.ts`, only when a person checks one site): up to 8 more pages (front, contact, sign-in, payment, application, app, about and policy pages) and 5 of the site's own scripts. Each page goes through the page checks above. It also looks for menus copied from a brand's real site, code that sends what you type to a Telegram or Discord chat, GST and company numbers that can't be real, contact details reported to Trustek, an empty front page around a login page, missing pages and leftover template text
+
 Results combine into Dangerous / Suspicious / No red flags found / Couldn't fully check, with a 0-100 risk score and every piece of evidence. Reports can be printed or saved as PDF, or downloaded as JSON.
 
 **Screenshot check** reads the text in an image on the user's device (Tesseract.js), finds scam wording and every link, and scans the links.
@@ -61,6 +63,8 @@ Also: a page wording model trained on about 19,000 saved scam and real pages (`s
 ## News check
 
 Engine in `supabase/functions/_shared/news/`, function `check-news`. It checks the publisher (established outlet, fact-checker, satire, imitation), searches published fact-checks (Google Fact Check Tools, plus Trustek's own archive matched by meaning with gte-small embeddings and by the words they share), looks for the story on other news sites (an index of the last two weeks of headlines that a background job builds from GDELT's open files, with GDELT's search as a backup), flags clickbait, chain-message wording, unnamed sources, old stories and missing bylines, and compares uploaded pictures against fingerprints of images fact-checkers have debunked. English and Hindi.
+
+With the full read (`news/deep.ts`), it looks up as many as six claims from the story, opens up to four other outlets' articles and two fact-checks, and reports claim by claim who says the same, whose numbers differ, and which quotes appear elsewhere. Differences are only shown, because honest reports of one event often differ. A listed article that turns out to be about something else stops counting as coverage.
 
 Claim matching is tested on real fact-checks by `scripts/eval/news-match-eval.ts`: claims that two fact-checkers checked in different words should match each other, and unrelated claims shouldn't. The archive is filled from the Data Commons ClaimReview feed (CC BY) by `scripts/sync/claimreview-import.ts`.
 

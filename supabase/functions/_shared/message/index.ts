@@ -19,8 +19,6 @@ export const MESSAGE_CHECKER_VERSION = "2.4.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {
-  /** Salted one-way hash, so phone numbers and UPI IDs are looked up without storing them. */
-  hash?: (value: string) => Promise<string>;
   /** Turns text into numbers for comparing meanings, on our own server. Without it, claims aren't compared with fact-checks. */
   embed?: Embedder;
 }

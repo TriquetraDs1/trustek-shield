@@ -66,6 +66,43 @@ export interface PageContents {
   hasPolicies: boolean;
 }
 
+/** One more page of the same site, opened for the full read. */
+export interface SitePage {
+  /** What kind of page it is, such as "Contact page". */
+  kind: string;
+  /** Without anything after "?" that could be private. */
+  url: string;
+  /** "missing" is a page the site links to that doesn't exist. */
+  result: "read" | "missing" | "no_answer";
+  title: string;
+  words: number;
+  asksFor: string[];
+}
+
+export interface CompanyNumber {
+  kind: "GST" | "CIN";
+  value: string;
+  /** False when the number can't be a real one. */
+  valid: boolean;
+  /** What the number itself says, such as "Registered in Delhi in 2019". */
+  says: string | null;
+}
+
+/** What the whole site says, not only the page that was pasted. Kept short: it travels with shared reports. */
+export interface SiteReading {
+  pages: SitePage[];
+  /** Words read on all pages together. */
+  words: number;
+  /** The site's own scripts that were read. */
+  scripts: number;
+  phones: string[];
+  emails: string[];
+  upiIds: string[];
+  companyNumbers: CompanyNumber[];
+  /** Text a template came with and nobody replaced. */
+  leftovers: string[];
+}
+
 export type Verdict = "dangerous" | "suspicious" | "no_red_flags" | "incomplete";
 
 export interface ScanReport {
@@ -85,6 +122,8 @@ export interface ScanReport {
   signals: Signal[];
   /** What the page said when we opened it, in its own words. Missing when it couldn't be read. */
   page?: PageView;
+  /** What the rest of the site says. Only when someone checks one site on purpose. */
+  site?: SiteReading;
   /** Proof that Trustek made this report, so it can be shared without being altered. */
   signature?: string;
   /** Estimate from the trained model, when one is available (see model.ts). */
@@ -115,4 +154,8 @@ export interface ScanDeps {
   store?: Store;
   /** Look up background facts for a report a person will read. Left off for bulk scans. */
   background?: boolean;
+  /** Read the rest of the site too: up to a dozen more requests, so only when a person checks this one site. */
+  deep?: boolean;
+  /** Keyed hash for looking up reported phone numbers and UPI IDs, which are stored only as hashes. */
+  hash?: (value: string) => Promise<string>;
 }

@@ -7,13 +7,36 @@ on:
       phish:
         description: Scam links to test (each uses the live site's daily Google lookups)
         default: "300"
+      part:
+        description: What to measure
+        type: choice
+        options: [both, website, news]
+        default: both
 
 permissions:
   contents: read
   actions: read
 
 jobs:
+  news:
+    if: inputs.part != 'website'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Read today's stories in full
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx scripts/eval/news-read-eval.ts
+
   measure:
+    if: inputs.part != 'news'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

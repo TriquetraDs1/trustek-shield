@@ -9,6 +9,7 @@ const MAX_REDIRECTS = 10;
 /** Characters of visible text past which a few alarming words say little. */
 const LONG_PAGE = 6000;
 const MAX_BYTES = 1_500_000;
+const PAGE_TYPES = /html|xml|text\/plain/i;
 export const DESKTOP_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TrustekShieldScanner/1.0";
 /** A phone browser, without our scanner tag: many phishing kits only show their page to phones. */
@@ -29,19 +30,19 @@ export interface FetchedPage {
   headers: Record<string, string>;
 }
 
-async function readCapped(response: Response): Promise<string> {
+async function readCapped(response: Response, maxBytes: number): Promise<string> {
   if (!response.body) return "";
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (total < MAX_BYTES) {
+  while (total < maxBytes) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value);
     total += value.length;
   }
   await reader.cancel().catch(() => undefined);
-  const all = new Uint8Array(Math.min(total, MAX_BYTES));
+  const all = new Uint8Array(Math.min(total, maxBytes));
   let offset = 0;
   for (const chunk of chunks) {
     const slice = chunk.subarray(0, Math.min(chunk.length, all.length - offset));
@@ -53,7 +54,7 @@ async function readCapped(response: Response): Promise<string> {
 }
 
 /** Follow redirects one hop at a time, refusing private addresses at every hop. */
-export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent = DESKTOP_UA): Promise<FetchedPage> {
+export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent = DESKTOP_UA, readable = PAGE_TYPES, maxBytes = MAX_BYTES): Promise<FetchedPage> {
   const hops: Hop[] = [];
   let current = startUrl;
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
@@ -75,7 +76,7 @@ export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent 
     const contentType = response.headers.get("content-type") ?? "";
     const headers: Record<string, string> = {};
     response.headers.forEach((value, key) => (headers[key] = value));
-    const html = /html|xml|text\/plain/i.test(contentType) ? await readCapped(response) : null;
+    const html = readable.test(contentType) ? await readCapped(response, maxBytes) : null;
     if (html === null) await response.body?.cancel().catch(() => undefined);
     return { hops, finalUrl: current, status: response.status, contentType, html, headers };
   }
@@ -84,7 +85,7 @@ export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent 
 
 const codePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ");
 
-const decodeEntities = (text: string) =>
+export const decodeEntities = (text: string) =>
   text
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -202,7 +203,7 @@ const TITLE = /<title[^>]{0,200}>([\s\S]{0,1000}?)<\/title>/i;
 const PASSWORD_FIELD = /<input[^>]{1,600}type\s*=\s*["']?password/i;
 const CARD_FIELD = /autocomplete\s*=\s*["']?cc-(number|csc)|name\s*=\s*["']?(card_?number|cardnumber|cc_?num|cvv|cvc)\b/i;
 const OTP_FIELD = /name\s*=\s*["']?(otp|mpin|upi_?pin|atm_?pin)\b|autocomplete\s*=\s*["']?one-time-code/i;
-const asksForSecrets = (html: string) => PASSWORD_FIELD.test(html) || CARD_FIELD.test(html) || OTP_FIELD.test(html);
+export const asksForSecrets = (html: string) => PASSWORD_FIELD.test(html) || CARD_FIELD.test(html) || OTP_FIELD.test(html);
 
 /** Shops built on Shopify send customers to shopify.com to sign in. */
 const SHARED_SIGN_IN = new Set(["shopify.com", "myshopify.com"]);
@@ -220,10 +221,10 @@ function secretFormTargets(html: string, pageUrl: string): string[] {
   return targets;
 }
 
-const secretsAsked = (html: string) =>
+export const secretsAsked = (html: string) =>
   [PASSWORD_FIELD.test(html) && "a password", CARD_FIELD.test(html) && "card details", OTP_FIELD.test(html) && "an OTP or PIN"].filter(Boolean) as string[];
 
-const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
+export const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
 
 const TAG_WITH_ADDRESS = /<(script|iframe|form|a)\b[^>]{0,300}?\b(?:src|action|href)\s*=\s*["']?([^"'\s>]{1,500})/gi;
 const TRACKING_ID = /\b(G-[A-Z0-9]{8,12}|UA-\d{5,10}-\d{1,3}|GTM-[A-Z0-9]{5,8}|AW-\d{8,12}|ca-pub-\d{12,18})\b|\bfbq\(\s*["']init["']\s*,\s*["'](\d{12,18})/g;
@@ -444,8 +445,9 @@ export function wordingSignal(page: FetchedPage): Signal | null {
 const sameBrand = (a: string | null, b: string | null): Brand | undefined =>
   BRANDS.find((brand) => a !== null && b !== null && brand.domains.includes(a) && brand.domains.includes(b));
 
-const pageTitle = (html: string | null) =>
-  decodeEntities(html?.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+/** The page's title as written. */
+export const titleOf = (html: string | null) => decodeEntities(html?.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
+const pageTitle = (html: string | null) => titleOf(html).toLowerCase();
 const hasPasswordField = (html: string | null) => Boolean(html && PASSWORD_FIELD.test(html));
 
 /** Whether two page titles share at least half their words, so they plausibly name the same page. */

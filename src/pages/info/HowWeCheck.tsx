@@ -33,6 +33,18 @@ export default function HowWeCheck() {
           Each check looks at many separate signals, shows every one of them, and links to where the evidence came from. No single signal decides the result, except
           being on a reviewed list of known dangerous sites.
         </p>
+        <h2>What we read</h2>
+        <ul>
+          <li>
+            <strong>Website check</strong> opens the link as a computer and as a phone, then up to 8 more pages of the same site, such as its contact, sign-in, payment and
+            policy pages, and the site's own scripts. It never fills in a form or opens links that could change something, like "log out" or "confirm".
+          </li>
+          <li>
+            <strong>News check</strong> reads the story, looks up as many as six of its claims, and opens up to four other outlets' articles and two fact-checks to compare
+            numbers, statements and quotes. What differs is shown to you, but only fact-checks, the publisher and how many outlets really carry the story decide the result.
+          </li>
+          <li>Links inside a message get the page checks, without the rest of the site.</li>
+        </ul>
         <h2>How the verdict is worked out</h2>
         <ul>
           <li>

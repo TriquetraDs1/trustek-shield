@@ -12,6 +12,8 @@ export interface Fact {
   value: string;
   /** Safe to copy as it is. Everything else is copied with its addresses broken up. */
   plain?: boolean;
+  /** Where the reader can see it for themselves. */
+  url?: string;
 }
 
 export interface FactGroup {
@@ -94,6 +96,32 @@ export function pageFacts(page: PageView | undefined): Fact[] {
   ]);
 }
 
+/** "Contact page: Contact us, 240 words." for each page the full read opened. */
+export function pagesRead(report: ScanReport): Fact[] {
+  return (report.site?.pages ?? []).map((p) => ({
+    label: p.kind,
+    value: [
+      new URL(p.url).pathname,
+      p.result === "missing" ? "The site links to it, but it doesn't exist." : p.result === "no_answer" ? "Didn't open." : `${p.title ? `"${p.title}", ` : ""}${plural(p.words, "word")}.${p.asksFor.length ? ` Asks for ${p.asksFor.join(" and ")}.` : ""}`,
+    ].join(": "),
+  }));
+}
+
+/** Who runs the site, going by the site itself. */
+export function ownerFacts(report: ScanReport): Fact[] {
+  const site = report.site;
+  if (!site) return [];
+  const read = site.pages.filter((p) => p.result === "read").length + 1;
+  return facts([
+    ["Read in total", `${plural(read, "page")}, ${plural(site.words, "word")}${site.scripts ? ` and ${plural(site.scripts, "script")}` : ""}`],
+    ["Phone numbers", site.phones.join(", ") || "None found", true],
+    ["Email addresses", site.emails.join(", ") || "None found"],
+    ["UPI IDs", site.upiIds.join(", "), true],
+    ...site.companyNumbers.map((n): [string, string, boolean] => [n.kind === "GST" ? "GST number" : "Company number (CIN)", `${n.value}. ${n.valid ? `${n.says}, going by the number. Anyone can copy a real number, so look it up.` : "This can't be a real number."}`, true]),
+    ["Left over from a template", site.leftovers.join(", ")],
+  ]);
+}
+
 /** Dated events in the site's life, oldest first. */
 export function siteHistory(report: ScanReport): Fact[] {
   const details = (id: string) => report.signals.find((s) => s.id === id)?.details;
@@ -113,10 +141,13 @@ export function siteHistory(report: ScanReport): Fact[] {
   return dated.length < 2 ? [] : dated.sort((a, b) => a.at - b.at).map(({ label, value, plain }) => ({ label, value, plain }));
 }
 
-const siteGroups = (report: ScanReport): FactGroup[] => [
-  { title: "Inside the page", facts: pageFacts(report.page) },
-  { title: "History of the site", facts: siteHistory(report) },
-];
+const siteGroups = (report: ScanReport): FactGroup[] =>
+  [
+    { title: "Who runs it, going by the site", facts: ownerFacts(report) },
+    { title: "Other pages we read", facts: pagesRead(report) },
+    { title: "Inside the page", facts: pageFacts(report.page) },
+    { title: "History of the site", facts: siteHistory(report) },
+  ].filter((g) => g.facts.length > 0);
 
 export const websiteGroups = (report: ScanReport): FactGroup[] => [{ title: "Key facts", facts: websiteFacts(report) }, ...siteGroups(report)];
 
@@ -179,7 +210,8 @@ export function newsFacts(report: NewsReport): Fact[] {
     ["Published by", report.outlet.domain && `${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? " (established outlet)" : report.outlet.satire ? " (satire site)" : " (not on our list of established outlets)"}`],
     ["Written by", report.author],
     ["Published on", day(report.published)],
-    ["Claims compared", report.claims.length > 0 && String(report.claims.length)],
+    ["Length", report.reading && report.reading.words > 0 && plural(report.reading.words, "word")],
+    ["Claims compared", report.claims.length > 0 && String(report.reading?.claims.length ?? report.claims.length)],
     ["Fact-checks of this claim", checked && (same.length ? `${same.length}, from ${[...new Set(same.map((f) => f.publisher))].slice(0, 4).join(", ")}` : "None found")],
     ["Latest fact-check", day(same.map((f) => f.reviewDate ?? "").sort().pop())],
     ["Other sites with the story", coverage && String(coverage.independentSites)],
@@ -187,6 +219,43 @@ export function newsFacts(report: NewsReport): Fact[] {
     ["First seen elsewhere", day(coverage?.firstSeen)],
     ["Checks that answered", answeredCount(report.signals)],
   ]);
+}
+
+const names = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+/** The story taken apart: every claim, the other articles, the fact-checks and the quotes. */
+export function newsGroups(report: NewsReport): FactGroup[] {
+  const key = { title: "Key facts", facts: newsFacts(report) };
+  const { reading } = report;
+  if (!reading) return [key];
+  const compared = reading.articles.length;
+  const left = [reading.unopened > 0 && `${reading.unopened} didn't open`, reading.offTopic > 0 && `${reading.offTopic} turned out to be about something else`].filter(Boolean).join(", ");
+  return [
+    key,
+    {
+      title: "Claim by claim",
+      facts: reading.claims.map((c) => {
+        const found = [
+          c.rated && `${c.rated.publisher} rated this "${c.rated.ratingText}".`,
+          c.agree.length > 0 && `${names(c.agree)} ${c.agree.length === 1 ? "says" : "say"} the same.`,
+          ...c.differ.map((d) => (d.says ? `${d.outlet} puts it differently: "${d.says}"` : `This story says "${d.here}", ${d.outlet} says "${d.there}".`)),
+        ].filter(Boolean);
+        return { label: c.claim, value: found.join(" ") || (compared ? "Not in the other articles we read, and no fact-check found." : "No fact-check found, and no other article to compare it with."), ...(c.rated ? { url: c.rated.url } : {}) };
+      }),
+    },
+    {
+      title: "Other articles we read",
+      facts: [...reading.articles.map((a) => ({ label: a.outlet, value: `${a.title}. ${[day(a.published), plural(a.words, "word")].filter(Boolean).join(", ")}.${a.copied ? " Mostly the same text as this story." : ""}`, url: a.url })), ...facts([["Not compared", left && `${left}.`]])],
+    },
+    {
+      title: "What the fact-checks say",
+      facts: reading.factChecks.map((f) => ({ label: f.publisher, value: `${f.exact ? "" : "About a similar claim. "}Rated "${f.rating}". ${f.says}`, url: f.url })),
+    },
+    {
+      title: "Quotes in the story",
+      facts: reading.quotes.map((q) => ({ label: `"${q.quote}"`, value: q.foundIn.length ? `Word for word in ${names(q.foundIn)} too.` : `Not in the ${compared === 1 ? "other article" : `${compared} other articles`} we read.` })),
+    },
+  ];
 }
 
 export function reviewFacts(report: ReviewReport): Fact[] {
@@ -281,6 +350,8 @@ export function websiteLookups(report: ScanReport): Place[] {
           { label: "Wayback Machine", text: "What the site looked like before, if it existed.", url: `https://web.archive.org/web/*/${domain}` },
         ]
       : []),
+    ...(report.site?.companyNumbers.some((n) => n.kind === "GST") ? [{ label: "GST number search", text: "Type in the GST number above to see which business it belongs to.", url: "https://services.gst.gov.in/services/searchtp" }] : []),
+    ...(report.site?.companyNumbers.some((n) => n.kind === "CIN") ? [{ label: "Company register (MCA)", text: "Choose MCA Services, then company master data, and type in the company number above to see its name and address.", url: "https://www.mca.gov.in/" }] : []),
     { label: "Search for complaints", text: "What other people have written about it.", url: search(`"${report.registrableDomain ?? report.hostname}" scam`) },
   ];
 }

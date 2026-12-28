@@ -81,7 +81,7 @@ export function WebsiteCheck({ initialUrl = "" }: { initialUrl?: string } = {}) 
           <p className="text-sm text-muted-foreground">Checking doesn't open the site on your device.</p>
         </form>
 
-        {loading && <Working>Looking at the address, its registration, the scam lists and the page itself…</Working>}
+        {loading && <Working>Looking at the address, its registration and the scam lists, and reading the pages of the site. This can take 20 seconds…</Working>}
         {error && (
           <p className="text-sm text-destructive" role="alert">
             {error}
