@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { compareFigures, figures, headlineFits, quotes, sameCopy } from "../../supabase/functions/_shared/news/deep.ts";
+import { describe, expect, it, vi } from "vitest";
+import { certificateHistorySignal } from "../../supabase/functions/_shared/scan/checks/domain.ts";
+import { compareFigures, conclusion, figures, headlineFits, quotes, sameCopy } from "../../supabase/functions/_shared/news/deep.ts";
 import { extractArticle } from "../../supabase/functions/_shared/news/extract.ts";
 import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
 import { fetchPage } from "../../supabase/functions/_shared/scan/checks/page.ts";
@@ -9,6 +10,7 @@ import { contacts, pagesToOpen, readSite } from "../../supabase/functions/_share
 import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
+import { checkNews } from "../lib/scan/client.ts";
 import { briefText, newsBrief, websiteBrief } from "../lib/report/brief.ts";
 
 const NOW = new Date("2026-12-28T06:00:00Z");
@@ -186,6 +188,16 @@ describe("reading the whole story", () => {
     expect(compareFigures("20 killed", "12 stations opened")).toBeNull();
   });
 
+  it("quotes a fact-check's finding, not its list of sources", () => {
+    const base = extractArticle(story(OWN), "https://news.example.in/x");
+    const of = (body: string, description: string | null = null) => conclusion({ ...base, body, description });
+    const claim = "A blog post says that Earth will be dark for six days.";
+    const sources = '12, 2020 Check Your Fact, Fact check: Did NASA announce that earth will go dark for 6 days?';
+    expect(of(`${claim} NASA has made no such statement at all. We rate this claim Pants on Fire, because it is false. ${sources}`)).toMatch(/^We rate this/);
+    expect(of(`${claim} The claim appeared in an article (archived here) published by Daily Buzz Live. NASA did not confirm anything like it.`)).toMatch(/^NASA did not/);
+    expect(of(`${claim} ${sources}`, "No, NASA did not say the Earth will go dark for six days in December.")).toMatch(/^No, NASA/);
+  });
+
   it("spots copied text, quotes and headlines the story doesn't back up", () => {
     expect(sameCopy(OWN, OWN)).toBe(true);
     expect(sameCopy(OWN, THEIRS)).toBe(false);
@@ -196,11 +208,48 @@ describe("reading the whole story", () => {
     expect(headlineFits({ ...long, title: "Nirav Modi Vijay Mallya return to India tomorrow" })).toBe(false);
   });
 
+  it("leaves out headlines of other stories between the paragraphs", () => {
+    const body = extractArticle(story(`${OWN}\nBhutan Luxury Car Smuggling Case: ED Raids Homes Of Malayalam Stars Mammootty And Others`), "https://news.example.in/x").body;
+    expect(body).toContain("private company");
+    expect(body).not.toContain("Bhutan");
+  });
+
   it("isn't slowed down by a page of unclosed tags", () => {
     for (const tag of ["<article", "<meta ", "<p>", "<a href="]) {
       const started = Date.now();
       extractArticle(tag.repeat(60_000), "https://a.example/");
       expect(Date.now() - started).toBeLessThan(2000);
     }
+  });
+});
+
+describe("when the server runs out of allowance", () => {
+  it("asks once more without the full read", async () => {
+    vi.useFakeTimers();
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return sent.length === 1 ? json({ code: "WORKER_RESOURCE_LIMIT" }, 546) : json({ verdict: "cant_tell" });
+    });
+    const answer = checkNews({ url: "https://a.example/x" });
+    await vi.runAllTimersAsync();
+    expect((await answer).verdict).toBe("cant_tell");
+    expect(sent).toEqual([{ url: "https://a.example/x" }, { url: "https://a.example/x", quick: true }]);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("certificate history", () => {
+  const row = { not_before: "2026-10-01T00:00:00Z", not_after: "2027-10-01T00:00:00Z", dns_names: ["example.in"], issuer: { friendly_name: "Let's Encrypt" } };
+
+  it("asks for the single name when the allowance for whole domains is used up", async () => {
+    const fetch = async (url: string) => (url.includes("crt.sh") ? page("", 502) : url.includes("include_subdomains") ? json({}, 429) : json([row]));
+    expect((await certificateHistorySignal(fetch, "example.in", NOW)).status).toBe("ok");
+  });
+
+  it("says why when neither answers", async () => {
+    const fetch = async (url: string) => (url.includes("crt.sh") ? page("", 502) : json({}, 429));
+    await expect(certificateHistorySignal(fetch, "example.in", NOW)).rejects.toThrow(/crt\.sh returned HTTP 502; Cert Spotter: Cert Spotter returned HTTP 429/);
   });
 });
