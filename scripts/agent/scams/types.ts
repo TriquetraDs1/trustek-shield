@@ -20,7 +20,7 @@ export const KINDS = {
   "call-forwarding": { title: "Dial a code that forwards your calls and OTPs", trustek: null },
   "whatsapp-takeover": { title: "WhatsApp takeover by pairing code or OTP", trustek: null },
   "sim-block": { title: "SIM block, SIM swap or eSIM scam", trustek: null },
-  "govt-scheme": { title: "Fake government scheme, subsidy or bonus", trustek: null },
+  "govt-scheme": { title: "Fake government scheme, subsidy or bonus", trustek: "govt-scheme" },
   "voter-id": { title: "Fake voter list or voter ID update", trustek: null },
   "boss-scam": { title: "Boss or CEO impersonation", trustek: null },
   "voice-clone": { title: "Relative in trouble, often with a cloned voice", trustek: null },

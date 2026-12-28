@@ -1,4 +1,4 @@
-# Scam texts people reported in public, 2017 to 2023, nearly all in India ("abroad" marks job scams sent elsewhere). Agarwal et al., IMC 2025, CC BY 4.0; see README.md
+# Scam texts people really received, 2017 to 2026, nearly all in India ("abroad" marks job scams sent elsewhere). Mostly Agarwal et al., IMC 2025, CC BY 4.0; see README.md
 # Columns, separated by tabs: type, batch, language, text. <URL>, <PHONE_NUMBER> and similar tags stand in for the real ones.
 bank-kyc-other	dataset	en	<NAMED_ENTITY> Your A/C Will be Blocked Some <DATE_TIME>. please update your PAN CARD Click here link.
 bank-kyc-other	dataset	en	<NAMED_ENTITY> your A/C Will be Hold Some <DATE_TIME>. please update your Pancard now visit the link <URL>
@@ -2215,3 +2215,203 @@ wallet-kyc	spreadsheet	en	Your Paytm account Has been Blocked due to Kyc regulat
 wallet-kyc	spreadsheet	en	Your kyc has been updated successfully in paytm wallet 1000 you cashback click link
 wallet-kyc	spreadsheet	en	['PAYTM\nWE WILL HOLD YOUR PAYTM AMOUNT AFTER SOMETIME COMPLETE YOUR PAYTM KYC PAYTM OFFICE PH', 'PAYTM\nWE WILL HOLD YOUR PAYTM AMOUNT AFTER SOMETIME COMPLETE YOUR PAYTM KYC PAYTM OFFICE PH']
 wallet-kyc	spreadsheet	en	paytm A/C will block within <DATE_TIME> Paytm Team Dear customer your KYC has been suspended Paytm office PH <DATE_TIME>
+bank-kyc-other	dataset-2	en	Attention <PERSON>, Urgent message from HDFC Bank. Your a/c no. <NUMBER> may be incurring additional interest! For details, click here <URL>
+bank-kyc-other	dataset-2	en	Attention! Urgent message from HDFC Bank. Your A/C may be incurring added interest! Click here <URL>
+bank-kyc-other	dataset-2	en	Bank of india: Dear user, your account is temporarily blocked due to unusual login attempt, kindly visit at <URL> to proceed.
+bank-kyc-other	dataset-2	en	DWNJHN Req. ID : <NUMBER> Welcome sir we are inform you that you are the first runner up of $30,300/- (INR 22,<NUMBER>) by foundation our team will be call you soon Coupon no-TS690H7 Contact- <PHONE_NUMBER> Send your account, aadhar card, photo on WhatsApp - <PHONE_NUMBER> Check your coupon at <URL> By- foundation@ money converting charges
+bank-kyc-other	dataset-2	en	Dear Customer Your <URL> (KYC) has been expired please call customer care immediately your A/c block within .
+bank-kyc-other	dataset-2	en	Dear HDFC Customer Your HDFC Netbanking will be Block
+bank-kyc-other	dataset-2	en	Dear HDFC user your HDFC account we bill be suspended
+bank-kyc-other	dataset-2	en	Dear ICICI Customer Your Account Will Be Closed Because your Documents Not Uploaded <URL>ease Submit your Full Documents By Visiting The Link Below <URL>
+bank-kyc-other	dataset-2	en	Dear SBIUser Your KYC verification has failed. Call at Please update KYC at the earliest to avoid account blocking. Thanks. Team <PERSON>
+bank-kyc-other	dataset-2	en	Dear User Your HDFC Bank Account will be Suspended! p
+bank-kyc-other	dataset-2	en	Dear User Your HDFC Saving A/c Will Be Block Today Pls update your PA.N Card to Update Click here : <URL>
+bank-kyc-other	dataset-2	en	Dear customer your Kotk Mhindra bank A/C will be expired within 's please complete Full KYC. More enquiry please call us customer toll free no
+bank-kyc-other	dataset-2	en	FASTag Your FASTag is going to expire due to unverified E-KYC. call our customer care number <PHONE_NUMBER> immediatly to continue your service. Thank You
+bank-kyc-other	dataset-2	en	Important Update! Dear SBI_Customer Please Update Your PAN_CARD/KYC By Click link <URL> Your Account is CL0SED ThanksAMZNSE
+bank-kyc-other	dataset-2	en	Welcome to kotak mahindra bank for Re-update your kotak KYC follow the link immediately
+bank-kyc-other	dataset-2	en	please Update Your PAN Card number Click here link <URL>
+bank-kyc-sbi	dataset-2	en	DEAR SBI YONO USER YOUR A/C WILL BE BLOCKED TODAY PLEASE UPDATE PAN CARD FOR EKYC AS RBI GUIDELINES THROUGH <URL> here.
+bank-kyc-sbi	dataset-2	en	DEAR USER Your SBI Account blocked . Please click on the link <URL> to update PAN Card Details BITCIN
+bank-kyc-sbi	dataset-2	en	Dear Customer Your SBI ATM Card and Account Has been blocked and hold Your Amount Please Contact Customer care Number <PHONE_NUMBER> To Continue Your Service <URL>
+bank-kyc-sbi	dataset-2	en	Dear Customer your SBI BANK A/C has been Suspended due to Re-verify KYC Updated by using this link <URL> Thank you
+bank-kyc-sbi	dataset-2	en	Dear Customer your SBI Credit card has been blocket Update your pancard immediately Follow the link and update Now <URL>
+bank-kyc-sbi	dataset-2	en	Dear Customer_YOUR_State_Bank Y0N0_ACCOUNT Will be CLO5E TODAY Due To Incomplete kyC plz Update YOUR PAN-Number 0pen The Link_
+bank-kyc-sbi	dataset-2	en	Dear SBI Customer Your SBI yono. A/ c-will be Suspended Today Update Your PANCard number-Click here website
+bank-kyc-sbi	dataset-2	en	Dear SBI Customer, You recently added a nominee. If you did not make this change Log In <URL> to your online banking and follow the instructions.
+bank-kyc-sbi	dataset-2	en	Dear SBI Customer, You recently added nominee. You can send funds now. To report this Log in <URL> and follow the instructions.
+bank-kyc-sbi	dataset-2	en	Dear SBI User Your A/ C will be blocked Update Pan-Card KYC with Verify Your Netbanking Click on
+bank-kyc-sbi	dataset-2	en	Dear SBI User Your SBI account will be disable soon. Please click the link to update PAN Details. Link <URL>
+bank-kyc-sbi	dataset-2	en	Dear SBI User update your PAN card details to comply with the latest regulations. Click on this link <URL> to update and continue using our services.
+bank-kyc-sbi	dataset-2	en	Dear SBI User your SBI Y0N0 account has been suspended toda
+bank-kyc-sbi	dataset-2	en	Dear SBI YONO users, your YONO account will be blocked due to incomplete KYC, for the updating < PAN CARD > number follow link :-
+bank-kyc-sbi	dataset-2	en	Dear SBI user NetBenking account will be suspended please update your PAN CARD immediately Thanks SBI
+bank-kyc-sbi	dataset-2	en	Dear SBI user Y0U0 YONO ACCOUNT will be bloked . Please click on the link to update your pancard <URL> Thank you MNHDRA
+bank-kyc-sbi	dataset-2	en	Dear SBI user, Your A/C will be blocked...
+bank-kyc-sbi	dataset-2	en	Dear SBI user, Your YON0 Acc0unt will be bl0cked . Please click 0n the link <NUMBER> update y0ur PAN CARD. <URL> Thanks
+bank-kyc-sbi	dataset-2	en	Dear User Your SBI Bank Account will be Suspended please update your Document proof Details in Below.
+bank-kyc-sbi	dataset-2	en	Dear User Your SBI YONO Account will be close click h
+bank-kyc-sbi	dataset-2	en	Dear User your YONO Account has been Suspended by please Update your PANCARD immediately click the link
+bank-kyc-sbi	dataset-2	en	Dear customer your SBI A/C KYC has been not completed, <URL>plete your kyc Click here link submit your details
+bank-kyc-sbi	dataset-2	en	Dear customer your SBI Net Banking account has been blocked please check your A/C details click here to login your net banking
+bank-kyc-sbi	dataset-2	en	Dear customer your SBI YONO accounts has been suspended <URL>ease update your PAN CARD number .Today is dast date click here <URL>
+bank-kyc-sbi	dataset-2	en	Dear customer your sbi account has been block , please open link or Update. Pan number and use continue, Thanks
+bank-kyc-sbi	dataset-2	en	Dear customer, Your State bank of india account has been suspended. Please Aadhaar card update in your account click here link - <URL>
+bank-kyc-sbi	dataset-2	en	Dear sbi user Dear Your SBI YONO ACCOUNT Will Be BLOCKED Today Update Your aadhar pan Card UPDATE Click link: <URL> Thank you sbi.
+bank-kyc-sbi	dataset-2	en	Dear user your SBI Account will be Hold . Because your Pan Card is not update To Continue your service click here
+bank-kyc-sbi	dataset-2	en	Dear user your SBI YONO Account 881 is a blocked due to irregular activity. Please verify your PAN CARD Number through your SUNBM ID BERM.
+bank-kyc-sbi	dataset-2	en	Hey SBI user! Don't let your account be disabled. Update your PAN number at <URL> now to stay connected.
+bank-kyc-sbi	dataset-2	en	Hi SBI Customer. Your account is temporarily locked due to suspicious activity. Please click <URL> and follow the instructions. RADHT
+bank-kyc-sbi	dataset-2	en	SBI:Your Account Is Locked. Please Go To <URL> To Unlock.
+bank-kyc-sbi	dataset-2	en	STATE BANK OF INDIA Dear Customer your ATM/Debit card is Blocked due to fraud usage, call <PHONE_NUMBER> Immediately to unblock.
+bank-kyc-sbi	dataset-2	en	Sir for credit card we need your atm card details of sbi
+bank-kyc-sbi	dataset-2	en	We need your help in updating your sbi a/c hold update pancard details. Please follow the link <URL> to access the update template and ensure uninterrupted services. NICE ENT
+bank-kyc-sbi	dataset-2	en	Y0NO SBI Netbanking will Blocked on the Today Please Update DOB and Your PanCard Number Click for Link
+bank-kyc-sbi	dataset-2	en	Your SBI Yono A/c details are incomplete. To continue using our services please update them by clicking on the link <URL> NICE ENT
+bank-kyc-sbi	dataset-2	en	Your Sbi Net-banking has been Blocked Please update Pan Number <URL>
+electricity-bill	dataset-2	en	Notifications:- Dear Sir your Electricity bill payment was not reflected in electricity website So it will be Suspended 9:30pm Or Contact Electricity Bills Officer No=<PHONE_NUMBER>
+electricity-bill	dataset-2	en	This is a Final Reminder That We Have Not yet Received a Payment For Electricity Bill. Power Disconnected Today For More Information Call <NUMBER> -VIJAYS
+fake-shopping	dataset-2	en	You paid ₹<NUMBER>.99 for "Canon EOS <NUMBER> Camera." AMZ Order#<NUMBER> on . Call Us <PHONE_NUMBER> If any dispute, Thank you
+fake-trading	dataset-2	en	Dear Investor Invest 1 LAKH & Get Return Up To 3 LAKH in With Our MULTI-BAGGER STOCK <NUMBER> - No Advance Payment - JOIN FREE Give MissCall on <PHONE_NUMBER>
+fake-trading	dataset-2	en	Hello, you have an investment voucher worth 30,000 rupees to receive, immediately click on the link below to find customer service to receive <URL> You can use it with an investment of 1,000 rupees!
+fake-trading	dataset-2	en	Today Special Operator In Option You Can Earn Upto Rs 1.50 To 1.70 Lac In Rs 21,500/-Capital For More Confirm & For More Details Contact Us At@<PHONE_NUMBER>
+government-refund	fact-check	hi	सभी नागरिकों को PM योजना के तहत दो हज़ार रुपए का भत्ता प्रदान किया गया है अपने bank खाते में प्राप्त करने के लिए click करें. <URL>
+government-refund	fact-check	hi	जन धन योजना के माध्यम से सभी नागरिकों को 5000 रुपये मुफ्त दिए जा रहे हैं। बधाई हो! हरे बटन पर क्लिक करें और पैसा सीधे बैंक खाते में लें। <URL>
+government-refund	fact-check	hi	बधाई हो, भारतीय जनता पार्टी की तरफ से 5000 रुपये तक की आर्थिक सहायता हर बैंक खाते में दी जा रही है। <URL>
+government-refund	dataset-2	hinglish	Avail benefits of pradhan mantri hi form apply kre form sirf 100/rupees in ajeetgarh call <PHONE_NUMBER>
+government-refund	dataset-2	en	Bima Yojana! Your Application No-<NUMBER>/RW58R747/<NUMBER> Has Been Approved Please Check The Status:-
+government-refund	dataset-2	en	Congrats 5 Lac Benefits of PM yojana No Documents Already Approved submit your Details Get Now
+government-refund	dataset-2	en	Dear , {Income~tax} requires you to and submit a request for the remittance of your approved-refund of 65,290.39 INR. N/B Mobile verification is mandatory # Corporate A/C are processed faster Thank you.
+government-refund	dataset-2	en	Dear -- We discovered a miscalculation in your Income Tax Return for AY amounted to Rs 1,64,932. Please follow <URL> to claim immediately. Please ignore if you have already submitted a response. Income Tax Department
+government-refund	dataset-2	en	Dear <PERSON>, the Incometax Department requires you to click to submit a formal request for the payment of your overdue tax-refund of 19,700 INR.
+government-refund	dataset-2	en	Dear Taxpayer{<PERSON>}, IncomeTax (e-filing) requires <ORG> to click <URL> to submit a formal refund request for the remittance of your approved refund of Rs1,45,290.19.
+government-refund	dataset-2	en	Dear Taxpayer{}, IncomeTax (e-filing) requires to click <URL> to submit a formal refund request for the remittance of your approved refund of Rs1,35,590.09. N/B Mobile verification is mandatory * Corporate A/C are processed faster.
+government-refund	dataset-2	en	Dear We are using this medium to remind you that we have completed account-audit and an examination of your column reveals you are entitled to an overdue refund of <PHONE_NUMBER> rs this is the total tax excesses that has accumulated on your account over . You are advised to complete the form accurately to avoid rejection of your refunds. Follow the button bellow and submit a formal-refund request form and have your benefits transferred to your preferred account. Income TaxDept. MinistryOf Finance Govt Of India
+government-refund	dataset-2	en	Hi Customer, your A/ c-**<NUMBER>-Credited for <NUMBER>,on, via Under Govt Yojana Approved click <URL>
+government-refund	dataset-2	en	Your health card XXX6109 for Rs 5 lakh to 1 crore is approved. Register now to check status
+government-refund	fact-check	hi	मोदी और योगी 22 जनवरी को अयोध्या में राम मंदिर स्थापना के अवसर पर पूरे भारत को 3 महीने के लिए ₹749 का मुफ्त रिचार्ज दे <URL>
+government-refund	forwarded	en	PM Narendra Modi: Cash Benefit of ₹2,500 for All Indian Citizens During Christmas As part of this year’s Christmas celebrations, PM Narendra Modi has approved a cash benefit of ₹2,500 for all Indian citizens to celebrate Christmas. How to claim: Click the link below and you will instantly receive the cash benefit of ₹2,500 provided by the Government of India. I have already claimed my benefit. <URL>
+job-task	dataset-2	en	Dear Candidate Your profile is match in our company for a job. To Download Interview Letter Click Here- <URL> Thanks TATA
+job-task	dataset-2	en	Dear Hi JOB-NOTICE You are shortlisted for Interview in Tata Group To Get Your Interview Letter Click Here:- <URL>
+job-task	dataset-2	en	Dear candidate you are selected for Tata Group India for further details contact your Recruiting Manager click here - <URL>
+job-task	dataset-2	en	Hi NOTICE You are selected for an interview in Tata Group. To Download Your Interview Call Letter Visit: <URL>
+job-task	dataset-2	en	INTERVIEW-NOTICE You are Shortlisted For Interview In Tata Group Of Companies Ltd For The Further Details Click-Here <URL>
+job-task	dataset-2	en	M/S. YOUR LEGAL CASE ID IS GOING FOR LEGAL PROCEEDINGS. KINDLY HIRE A LAWYER AND GO FOR FURTHER PROCESS. WE AT THE RESUME SEARCH ARE GOING WITH LEGAL PROCEEDINGS UNDER SECTION 72,73,74, IN THE INDIAN CONTRACT ACT, . DUE TO VIOLATING THE CONTRACT. REGARDS, LAW FIRM <PHONE_NUMBER> GUJARAT (EXPERTISE IN CIVIL CASES) This is to inform you that legal notice has been generated and has been dispatch to your registered address.
+job-task	dataset-2	en	OTP 1 Dear Applicant your profile is match with our company Tata Group. Please download your interview letter by clicking on - <URL> <PERSON>
+job-task	dataset-2	en	Regarding your interview management by company, you have to deposit an initial security amount in favor of Company. for the sum of Rs. 200 /- This is against your interview management. This is the refundable amount, Company will pay all the expenditure to you at the time of face-to-face meeting. Job profile and salary offered by Company will be mention in your call letter. Your call letter and Air ticket will be dispatched very shortly after receiving your confirmation of deposited. The last date of deposited on . Deposit Option - paytm to Paytm on this no - <PHONE_NUMBER> ( Company HR ) and send the screen shot. The Company will provide you hotel facilitates and local conveyance. One extra person is allowing with all candidates. We wish you the best of luck for the subsequent and remaining stage. After Deposit I will reply you.
+job-task	dataset-2	en	Task 1 Search in Liked the video and take a screenshot and send it to me is done Okay now let's start the test I will give you 3 tasks and you will get 150 rupees when you are finish.
+job-task	dataset-2	en	You are Short-listed by Company. is Meeting. Please Download your Letter by Link - <URL> - CONTACT BY WHATSAPP - <PHONE_NUMBER> -TATA
+job-task	dataset-2	en	Your C.V is selected for job in Reliance Group From TimesJobs to fill your form kindly contact us on Reliance Group, Thanks
+job-task	dataset-2	en	Your account balance is 100 rupees and the order you received is 297 rupees. Now you need to recharge 197 to your account. The commission for completing this order is 23.76 rupees, and 320.76 rupees can be withdrawn for completion of the task, which will be received in .
+job-task	indian-sms	en	<PERSON> Amazon urgently recruiting for part-time jobs, daily salary 1000-7000rs CLICK JOINING: <URL>
+job-task	indian-sms	en	Dear Amazon urgently recruiting for part-time jobs, you can earn 1000-3000Rs every day ,Click here to get yours: <URL> LFPL
+job-task	indian-sms	en	Dear we can offer you to work online & earn <PHONE_NUMBER>/day according to your performance, no time limit, contact: <URL> BBKUMR
+job-task	indian-sms	en	You can work online without investment, earn 200-3000 rs a day, click the link to contact: <URL> Y2ql
+loan-fee	dataset-2	en	Hello your loan is overdue ❗❗ Contacting you now is to inform you that our staff will leave morning. If you deliberately default you need to know the situation on the spot. If you still don't answer the phone you will go to your company or contact your relatives and friends directly. Of course our company has filed a lawsuit in accordance with the Indian Penal Code and also applied for a public trial and you can then receive our summons. Contacting you so late I hope you will not touch the bottom line of the law and cooperate with the staff to collect evidence. If you have an excessive behavior with the staff you will not only bear reputation damage but you will also be charged with other crimes. Please keep your mobile phone unblocked. If you don't want to do this please copy the link and open it in your browser and upload the 12-digit UTR payment code after payment. Click Reply 1
+loan-fee	dataset-2	en	Important Official Notice ❗: Please read this notice completely ❗❗ Dear customer this is a serious reminder that your loan is overdue. Please deal with it in time if you did not deal with it your behavior will be regarded as deliberate default and our company is going to file a lawsuit according to the Indian Penal Code. At the same time all your previous credits are cleared and blacklisted so as not to cause unnecessary trouble please repay the loan in time. Make your payments on time waive your late fees and get a higher loan amount. Please take this message as our last chance for you. After reading please immediately copy the link and open it in your browser. After payment please upload the 12-digit UTR payment code. Click Reply 1 Download URL: <URL>
+loan-fee	dataset-2	en	Ola Money Legal department. Please make the payment. You taken from company without any intimation. Legal has been started against you. You will be punishable for false commitment we have mail your legal documents (Pan card) to the legal department. Your file is in legal process and your bank account will be within . If anything happens with you and your legal document (Pan card) it's full of your responsibility. Sorry to say you that we have started call on your all reference numbers. now we are going to call your refrence.
+loan-fee	dataset-2	en	Payment not done sir yet company will start legal action your aadhar card pan card will be blocked
+loan-fee	indian-sms	en	Congrats, Y0UR Received Rs.592000 L0AN is Approve on 15-O8-2O24. Zero documentation. Withdraw directly to Y0UR bank A/c. <URL>
+lottery-prize	dataset-2	en	7019XXXX16, received payment of Rs <NUMBER>.00 by PAYTM. Txn ID 9908XX25X. Download now and to Receive your amount. TnC
+lottery-prize	dataset-2	en	All sim Card Lucky Draw competition kbc winner ITA India Telecommunication Congratulations Congratulations Dear Customer You Have Won The Prize Of <NUMBER> By KBC Department Please Collect Your Prize Urgently By Follow The Company Rule's &Regulations What's app And Imo KBC Five Company Lucky Draw You win the prize on your what's app State Bank Of India Mr. What's app Number <NUMBER> This is what's app number you call on this what's's app number LOTTERY NO: <NUMBER> and Lucky Draw
+lottery-prize	dataset-2	en	As a valued customer, I am pleased to advise you that following recent draw of your Mobile No. you are awarded with a Rs.2,00,000 Bonus Prize, call <PHONE_NUMBER>
+lottery-prize	dataset-2	en	CONGRATS ,DEAR SIR YOU HAVE SELECTED 1ST PRIZE IN MEGA OFFER DAY Flipkart IN COMPANY .THIS IS VALID TODAY CONTACT-<PHONE_NUMBER>
+lottery-prize	dataset-2	en	CONGRATS YOUR MOBILE NUMBER WIN Rs3.6CRORE ON CRICKET PROMO, KINDLY SEND YOUR DETAILS TO OUR EMAIL: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	Congratulaions you are winner of AMAZON PRIVATE LIMITED On line shopping company you won 1st prize TATA Safari and amount 12,60,000 on only for Details Helpline number <PHONE_NUMBER>
+lottery-prize	dataset-2	en	Congratulation you have selected for 1st prize by meesho Company. This is valid for . Please contact no.- <PHONE_NUMBER>
+lottery-prize	dataset-2	en	Congratulations Dear Customer You Have Won The PRIZE of INR 25,00,000/- Bv KBC / Whatsapp and All Sim Card For Other <URL>anks
+lottery-prize	dataset-2	hinglish	Congratulations Dear customer you have won the prize of <PHONE_NUMBER> lakh by K.B.C Company All WhatsApp number ka lucky draw offer <NUMBER> huaa hai jismai is WhatsApp number par 25 Lakh ka Lottery badhai amount visor say contact ka prize hi Cash karwayegay contact number 🇳 +<NUMBER> (your Lottery no. is <NUMBER>)
+lottery-prize	dataset-2	en	Congratulations your PAYTM A/C No. XXXXX can be Credited upto Rs. <NUMBER> Register now
+lottery-prize	dataset-2	en	Congratulations! Flipkart online shopping <URL> Company. (coupon code <NUMBER>)You Have Win 1st Prize (Maruti Suzuki Swift Dzire) Amount Price is Rs-8,60,000/- You Can Take Your Prize Pay Service Charge Tax Rs-<NUMBER>/- Deposit on Contact For Details toll free helpline number -<PHONE_NUMBER>
+lottery-prize	dataset-2	en	Dear Customer Congratulation ! You are product order company. Your name to open the luky draw (TATA SAFARI CAR) cost RS=<NUMBER> Rupees. The charge of your REGISTRATION Service payment. This is valid for . contact customer care <PHONE_NUMBER>
+lottery-prize	dataset-2	en	Dear Customer Congratulations! Special Offer on Meeshow. Our Lucky Customers use TATA SAFARI . Win exciting prize like <NUMBER> worth . Registration Fee as low as <NUMBER>. Call to Book <PHONE_NUMBER> or Visit: 1st winner Thank You! CHETAN
+lottery-prize	dataset-2	en	Dear Customer Your Account number XXXX38103 is Credited for Rs.<NUMBER> Register <URL> NEFT The clear balance is INR <NUMBER> rs. - HDFSDY
+lottery-prize	dataset-2	en	Dear Customer your A/ C XXXXXXXXXX2928 Credit INR <NUMBER>.00 On . But Not clear saving Charge (This INR is HOLD) Please pay you saving Charge.<NUMBER>/- only. This charge is refundable. Receive you amount Have a nice day
+lottery-prize	dataset-2	en	Dear Customer, Congress !! You Won Jio Dish TV Connection with Free Subscription At Rs.11/- only, Free installation, Book Now - Jio Dish TV Booking
+lottery-prize	dataset-2	en	Dear Customer, Your Product Order CLUB FACTORY Pvt. Ltd. At CLUB FACTORY MARKETING T.V Show Your Name Come To AN Open Lucky Draw Contest And You Are won Of TATA SAFARES (12,<NUMBER>). You Have To Only Pay Registration Fee . Contact no - <PHONE_NUMBER>, More Information - <URL>
+lottery-prize	dataset-2	en	Dear Customer,U've been selected to stay in F1VE STAR hotels - FOR T0DAY'S DRAW! Holiday valued at INR 5,00,000.Dial <PHONE_NUMBER> to claim
+lottery-prize	dataset-2	en	Dear customer congratulation you have won 1st prize (tata safari/ 12,80,000) from snapdeal for any enquiry contact no-<PHONE_NUMBER> /
+lottery-prize	dataset-2	en	Dear customer your booking order very lucky congratulations you are won the first prize Tata safari car for amount choice your prize helpline and Whatsapp no.<PHONE_NUMBER> Customer service.<PHONE_NUMBER>
+lottery-prize	dataset-2	en	Dear sir Congratulation You are product order At show the results are out in mall Your name to open the luky drw Tata safari cost RS=<NUMBER> at The charge of your REGISTRATION Service payment RS=<NUMBER> Details contact =<NUMBER>
+lottery-prize	dataset-2	en	Dear sir. You shopping Snapdeal company. Your name to open the bumper drow Tata shafri(12,60,000/-) Reg-<NUMBER>/-This is valid for . please call-<PHONE_NUMBER>
+lottery-prize	dataset-2	en	Dear sir/mam congratulations you have 2nd winner of SNAPDEAL COMPANY your wining amount is 5.<NUMBER> . prize name tata indica car if you reciev this prize please pay registration tax <NUMBER>. details contact no. <PHONE_NUMBER>
+lottery-prize	dataset-2	en	Flipkart company ( congratulation )you are company tv show {flipkart } you are win -1st prize (Tata safari ) and amount prize Rs,12,<NUMBER>/-Registration service charge-12,600/ on deposit only this is valid for <URL>r details contact at customer care (toll free)-<PHONE_NUMBER>,<PHONE_NUMBER>
+lottery-prize	dataset-2	en	Hello,I am a (woman) who wants to INVEST in INDIA & I need your "SERVICE" Pls contact me via email only: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	Hey Dear 70601XXX96 Prize Money 25 Lakh Can be Transferred to your Account & Wallet
+lottery-prize	dataset-2	hinglish	Hi ! I'm from KBC Koun Banega Carorepati Congratulation, Your Whatsapp Number Selected in KBC Sim Card Lucky Draw Compititation <NUMBER> You have won 25,000,00, Lacs KBC Cash Prize. Apka Whatsapp Number KBC All Sim Card Lucky Draw Compititation Main Winner Bangaya hai! 25,000,00, Lacs KBC Cash Prize Ka! Please Contact Now KBC Office WhatsApp No:<PHONE_NUMBER> KBC Manger:Mr is Online And get your KBC Prize Money information! Your Lottery No:<NUMBER> Your KBC File No:<NUMBER> Dear winner please only call to WhatsApp! WhatsApp Number se KBC Office Me Whatsapp Call karein! Thank you
+lottery-prize	dataset-2	en	Hi My name is Mrs. and I want to invest in India & need your SERVICE urgently. Pls email me: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	I AM I WANT TO DONATE 2.5 MILLION POUNDS TO YOU FOR CHARITY WORK IN YOUR COUNTRY INDIA CONTACT ME FOR DETAILS:
+lottery-prize	dataset-2	en	IT'S MY PLEASURE TO PARTNER WITH YOU IN AN URGNT TRANSACTION FROM U,K TO INDIA. GET BACK TO ME VIA: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	In the Open Lucky Draw Contest And You Are The Winner 0f Tata Saafari (12,<NUMBER>). Contact-<PHONE_NUMBER>. More Information bit.ly
+lottery-prize	dataset-2	en	MY FUND OF 2.5 MILLION IS READY FOR DONATION FOR CHARITY & LESS PRIVILEGE ELEVATION IN UR COUNTRY INDIA CONTACT ME FOR MORE DETAILS:
+lottery-prize	dataset-2	en	My name is <PERSON> & I have 7.3milion Dollar to transfer to you for charity work to help the poor ones in ur place india. Contact <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	Phonepe Sent You ₹499 Ca... CREDIT IN YOUR BANK XXXXXXXX537
+lottery-prize	dataset-2	en	Please call our customer service representative on <PHONE_NUMBER> between 10am-9pm as you have W0N a guaranteed cash prize of Rs.8,00,000 FL1PKART TEAM
+lottery-prize	dataset-2	en	RBI GOVERNOR IS GIVEN 1.5 CRORE TO 50 SELECTED INDIAN FROM UNHOLD LOTTO FUND, TO RECEIVE YOUR FUND, SEND YOUR NAME/MOBILE NO/A/C NO: TO: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	Rs 49,000 credited@UPI frm A/c on your amount by simply verifying your PAN.
+lottery-prize	dataset-2	en	Snapdeal (congratulation) you are company tv show (Snapdeal SHOPPING) you have 2 st priz (tata indica car) and amount price RS6,<NUMBER>,Registration service charges Deposit on <NUMBER>/-only Details for call me customers care tollfree-<PHONE_NUMBER> mo <PHONE_NUMBER> Mo,<PHONE_NUMBER>
+lottery-prize	dataset-2	en	The Reserve bank of have decide to release your unpaid fund of Rs 1,500,000.00, please send your name, phone no,address. via: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	UR MOBILE IS SELECTED IN(COVID-19)WORLD BANK RELEASE FUND WITH RBI OF 1.76LACS RUPEES NAME MOBILE AGE STATE AD BANK ACC IFSC
+lottery-prize	dataset-2	en	UR Mobile Number Won 2Crores 35Lakh Rupees In Chevrolet Motors Award <NUMBER> For Claim Send Name Phone Number Address Age To Email:<EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	UR NUMBER HAS BEEN SELECTED TO RECEIVE 1 CRORE, 98 LACS FRM RBI. SEND UR NAME,GENDER,AGE,ADD,MOBILE NO,JOB,TO: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	URGENT! Dear FL1PKART Customer, We are trying to contact you. Last weekends draw shows that you w0n a Rs.2,00,000 prize GUARANTEED. Call <PHONE_NUMBER>. Claim Code FLIP02. Valid 12hrs only.
+lottery-prize	dataset-2	en	Welcome to you Snapdeal online shopping pvt <URL>. Dear sir, Congratulation your product ordered.home shopping result are out ,your name has selected in the luckky <URL> have two options 1st is Tata safari is Payment of Rs 12,<NUMBER>/- The charge of(REGISTRATION) Service is RS-<NUMBER>/- The charge of TR paper charges only RS-<NUMBER>/- valid ,for more details contact us details 24X7 Toll free no, <PHONE_NUMBER>
+lottery-prize	dataset-2	en	YOU ARE SELECTED TO GET 2.56 CRORE FROM COCA-COLA PROMOTION , TO RECEIVE SEND YOUR NAME,MOBILE NO,AGE,ADDRESS,OCCUP,<NUMBER>:
+lottery-prize	dataset-2	en	YOU HAVE BEEN SELECTED TO RECEIVE 3.6 CRORE FROM SAMSUNG . TO CLAIM PRIZE SEND NAME ADDRESS AGE MOBILE NO TO EMAIL: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	YOUR MOBILE NO HAS BEEN SELECTED FOR 3.8 CRORE IN THE ON GOING (EUWHO) AWARD TO CLAIM SEND YOUR NAME,AGE ,PHONE NUMBERT0-
+lottery-prize	dataset-2	en	YOUR MOBILE NO HAS GOT 31LAKH INR & AUDI <NUMBER> CAR, TO RECEIVE SEND: NAME, STATE^ ADDRESS^ CONTACT MOBILE NO^ OCCUPATION^ AGE TO:
+lottery-prize	dataset-2	en	YOUR MOBILE NO HAS GOT 4CRORE 65LAKH RUPEES FROM LAND ROVER CAR COMPANY . TO GET FUNDS SEND NAME,MOBILE NO,AGE, OCCUPTION,ADDRESS TO:<EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	YOUR MOBILE NO HAS GOT RS 3.5CRORE FROM THE RBI COMPENSATION FUND. TO GET FUND SEND NAME,MOBILE NO,ADD,AGE,JOB,ID,BANK DETAILS TO: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	YOUR MOBILE NO HAS GOT YOU 3CRORE 8LAKH RUPEES FROM COCA-COLA COMPANY . TO RECEIVE SEND YOUR NAME AGE GENDER MOBILE NUMBER ADDRESS
+lottery-prize	dataset-2	en	YOUR MOBILE NUMBER HAS BEEN SELECTED FOR PAYMENT OF 3.8 CRORE IN DUBAI DUTY-FREE TO RECEIVE SEND YOUR NAME, AGE, PHONE NUMBER TO-
+lottery-prize	dataset-2	en	YOUR MOBILE NUMBER HAS WON 3.6 CRORE FROM SAMSUNG UK AWARD TO RECEIVE YOUR PRIZE,SEND UR NAME, MOBILE,N0,ADDRES, AGE,SEX, OCCUP TO <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	You are selected to win lakhs. Register now to transfer your amount in your A/C.
+lottery-prize	dataset-2	en	You have {W O N} 1 iPhone-8 and 5 Crores Rupees in Apple Phone Promo in , For claims Send your Name, Phone NO & Email to: <EMAIL_ADDRESS>
+lottery-prize	dataset-2	en	Your A/C 0653XXXXXX3154 Credited INR 22,00,000.00 on Deposit by transfer from RTGS Re no-GST54245 Hold for amount pay GST (1%) charge - <PHONE_NUMBER> -Ret no <NUMBER> from amount hold RBST Download SBI@WWW. <URL>
+lottery-prize	dataset-2	en	Your A/C Can be Credited With Rs.3,30,000/- Immediately. Register Now <URL>
+lottery-prize	dataset-2	en	Your A/C XXXXXXX8734 will be credited with Rs.1 Crore after Confirmation
+lottery-prize	dataset-2	en	Your A/C XXXXXXX9286 credited by INR <NUMBER>.00 on -by linked to mobile XXXXXXX9286 TGS Ref no<PHONE_NUMBER>) deposit by transfer from. High amount RBI Hold successful pls pay internationals transaction charge <NUMBER> payable. it tax is refundable plz pay immediately Thank you
+lottery-prize	dataset-2	en	Your Mobile No Have Won <PHONE_NUMBER>/-Inr From Land rover Company ' Send Name Mobile No Age Address Occupation Reply To:
+lottery-prize	dataset-2	en	Your Mobile No Wins Rs. 3,75,000.00. WhatsApp ,Mobile No,Age,Adds,Occup Reply To < <EMAIL_ADDRESS> >
+lottery-prize	dataset-2	en	Your Paytm amount Rs. 34,939 is credited to <NUMBER> Register now
+lottery-prize	dataset-2	en	Your Phone No has been selected for 3.35 Crore from Global Mobile award. for claims, send mail with Name, contact No, address and age.
+lottery-prize	dataset-2	en	Your VPA 9823XXXX43 linked to your A/C XXX0675 is credited for Rs <NUMBER> UPI Ref no. <NUMBER>. Click & Download to receive
+lottery-prize	dataset-2	en	dear customer very congratulation,s you have won the prize of Rs:25,00,000 by KBC department please collect your prize urgently by foLLow the companay rule,s & regulations please contact at whatsapp number you will got a lot of information quickly contact FOR JIO AND KBC.........
+lottery-prize	dataset-2	en	dear customer,congratulation,you have product order from SHOPPLUS (PVT)LTD)COMPANY your name to open luucky contest MAHINDRA XUV 500,CAR cost RS.1,<URL> have received for more information contact me helpline mobile no-<PHONE_NUMBER>,
+lottery-prize	indian-sms	en	Congrats User, Rs.15OOO Bonus is Credited to your wallet No Xxxx95582. Direct y0ur ac - <URL>
+lottery-prize	indian-sms	en	Dear <PHONE_NUMBER>, Rs.38,OOO/- is Added t0 your wallet account XXX6 0n 29 Aug. Directly Withdraw N0w <URL>
+lottery-prize	indian-sms	en	Dear Customer, Rs. 10,000* Welcome Cash is credited to your acc. XXX233 Download & Claim Now: <URL> Click-Games
+lottery-prize	indian-sms	en	Hi <PHONE_NUMBER>, Rs.15,OOO/- is Credited on your wallet account. Join Now to withdrawal directly: <URL>
+lottery-prize	indian-sms	en	Y0u have receive a B0nus of Rs.51OOO/- in Y0ur wallet A/count no XX11 0n 26-O8-2O24. M0ve to Y0ur Bank A/c <URL>
+lottery-prize	indian-sms	en	YOUR WINNING FUND 1 CRORE RUPEES AND iPHONE 15 PROMAX WILL BE ARRIING INDIA FOR DELIVERY TO YOUR LOCATION ON THURSDAY,29TH AUGUST 2024 BY 10 AM INDIAN STANDARD
+lottery-prize	indian-sms	en	YOUR WINNING PARCEL FROM FROM APPLE USA WILL ARRIVE INDIA ON THURSDAY 29TH AUGUST 2024 BY INDIAN 10 AM
+reward-points	dataset-2	en	Dear HDFC CREDIT coustmar Your point <NUMBER>/- Rs. redeem has been your Can click In here this here this <URL> <URL> dlf
+reward-points	dataset-2	en	Dear custmer your SBI credit crd rward P0ints worth IN expred by . Kindly redeem your P0ints in csh by click here
+reward-points	dataset-2	en	Your SBI Card have Received <NUMBER> Rewards Point Redeem them into Cash by Registering on our SBI Rewards App
+sim-block	dataset-2	en	Call immediately! will be Blocked within . Bsnl Team
+sim-block	dataset-2	en	Dear " Customer Your Airtel SIM eKYC Has Been Ex-pired Please Call Customer care Your Service will be Stopped for
+sim-block	dataset-2	en	Dear Cust0mer. Your AiRTEL S.I.M Has been <URL>d Due to K.Y.C Update Within <URL>s please Co.ntact to continue <URL>rvice AiRTEL TEAM
+sim-block	dataset-2	en	Dear Customer Your BSNL SIM Documents Has Been Expired with 24hr Call customer care Number <PHONE_NUMBER> immediately Thank You
+sim-block	dataset-2	en	Dear Customer Your Jio Number Document Expired Please Call Customer Care No <PHONE_NUMBER> Immediately
+sim-block	dataset-2	en	Dear Customer Your Outgoing Call Service Will be Stopped due to KYC Update Within 24Hrs Please Contact Customer Care <PHONE_NUMBER> Continue Your <URL>ank You
+sim-block	dataset-2	en	Dear Customer Your Vi:SIM has ,ked due to KYC Update Within 24Hrs Please Call Vi Care <NUMBER> to Continue Your Serv!ce. ThankYou
+sim-block	dataset-2	en	Dear Customer. Your AIRTEL SIM Has been Bloc, ked Due to KYC Update Within please contact to continue <URL>rvice AIRTEL TEAM
+sim-block	dataset-2	en	Dear User, You are our valuable customer. Upload your documents on our official JIO FIBER android app. Download and Install
+tower-rent	dataset-2	en	Dear sir Send your all documents at this what's app number <PHONE_NUMBER> <URL>har card <URL>N card <URL>ssport size 1 cope photo <URL> document RELIANCE JIO TOWER Dpt Ltd Thank you.
+tower-rent	dataset-2	hinglish	tower company dawara chat plot Par 4 lagwaye Advance 65 lakh Rent <PHONE_NUMBER> year Agreement & 2 Job Call - <PHONE_NUMBER>
+video-blackmail	dataset-2	en	Hello let's get straight to the point. I have some photos of you that I can release on the web. Send ₹<NUMBER> by or your nudes will be famous.
+wallet-kyc	dataset-2	en	Congrats, Your Product Order at Paytm Mall Pvt. Ltd. Is accepted. Message Your Name Company and account number to PH <PHONE_NUMBER>
+wallet-kyc	dataset-2	en	Dear CUSTOMER YOUR_PYT_M_ACCOUNT is BLOCKED . Please COMPLETE Full KYC Verification Call CUSTOMER Care : <PHONE_NUMBER> Regard, _PYT_M_ Team..<PERSON>
+wallet-kyc	dataset-2	en	Dear Customer Please Complete Your "P"Y T M KYC Documents expire . your service will BLock within . call immediately. Thanks you
+wallet-kyc	dataset-2	en	Dear Customer Your "P".YTM KYC (Document) Has Expire . Your Service Will Block Within Call Us Immediately .Thank You
+wallet-kyc	dataset-2	en	Dear Customer Your PayTM documents Has been expired <URL>ease call us <URL>r Account diactivated within <URL>ankyou
+wallet-kyc	dataset-2	en	Dear Customer your pyatm wallet Has been booked and hold Your amount please complete your kyc contact customer care
+wallet-kyc	dataset-2	en	Dear PYA#TM Customer Your PYA#TM KYC Has Been Expired Today Please Contact Customer Care No <PHONE_NUMBER> Immediately Your PYA#TM Account Block 24hr's PYA#TM Dear PAY;TM customer your KYC has been suspended. To Verified PAY;TM KYC call <NUMBER> immediately. Your account will be blocked within .
+wallet-kyc	dataset-2	en	Dear Peytm customer your aadhar has not verified contact our customer exective PH. immediately your account will be blocked after THANK YOU
+wallet-kyc	dataset-2	en	Dear customer Your PATYM KYC has been expire please call customer care no <NUMBER> immediately your PATYM account blocked thanks you
+wallet-kyc	dataset-2	en	Dear customer you patm KYC has been expired Contact Customer care NO:- <PHONE_NUMBER> immediately . YOU R account will suspended within
+wallet-kyc	dataset-2	en	Hello Customer, Your p@yt"m account KYC is exp!red & B!locked . Call @ Customer Care : <PHONE_NUMBER> Regards, P@yt"m Te#m
+wallet-kyc	dataset-2	en	P A Y T M Dear customer your wallet KYC is suspended. To resume service call <PHONE_NUMBER> immediately. Thanks
+wallet-kyc	dataset-2	en	PAY-TM customer your PAY-TM KYC has been suspended, PAY-TM office PH
+wallet-kyc	dataset-2	en	Your PTEAM KYC has been <URL>ll us@<PHONE_NUMBER> <URL>r account will blocked within <URL>ank you
+wallet-kyc	dataset-2	en	iPYTM WE WILL HOLD YOUR PYTM WALLET AND ACCOUNT AFTER SOMETIMES PLZ COMPLETE YOUR KYC DOCUMENTS PYTM PH <NUMBER> <NUMBER>
