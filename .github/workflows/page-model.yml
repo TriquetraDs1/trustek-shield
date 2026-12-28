@@ -1,13 +1,16 @@
 name: Train page wording model
 
-# On demand: retrain the model that spots pages worded like scams, with fresh Indian home pages among the
-# real ones, commit it to the branch, then measure the whole Website check with it.
+# On demand: retrain the model that spots pages worded like scams, with fresh home pages from India and
+# the rest of the world among the real ones, commit it to the branch, then measure the whole Website check with it.
 on:
   workflow_dispatch:
     inputs:
       pages:
         description: Indian home pages to read
         default: "9000"
+      world:
+        description: Popular home pages from the rest of the world to read
+        default: "20000"
 
 permissions:
   contents: write
@@ -31,8 +34,11 @@ jobs:
           run-id: 51364245310
           github-token: ${{ github.token }}
           path: real
-      - name: Read real Indian pages
-        run: npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "${{ inputs.pages || '9000' }}"
+      - name: Read real pages
+        run: |
+          npx tsx scripts/train/page/real-pages.ts world "$RUNNER_TEMP/pages/real/world.jsonl" --count "${{ inputs.world || '20000' }}" &
+          npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "${{ inputs.pages || '9000' }}"
+          wait $!
       - name: Download the scam pages
         run: |
           mkdir -p "$RUNNER_TEMP/pages/scam" && cd "$RUNNER_TEMP/pages"
@@ -53,11 +59,42 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
           git add supabase/functions/_shared/scan/page-weights.ts
-          git commit -m "Retrain the page wording model with real Indian pages"
+          git commit -m "Retrain the page wording model with real pages from more countries"
           git push origin "HEAD:${GITHUB_REF_NAME}"
-      - name: Measure the whole check
-        env:
-          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          USE_MODEL: ${{ vars.USE_MODEL }}
-        run: npx tsx scripts/eval/whole-check.ts --phish 600 --real real/indian-sites.json
+
+  measure:
+    # Both measure sites the model never trained on.
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [scams-and-india, world]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get the saved scan of Indian sites
+        if: matrix.part == 'scams-and-india'
+        uses: actions/download-artifact@v4
+        with:
+          name: indian-sites
+          run-id: 51364245310
+          github-token: ${{ github.token }}
+          path: real
+      - name: Compare with the version on main
+        if: matrix.part == 'scams-and-india'
+        run: |
+          git fetch --depth 1 origin main
+          git worktree add ../before FETCH_HEAD
+          ln -s "$PWD/node_modules" ../before/node_modules
+          npx tsx scripts/eval/compare-versions.ts ../before real/indian-sites.json --phish 600
+      - name: Popular sites wrongly flagged
+        if: matrix.part == 'world'
+        run: npx tsx scripts/eval/real-sites.ts

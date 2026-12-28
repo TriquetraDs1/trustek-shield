@@ -8,7 +8,6 @@
  * Google's lists and the database are left out. Nothing is saved anywhere else.
  */
 import { appendFileSync, writeFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { domainAgeSignal } from "../../supabase/functions/_shared/scan/checks/domain.ts";
 import { visibleText } from "../../supabase/functions/_shared/scan/checks/page.ts";
 import { pageUnseen, runScan, score, softenForEstablishedDomain } from "../../supabase/functions/_shared/scan/index.ts";
@@ -17,11 +16,12 @@ import type { FetchLike, Signal } from "../../supabase/functions/_shared/scan/ty
 import { realLinks, sharedFetch } from "../agent/collect.ts";
 import { politeRegistry } from "../agent/india/scan.ts";
 import { arg } from "../lib/env-store.ts";
+import { TOP_SITES, topSites } from "../lib/top-sites.ts";
+import { BETTING, heldOut } from "../train/page/real-pages.ts";
 
 const COUNT = Number(arg("count", "3000"));
 const EXPLAIN = Number(arg("explain", "150"));
 const PAGES = arg("pages", "");
-const TOP_SITES = "https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz";
 
 interface Seen { host: string; hosted: boolean; domain: string | null; signals: Signal[]; ageMissing: boolean; title: string; text: string }
 
@@ -30,12 +30,14 @@ const flagged = (signals: Signal[]) => ["dangerous", "suspicious"].includes(scor
 const without = (s: Seen, id: string) => s.signals.filter((x) => x.id !== id);
 
 async function main() {
-  const list = gunzipSync(new Uint8Array(await (await fetch(TOP_SITES)).arrayBuffer())).toString().split("\n").slice(1).filter(Boolean);
-  const links = realLinks(list.map((l) => l.split(",")[0].replace(/^https?:\/\/(www\.)?/, "")), COUNT);
+  const list = topSites(new Uint8Array(await (await fetch(TOP_SITES)).arrayBuffer()));
+  // Only sites the page wording model never trained on.
+  const links = realLinks(list.filter((site) => heldOut(new URL(site).hostname.replace(/^www\./, ""))), COUNT);
   const shared = sharedFetch();
   const seen: Seen[] = [];
   let next = 0;
-  await Promise.all(Array.from({ length: 48 }, async () => {
+  let betting = 0;
+  await Promise.all(Array.from({ length: 96 }, async () => {
     while (next < links.length) {
       const link = links[next++];
       let html = "";
@@ -48,6 +50,7 @@ async function main() {
       const report = await runScan(link.url, {}, { fetch: watch, model: null }).catch(() => null);
       if (!report || pageUnseen(report.signals)) continue;
       const title = visibleText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
+      if (BETTING.test(`${title} ${visibleText(html).slice(0, 1500)}`)) { betting++; continue; }
       seen.push({
         host: link.host,
         hosted: link.target.platform !== null,
@@ -76,7 +79,7 @@ async function main() {
 
   const groups: Array<[string, (s: Seen) => boolean]> = [["All", () => true], ["Own domain", (s) => !s.hosted], ["Free hosting", (s) => s.hosted]];
   const out = [
-    `## Real sites wrongly flagged: ${seen.length} read of ${links.length}`,
+    `## Real sites wrongly flagged: ${seen.length} read of ${links.length}, ${betting} betting sites left out`,
     "",
     "| Sites | As the daily agent counts | With the domain's age asked again | Without page wording |",
     "| --- | --- | --- | --- |",
@@ -92,7 +95,7 @@ async function main() {
   for (const [id, a, b, c] of rows.sort((x, y) => y[2] - x[2])) out.push(`| ${id} | ${a} | ${b} | ${c} |`);
   for (const s of wrong.slice(0, EXPLAIN)) {
     const why = settled(s).filter((x) => x.weight).map((x) => `${x.id}:${x.weight}${x.status[0]}`).join(" ");
-    console.log(still.includes(s) ? "FLAGGED" : "AGE-ONLY", s.host, s.ageMissing && !patient.has(s) ? "(age unknown)" : "", `[${why}]`, `${s.title.slice(0, 70)} | ${s.text.slice(0, 90)}`);
+    console.log(still.includes(s) ? "FLAGGED" : "AGE-ONLY", s.host, s.ageMissing && !patient.has(s) ? "(age unknown)" : "", `[${why}]`, s.signals.filter((x) => ["cloaking", "https", "phishing-kit"].includes(x.id) && x.weight).map((x) => x.summary.slice(0, 200)).join(" / "), `${s.title.slice(0, 70)} | ${s.text.slice(0, 90)}`);
   }
   const md = out.join("\n");
   console.log(md);
