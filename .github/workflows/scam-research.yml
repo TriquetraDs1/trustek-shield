@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -40,7 +40,7 @@ jobs:
           echo "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a  $RUNNER_TEMP/model.gguf" | sha256sum -c
       - name: Research and challenge
         run: npx tsx scripts/agent/scams/research.ts --model "$RUNNER_TEMP/model.gguf" --out findings.json --days 2 --max 24 --minutes 18
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scam-findings
           path: findings.json
@@ -52,8 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

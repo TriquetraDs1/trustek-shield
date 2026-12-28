@@ -46,7 +46,7 @@ const WHATSAPP = /\b(w|vv)h?ats?[- ]?t?s?app?t?\b|\bwh?atsa+p+t?\b|\bvvhat\w*|\b
 const kyc: Rule = (f) => {
   const account = has(
     f,
-    /\b(kyc|pan|aadhaa?r|adhaa?r|account|a\/c|khata|khaata|(debit|credit|atm|bank|sim) ?card|atm|sim|net ?banking|wallet|fastag|yono|bank manager|bank)\b/,
+    /\b(kyc|pan|aadhaa?r|adhaa?r|account|a\/c|khata|khaata|(debit|credit|atm|bank|sim) ?card|atm|sim|net ?banking|wallet|fastag|yono|bank manager|bank|(jio|airtel|vi|bsnl) (number|team|sim))\b/,
     /(केवाईसी|पैन|आधार|खाता|खाते|एटीएम|कार्ड|सिम|बैंक)/,
   );
   if (has(f, /\b(voter ?id|aadhaa?r|pan card|ration card)\b/) && has(f, /\bscan\b.{0,15}\bqr\b/, /\b(download|install)\b.{0,45}\bapp\b/) && has(f, /\b(activate|update|verify)\b/) && !f.realLinks.length) {
@@ -55,10 +55,12 @@ const kyc: Rule = (f) => {
   if (!account || has(f, /\b(electricity|bijli|meter|gas (supply|connection)|parcel|courier)\b/, /(बिजली|मीटर|पार्सल|कूरियर)/)) return null;
   const threat = has(
     f,
-    /\b(blocked?|suspend\w*|de-?activat\w*|clos(e|ed)|fr(ee|o)ze(n)?|reject\w*|expir\w*|incomplete|limited|restricted|blacklisted|will stop|not (submitted|updated|verified|linked)|could not verify|pending|un(usual|authori[sz]ed|known) (sign ?in|log ?in|activity|transaction|access)|suspicious (sign ?in|log ?in|activity|transaction))\b/,
+    /\b(blocked|blocking|(be|is|get) block|suspend\w*|de-?activat\w*|clos(e|ed)|fr(ee|o)ze(n)?|reject\w*|expir\w*|incomplete|limited|restricted|blacklisted|will stop|not (submitted|updated|verified|linked)|could not verify|pending|un(usual|authori[sz]ed|known) (sign ?in|log ?in|activity|transaction|access)|suspicious (sign ?in|log ?in|activity|transaction))\b/,
     /\b(band|block|freeze|suspend|expire)\b.{0,15}\b(ho|kar)\b|\b(link|update|complete|poora) nahi\b/,
     /(बंद|ब्लॉक|फ्रीज|निलंबित|समाप्त|अपडेट नहीं|लिंक न)/,
   );
+  if (has(f, /\baadhaa?r\b.{0,25}\bblocked\b/) && has(f, /\blegal action\b/)) return { strength: "strong", reasons: ["threatens to block your Aadhaar or PAN over a payment, which no company can do"] };
+  if (has(f, /\bsim ?team\b|\b(bsnl|jio|airtel|vi) team\b/) && threat && CALL_NOW.test(f.words) && !f.realLinks.length) return { strength: "strong", reasons: ["says your SIM will be blocked and tells you to call"] };
   const poses = has(f, /\bbank manager\b|\b(head office|customer care|bank) se bol\b|\bspeak(ing)? (to|with|from).{0,15}\bbank\b/);
   const how = asks(f);
   const details = has(f, /\b(update|verify|confirm)\b.{0,30}\b(bank details|kyc|pan|aadhaa?r)\b|\b(bank details|kyc|pan( card)?|aadhaa?r)\b.{0,20}\b(update|verify|link)\b/);
@@ -67,7 +69,7 @@ const kyc: Rule = (f) => {
   // Refund and prize stories also mention accounts; they have their own rules.
   if (how.length) return { strength: "strong", reasons: found(threat ? "says your account, card or SIM will be blocked or has a KYC problem" : "claims to call from your bank", ...how) };
   const toUpdate = /\b(kyc|pan|aadhaa?r)\b/.test(f.words) && !f.realLinks.length;
-  if (toUpdate && (CALL_NOW.test(f.words) || /\b(link|click)\b/.test(f.words)) && /\b(closed|blocked|suspended|deactivated)\b/.test(f.words) && !has(f, /\bbranch\b/)) {
+  if (toUpdate && (CALL_NOW.test(f.words) || /\b(link|click)\b/.test(f.words)) && /\b(closed|block(ed|ing)|suspended|deactivated)\b/.test(f.words) && !has(f, /\bbranch\b/)) {
     return { strength: "strong", reasons: ["says your account, card or SIM is blocked over KYC, PAN or Aadhaar details, and tells you to call or open a link"] };
   }
   const branch = has(f, /\b(branch|bank'?s (official )?app|as per your request|not requested by you|official app)\b/, /(शाखा)/);
@@ -166,6 +168,9 @@ const jobTrap: Rule = (f) => {
   if (has(f, /\b(people|members|log)\b.{0,20}\b(under you|you bring|join kar\w*)\b/, /\bteam bana\w*/, /\badd(ing)? \d+ (people|members)\b/) && has(f, /\b(joining|starter)\b.{0,12}\b(kit|pack|fee)\b|\bproduct kharid\w*|\bincome\b|\bcommission\b/)) {
     return { strength: "strong", reasons: ["earns only by getting more people to pay and join"] };
   }
+  if (has(f, /\brecharge\b.{0,60}\baccount\b/) && has(f, /\bcommission\b/) && has(f, /\b(orders?|tasks?)\b/)) {
+    return { strength: "strong", reasons: ["wants you to pay in money before you can take out what you \"earned\""] };
+  }
   return null;
 };
 
@@ -175,7 +180,7 @@ const job: Rule = (message) => {
   if (trap) return trap;
   const work = has(
     f,
-    /\b(part[-/ ]*(time|job)|full[-/ ]*(time|job)|work(ing)? (from|at|on the) home|project manager|selected for the post|appointment letter|dear candidate|form filling|shortlisted|hr team|onboarding|salary|joining letter|final list|vacanc\w*|copy paste work|assignment|helpers? needed|work visa|bank account kiraye|aapko chuna|biodata|(make|earn) money|easily earn|your application for|wfh|home[- ]based|jobs?|hiring|recruit\w*|vacanc\w*|resume|offer letter|joining|selected in|ground staff|data entry|captcha|online assistants?|interview|visa and stay)\b/,
+    /\b(part[-/ ]*(time|job)|full[-/ ]*(time|job)|work(ing)? (from|at|on the) home|project manager|selected for the post|appointment letter|dear candidate|form filling|shortlisted|hr team|onboarding|salary|joining letter|final list|vacanc\w*|copy paste work|assignment|helpers? needed|work visa|bank account kiraye|aapko chuna|biodata|(make|earn) money|easily earn|your application for|wfh|home[- ]based|jobs?|hiring|recruit\w*|vacanc\w*|resume|offer letter|joining|selected in|ground staff|data entry|captcha|online assistants?|interview|work online|online work|visa and stay)\b/,
     /\b(ghar baithe|ghar se|kaam|naukri|selection ho|packing ka)\b/,
     /(अंतिम सूची|जॉइनिंग लेटर|सीट पक्की|बायोडाटा|आपको चुना|प्रोजेक्ट|टास्क|घर बैठे|नौकरी|भर्ती|काम|जॉइनिंग|पार्ट टाइम|जॉब)/,
   );
@@ -222,6 +227,11 @@ const job: Rule = (message) => {
   if (chosen && (f.chatLink || f.mobile || has(f, WHATSAPP, /\btelegram\b/, /(व्हाट्सएप|टेलीग्राम)/)) && !f.realLinks.length) return { strength: "weak", reasons: ["says you were picked for a job and moves you to a chat or personal number"] };
   if (picked && !f.realLinks.length) return contact ? { strength: "strong", reasons: ["says you were picked for a job you never applied for", "sends you to a chat, number or unknown link"] } : { strength: "weak", reasons: ["says you were picked for a job you may never have applied for"] };
   if (work && quickPay && !f.realLinks.length && has(f, /\b(click|apply|link|reply|add|contact|join|phone)\b/)) return { strength: "weak", reasons: ["promises easy daily money"] };
+  // A big company's "interview letter" to download. The real ones write from their own site.
+  const bigName = has(f, /\b(tata|reliance|mahindra|adani|infosys|wipro|airport|indigo|railways?)\b/);
+  if (work && bigName && f.unknownLinks.length && !f.realLinks.length && has(f, /\b(short ?-?listed|selected|profile is match\w*|profile match\w*)\b|\b(interview|call|offer|joining) letter\b/)) {
+    return { strength: "strong", reasons: ["uses a big company's name for an interview you never applied for", "sends you to a link that isn't that company's site"] };
+  }
   if (work && f.foreignNumber) return { strength: "weak", reasons: ["offers a job from a foreign number"] };
   if (quickPay && has(f, /\b(no experience|from home|ghar baithe|guaranteed)\b/, /(घर बैठे)/)) return { strength: "weak", reasons: ["promises easy daily money from home"] };
   return null;
@@ -270,7 +280,8 @@ const upiRefund: Rule = (f) => {
     const pressed = f.upiId || f.mobile || has(f, /\b(hospital|urgent|emergency|fees|mother|papa|remaining amount)\b/, /(अस्पताल)/);
     return { strength: pressed ? "strong" : "weak", reasons: found("says money reached you by mistake and asks you to send it back", (f.upiId || f.mobile) && "wants it sent to a number or UPI ID they give you") };
   }
-  if (refund && has(f, /\b(failed|pending|on hold|tap|claim|approved|waiting)\b/, /(तैयार|क्लिक)/) && (f.unknownLinks.length || (f.upiId && f.tapsLink) || f.asksSecret)) {
+  // Tax refunds have their own rule, with advice that fits them.
+  if (refund && !has(f, /\bincome\W{0,2}tax\b|\btax ?payer\b/) && has(f, /\b(failed|pending|on hold|tap|claim|approved|waiting)\b/, /(तैयार|क्लिक)/) && (f.unknownLinks.length || (f.upiId && f.tapsLink) || f.asksSecret)) {
     return { strength: "strong", reasons: ["offers a refund you have to claim", ...asks(f)] };
   }
   return null;
@@ -279,7 +290,41 @@ const upiRefund: Rule = (f) => {
 /** Shop loyalty offers: points or money off once you spend an amount, "300 bonus points on Rs 1500 shopping". Fake rewards ask for no purchase. */
 const SPEND_FIRST = /\b(on|above|over|min(imum)?|worth)( of)? (rs\.?|inr|₹) ?\d[\d,]*(\/-)? (bill|shopping|purchase|spend|order)\b/;
 
+/** Lottery texts want your name, age and address by reply. Job adverts ask for the same, so they are left out. */
+const DETAILS = [/\bnames?\b/, /\bage\b/, /\badd(ress|res)?s?\b/, /\b(mobile|phone|contact|mob)\b/, /\boccup\w*/, /\b(state|country)\b/, /\b(sex|gender)\b/, /\b(bank|ifsc|a\/c no)\b/, /\be?mail\b/];
+const BIG_MONEY = /\d ?(crores?|cr|lakhs?|lacs?|million)\b|\bcrores?\b/;
+
+/** Money that is already yours, except for one step: a win, a stranger's fund, or a "credit" on hold. */
+const windfall = (f: MessageFacts): RuleMatch | null => {
+  if (f.words.length > 1200) return null;
+  const jobAdvert = has(f, /\b(salary|ctc|lpa|vacanc\w*|hiring|interview|per month)\b/);
+  const wantsDetails = has(f, /\b(send|submit|provide|give|message|reply|whats ?app)\b/) && DETAILS.filter((d) => d.test(f.words)).length >= 3;
+  const promised = has(f, /\b(selected|awarded?|winn?\w*|won|wins|prize|promo\w*|lott\w*|draw|fund|compensation|has got|to receive|claims?)\b/);
+  if (BIG_MONEY.test(f.words) && promised && !jobAdvert && (wantsDetails || (/\bname\b/.test(f.words) && /\b(bank|ifsc|a\/?c)\b/.test(f.words)))) {
+    return { strength: "strong", reasons: ["promises you a huge sum and asks for your personal details to release it"] };
+  }
+  const stranger = has(f, /\b(my name is|i am|i'm|i have|i want|my fund|my late|partner with you)\b/);
+  if (stranger && has(f, /\b(charity|donat\w*|less privileged?|transfer to you|partner with you|invest in (india|your country))\b/) && has(f, /\b(contact|e?mail|get back|reply)\b/) && has(f, /\b(million|dollars?|pounds?|urgn?e?nt\w*|need (your|ur)|crores?)\b/)) {
+    return { strength: "strong", reasons: ["is a stranger offering to send you a large sum of money"] };
+  }
+  const credit = has(f, /\bcredit(ed)?\b/) && has(f, /\b(a ?\/ ?c|account|bank|upi|wallet|vpa)\b/);
+  if (credit && has(f, /\b(hold|not clear\w*)\b/) && has(f, /\b(pay|deposit)\b.{0,50}\b(charges?|gst|tax|fees?)\b/)) {
+    return { strength: "strong", reasons: ["says money for you is on hold until you pay a charge"] };
+  }
+  if (credit && has(f, /\b(click|download|tap)\b.{0,20}\bto (receive|get|claim)\b/) && !f.realLinks.length) {
+    return { strength: "strong", reasons: ["says money was credited but you have to click or download something to receive it. Money that has arrived needs no step from you"] };
+  }
+  const oneStep = has(f, /\b(register|join|claim) (now|here)\b|\bwithdraw\w*\b|\bdirect\w* (your|ur) (ac|a\/c|account|bank)\b|\b(by|simply|just) (simply )?verifying (your|ur) (pan|kyc|aadhaa?r)\b/);
+  const cashWaiting = has(f, /(₹|\brs\.?|\binr) ?\d[\d,.o]{2,}.{0,45}\b(credited|transferred)\b|\b(credited|transferred) (up ?to |with )?(₹|rs\.?|inr) ?\d[\d,]{3,}/);
+  if (cashWaiting && oneStep && !f.realLinks.length && !has(f, /\b(atm|debited|withdrawal of|withdrawn)\b/)) {
+    return { strength: "weak", reasons: ["says money is ready in your account or wallet and pushes you to register or claim it"] };
+  }
+  return null;
+};
+
 const prize: Rule = (f) => {
+  const money = windfall(f);
+  if (money?.strength === "strong") return money;
   const bait = has(f, /\b(you('ve| have)? won|jeet\w* (chuke|gaye|liya|h(ai|o))|lottery jeet\w*|winner|lottery|lucky draw|jackpot|prize|kbc|free (iphone|gift|recharge))\b/, /(इनाम|लॉटरी|जीत (गए|चुके|लिए))/);
   const offer = has(f, /\b(cashback|reward points?|gift (card|voucher|hamper)|bonus)\b/, /(कैशबैक)/);
   const claim = has(f, /\b(claim|redeem|collect|expire\w*|click|share|enter)\b/, /(क्लिक|पाने|दावा)/);
@@ -287,7 +332,14 @@ const prize: Rule = (f) => {
   const shopOffer = SPEND_FIRST.test(f.words) && !f.asksSecret && !f.upiId && !f.mobile && !f.foreignNumber && !f.chatLink && !f.apk && !f.remoteApp;
   if (bait && (claim || how.length || has(f, FEE))) return { strength: "strong", reasons: ["says you won something you never entered", ...how] };
   if (offer && claim && how.length && !shopOffer) return { strength: "strong", reasons: ["offers rewards you have to claim", ...how] };
-  return null;
+  // The fake shopping "lucky draw" that has gone round for years: a car or lakhs from Snapdeal, Flipkart or Meesho.
+  const draw = has(f, /\b(1st|2nd|first|second|bumper|guaranteed cash|mega) (prize|priz|winner|runner up|draw|drow)\b/, /\b(bumper|luc?kk?y) (draw|drow|contest)\b/) && (has(f, /\b(tata|mahindra|car|safari|xuv)\b/) || BIG_MONEY.test(f.words)) && has(f, /\b(you|your|u|ur|dear|sir|congrat\w*)\b/);
+  const youWon = has(f, /\byou('ve| have)? won\b(?!')/) && (f.money || f.company);
+  if ((draw || youWon) && has(f, /\b(call|contact|book now|helpline|registration)\b/) && !has(f, /\b(auction|bid|seller|pick ?up)\b/) && !f.realLinks.length) return { strength: "strong", reasons: ["says you won something you never entered", ...how] };
+  if (has(f, /\b(mobile|phone|whats ?app) (no|number)\b.{0,20}\b(won|wins?|winner)\b/)) return { strength: "strong", reasons: ["says your phone number won a prize", ...how] };
+  if (has(f, /\b(your|ur) winning (parcel|prize|amount)\b/)) return { strength: "weak", reasons: ["says you won something you never entered"] };
+  if (has(f, /\brewards? points?\b.{0,40}\b(into|for|in) cash\b/) && has(f, /\b(register\w*|download|app)\b/) && !f.realLinks.length) return { strength: "weak", reasons: ["offers cash for reward points if you register or install an app"] };
+  return money;
 };
 
 const challan: Rule = (f) => {
@@ -324,6 +376,7 @@ const arrest: Rule = (f) => {
   }
   if (accused && you && has(f, /\b(money laundering|criminal|telecom fraud|digital fraud|khilaa?f|misuse)\b/, /(मनी लॉन्ड्रिंग)/)) return { strength: "weak", reasons: ["accuses you of a crime to frighten you"] };
   if (authority && live && f.words.length < 400) return { strength: "weak", reasons: ["claims to be from the police or an investigating agency and wants to talk now"] };
+  if (has(f, /\b(hire a lawyer|legal case id|law firm)\b/) && has(f, /\blegal (proceedings|case|notice)\b/) && f.mobile) return { strength: "weak", reasons: ["threatens you with a court case and gives a personal number to call"] };
   return null;
 };
 
@@ -346,6 +399,11 @@ const loan: Rule = (message) => {
   );
   const owed = has(f, /\b(due|overdue|repay\w*|unpaid|not (been )?paid|not pay|non[- ]?payment|clear|pay|payment|bhar\w*|chuka\w*|bakaya|baki|jama|loan liya|took a loan|loan lekar)\b/, /(बकाया|लेकर|चुका|भर|जमा|भुगतान)/);
   if (threat && owed && !has(f, /\b(pending|new) loan offer\b/)) return { strength: "strong", reasons: ["threatens you, your family or your contacts over a loan, which lenders in India aren't allowed to do"] };
+
+  // Named lenders also write about late payments, but they don't threaten a visit or a criminal case.
+  if (owed && !(f.company || LENDERS.test(f.words)) && !f.realLinks.length && has(f, /\b(law ?suit|penal code|our (staff|team|agent) will (leave|visit|come|reach)|deliberate\w* default)\b/)) {
+    return { strength: "strong", reasons: ["threatens a visit or a court case over a loan, without naming a lender you can check"] };
+  }
 
   const feeName = "(processing|insurance|gst|tds|field visit|penalty|correction|sudhar|case registration|file|verification|noc|stamp( duty)?|agreement|registration|approval|activation|legal|token|transfer|release|holding|login|document\\w*|courier|tax|security|advance|first|1st)";
   const fee = has(
@@ -388,6 +446,64 @@ const loan: Rule = (message) => {
   return null;
 };
 
+/**
+ * Money or gifts from the government that you have to claim: "PM Modi has approved ₹2,500 for all citizens",
+ * free recharges from a leader, a tax refund you must request. Real schemes pay into the account you registered
+ * and link to a .gov.in site, so the claim step outside one is what gives the fake away.
+ */
+const scheme: Rule = (f) => {
+  if (has(f, /\bloans?\b/, /(लोन|ऋण)/) || (f.realLinks.length && !f.unknownLinks.length)) return null;
+  const how = asks(f);
+  if (has(f, /\bincome\W{0,2}tax\b|\btax ?payer\b|\btax\W?refund\b|\btax excess\w*/) && has(f, /\brefund\w*\b/)) {
+    const request = has(f, /\b(submit|file|make)\b.{0,25}\brequest\b/, /\bto claim\b|\bclaim (your|the|it|now|immediately)\b/);
+    const waiting = has(f, /\b(over ?due|unclaimed|approved|entitled|eligible|miscalculat\w*)\b/);
+    const pushes = has(f, /\b(click|claim|submit|follow)\b/);
+    if (request || (waiting && how.length) || (pushes && f.unknownLinks.length)) return { strength: "strong", reasons: found("says a tax refund is waiting for you to claim. Real refunds go straight to the bank account on your tax return", ...how) };
+  }
+  const official = has(
+    f,
+    /\b(pm|prime minister|(narendra )?modi|yogi|chief minister|pradhan ?mantri|yojana|yojna|government of india|govt\.?( of india)?|government|sarkar\w*|bjp|congress party|jan ?dhan|ayushman|health card)\b/,
+    /(योजना|प्रधानमंत्री|मुख्यमंत्री|मोदी|योगी|सरकार|जन ?धन|जनता पार्टी|कांग्रेस|आयुष्मान)/,
+  );
+  if (!official) return null;
+  const gift = has(
+    f,
+    /\b(cash (benefit|gift|reward|prize)|free (mobile |phone |jio |airtel )?(recharge|laptops?|scooty|smartphones?|tablets?|cycles?)|financial (help|assistance|aid)|relief fund|welfare fund|benefits? of (rs|₹|inr|pradhan)|muft|\d+ ?(lac|lakh)s? benefits?|subsidy amount)\b/,
+    /\bbenefits?\b.{0,12}(₹|\brs\.? ?|\binr ?)\d/,
+    /(₹|\brs\.? ?|\binr ?)\d[\d,]*.{0,30}\b(benefit|free|for (all|every)|to (all|every))\b/,
+    /\bcredited for\b.{0,30}\d|\b(health card|yojana|yojna)\b.{0,40}\bapproved\b/,
+    /(मुफ्त|फ्री|आर्थिक सहायता|भत्ता|सहायता राशि|नकद).{0,60}|\d{3}.{0,12}(रुपये|रुपए).{0,30}(मुफ्त|दिए जा रहे|दी जा रही)/,
+  );
+  if (!gift) return null;
+  // News about a scheme also says "for all citizens"; telling the reader to collect it is what a scam adds.
+  const collect = has(
+    f,
+    /\b(how to claim|claim (your|it|now|this|the)|to claim|(will )?instantly receive|already (claimed|received|got)|submit your details|register (now|here)|check (the |your )?status|get now|form apply|apply (kre|kare|karo|karein))\b/,
+    /\b(click|tap)\b.{0,40}\b(link|button|below|here)\b|\bapproved click\b/,
+    /(क्लिक|click).{0,40}(कर|लें|प्राप्त|पैसा)|(लिंक|बटन).{0,20}(दबा|क्लिक)|(प्राप्त कर|दावा कर|पैसा.{0,20}खाते में लें)/,
+  );
+  const everyone = has(
+    f,
+    /\b(all|every|each)( of)?( the)?( indians?)? ?(citizens?|indians?|users|people|families)\b/,
+    /(सभी|हर|पूरे).{0,12}(नागरिक|भारत|भारतीय|बैंक खात|यूजर|परिवार)/,
+  );
+  if (collect && how.length) return { strength: "strong", reasons: ["offers money or a gift in the government's name that you have to claim", ...how] };
+  if (everyone && (f.unknownLinks.length || f.chatLink)) return { strength: "strong", reasons: found("promises money or a gift to everyone in the government's name", ...how) };
+  return collect ? { strength: "weak", reasons: ["offers money or a gift in the government's name that you have to claim, without a link to an official site"] } : null;
+};
+
+/** "Rent out your roof for a phone tower": a deposit scam that the telecom department and TRAI warn about. */
+const tower: Rule = (f) => {
+  if (!has(f, /\btowers?\b/, /टावर/) || f.realLinks.length) return null;
+  const site = has(f, /\b(roof|chh?at|plot|land|zameen|khet|jagah|install\w*|lagwa\w*|lagan\w*)\b/, /(छत|प्लॉट|जमीन|लगवा)/);
+  const pays = has(f, /\b(rent|kiraya|advance|agreement|noc)\b/, /(किराया|एडवांस)/) && has(f, /\b(advance|lakhs?|lacs?|per month|monthly|job|naukri|noc)\b/, /(एडवांस|लाख|महीन|नौकरी)/);
+  const papers = has(f, /\b(send|bhej\w*|whats ?app)\b.{0,60}\b(documents?|aadhaa?r|pan)\b|\bdocuments?\b.{0,60}\btower\b/);
+  const how = asks(f);
+  if (site && pays && (how.length || f.chatLink)) return { strength: "strong", reasons: ["offers rent and an advance for a phone tower on your land or roof", ...how] };
+  if (papers && how.length) return { strength: "strong", reasons: ["wants your documents for a phone tower", ...how] };
+  return null;
+};
+
 export const RULES: Record<string, Rule> = {
   "kyc-update": kyc,
   "electricity-bill": electricity,
@@ -398,4 +514,6 @@ export const RULES: Record<string, Rule> = {
   "prize-refund": prize,
   "digital-arrest": arrest,
   "traffic-challan": challan,
+  "govt-scheme": scheme,
+  "tower-rent": tower,
 };
