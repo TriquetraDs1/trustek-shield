@@ -26,15 +26,16 @@ const Dashboard = () => {
   const { t, lang } = useLanguage();
   const [activity, setActivity] = useState<ActivityEntry[]>(loadActivity);
   const [watchlist, setWatchlist] = useState<WatchEntry[]>(loadWatchlist);
-  const [rechecking, setRechecking] = useState(false);
+  // Saved sites last checked more than a day ago are checked again when the page opens.
+  const [needsRecheck] = useState(() => loadWatchlist().some((w) => Date.now() - new Date(w.checkedAt).getTime() > 864e5));
+  const [rechecking, setRechecking] = useState(needsRecheck);
 
   useEffect(() => {
-    if (!loadWatchlist().some((w) => Date.now() - new Date(w.checkedAt).getTime() > 864e5)) return;
-    setRechecking(true);
+    if (!needsRecheck) return;
     recheckWatchlist()
       .then((list) => setWatchlist([...list]))
       .finally(() => setRechecking(false));
-  }, []);
+  }, [needsRecheck]);
 
   const unwatch = (url: string) => {
     const next = watchlist.filter((w) => w.url !== url);
