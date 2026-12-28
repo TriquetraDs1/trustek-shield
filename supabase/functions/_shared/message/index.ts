@@ -16,7 +16,7 @@ import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
 
 export type { MessageReport, MessageKind } from "./types.ts";
 
-export const MESSAGE_CHECKER_VERSION = "2.5.0";
+export const MESSAGE_CHECKER_VERSION = "2.6.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {

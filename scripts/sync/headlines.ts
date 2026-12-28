@@ -7,35 +7,17 @@
  * Starts where the last run stopped, or --days ago on the first run. Keeps English and Hindi headlines from
  * established outlets, Indian sites and a few large newsrooms (toHeadline), which is about 8,000 a day.
  */
-import { gunzipSync } from "node:zlib";
-import { toHeadline, type FeedArticle, type Headline } from "../../supabase/functions/_shared/news/headlines.ts";
+import type { Headline } from "../../supabase/functions/_shared/news/headlines.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
+import { MINUTE, readMinute } from "../lib/headline-files.ts";
 
-const FILES = "https://storage.googleapis.com/data.gdeltproject.org/gdeltv3/gal";
 const DRY_RUN = process.argv.includes("--dry-run");
 const FIRST_RUN_DAYS = Number(arg("days", "10"));
 const KEEP_DAYS = 14;
 const MAX_ROWS = 90000;
-const MINUTE = 60e3;
 /** Files for a minute can appear a little late, so each run looks back over the last two hours again. */
 const OVERLAP = 120 * MINUTE;
-
-/** The headlines worth keeping from one minute's file. Most minutes have no file. */
-async function readMinute(time: number): Promise<Headline[]> {
-  const stamp = new Date(time).toISOString().slice(0, 16).replace(/\D/g, "");
-  const response = await fetch(`${FILES}/${stamp}00.gal.json.gz`, { signal: AbortSignal.timeout(60000) });
-  if (response.status === 404) return [];
-  if (!response.ok) throw new Error(`HTTP ${response.status} for ${stamp}`);
-  const lines = gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8").split("\n");
-  return lines.flatMap((line) => {
-    try {
-      return toHeadline(JSON.parse(line) as FeedArticle) ?? [];
-    } catch {
-      return []; // blank or cut-off line
-    }
-  });
-}
 
 const store = DRY_RUN ? memoryStore().store : storeFromEnv();
 if (!store) {
