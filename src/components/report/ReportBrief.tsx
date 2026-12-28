@@ -3,7 +3,7 @@ import { briefText, type Finding, type ReportBrief as Brief } from "@/lib/report
 import { fullLabel, TONE_BAND, type VerdictStyle } from "@/lib/report/verdict";
 import { cn } from "@/lib/utils";
 import { AdvisoryLine } from "./ReportExtras";
-import { FactsTable, PageQuote, Places, ScoreTable } from "./ReportDetails";
+import { Clues, FactsTable, PageQuote, Places, ScoreTable } from "./ReportDetails";
 import { StatusWord } from "./StatusWord";
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -81,6 +81,11 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
             <Findings items={brief.findings} />
           </Part>
         )}
+        {brief.clues && brief.clues.length > 0 && (
+          <Part title="The words that push you">
+            <Clues items={brief.clues} />
+          </Part>
+        )}
         <Part title="What to do">
           <ol className="list-decimal space-y-1 pl-5">
             {brief.actions.map((a) => (
@@ -89,6 +94,11 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
           </ol>
         </Part>
         {help}
+        {brief.recovery && brief.recovery.length > 0 && (
+          <Part title="If you already…">
+            <FactsTable facts={brief.recovery.map((s) => ({ label: s.when, value: s.then }))} />
+          </Part>
+        )}
         {brief.facts.map((group) => group.facts.length > 0 && (
           <Part key={group.title} title={group.title}>
             <FactsTable facts={group.facts} />

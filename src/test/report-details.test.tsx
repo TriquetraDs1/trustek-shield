@@ -3,10 +3,12 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { MessageReportView } from "@/components/scan/MessageCheck";
 import { briefText, messageBrief, websiteBrief } from "@/lib/report/brief";
+import { clues } from "@/lib/report/clues";
 import { searchPhrase } from "@/lib/report/details";
 import { runMessageCheck } from "../../supabase/functions/_shared/message/index.ts";
 import { claimSignal, scamBackground } from "../../supabase/functions/_shared/message/background.ts";
-import { giveawaySignal } from "../../supabase/functions/_shared/scan/checks/page.ts";
+import { namedOrganisation, ownsHost } from "../../supabase/functions/_shared/message/claimed.ts";
+import { giveawaySignal, pageContents } from "../../supabase/functions/_shared/scan/checks/page.ts";
 import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
 import { memoryStore, type Store } from "../../supabase/functions/_shared/store.ts";
 
@@ -64,7 +66,9 @@ describe("a scam that hides from computers", () => {
     const brief = messageBrief(report, MESSAGE);
     expect(brief.summary).toMatch(/festival-cash\.click, a website registered 29 days before this check/);
     expect(brief.findings[0].label).toBe("Link: Government giveaway on a private site");
-    expect(brief.facts.map((g) => g.title)).toEqual(["Key facts", "About the link"]);
+    expect(brief.facts.map((g) => g.title)).toEqual(["Key facts", "About the link", "Inside the page", "History of the site"]);
+    expect(brief.facts[0].facts.find((f) => f.label === "Where the message sends you")?.value).toBe("festival-cash.click, which isn't one of those");
+    expect(brief.recovery?.map((s) => s.when)).toContain("Forwarded it");
     expect(brief.report.map((p) => p.label)).toContain("PIB Fact Check");
     // The full link never goes to another site, only the site's name.
     expect(brief.lookups.every((p) => !p.url.includes("abc"))).toBe(true);
@@ -115,5 +119,47 @@ describe("message background", () => {
   it("searches for the wording without links or numbers", () => {
     expect(searchPhrase("Dear user, call 98765 43210 now to update your KYC https://x.in/a")).toBe("Dear user, call now to update your KYC");
     expect(searchPhrase("ok")).toBeNull();
+  });
+});
+
+describe("who a message names", () => {
+  it("knows real sites from lookalikes, and ignores apps mentioned in passing", () => {
+    const sbi = namedOrganisation("Dear SBI customer, reply on WhatsApp")!;
+    expect(sbi.name).toBe("SBI");
+    expect(ownsHost(sbi, "www.onlinesbi.sbi")).toBe(true);
+    expect(ownsHost(sbi, "onlinesbi.sbi.evil.example")).toBe(false);
+    const government = namedOrganisation(MESSAGE)!;
+    expect(ownsHost(government, "pmkisan.gov.in")).toBe(true);
+    expect(ownsHost(government, "pmkisan-gov.in")).toBe(false);
+    expect(namedOrganisation("Message me on WhatsApp")).toBeNull();
+    expect(namedOrganisation("See https://sbi-login.example/paytm")).toBeNull();
+  });
+});
+
+describe("words that push the reader", () => {
+  it("quotes the message in order", () => {
+    const quotes = clues(`${MESSAGE}\nI have already claimed my benefit.`).map((c) => c.quote.toLowerCase());
+    expect(quotes).toEqual(["pm narendra modi", "cash benefit of ₹2,500", "click the link below", "instantly", "i have already claimed my benefit"]);
+    expect(clues("Are we still meeting for lunch tomorrow at 1?")).toEqual([]);
+  });
+
+  it("says nothing about an honest message, even if it uses such words", async () => {
+    const text = "Mummy, call me immediately when you reach home.";
+    expect(messageBrief(await runMessageCheck(text, {}, { fetch: scamSite as typeof fetch }), text).clues).toEqual([]);
+  });
+});
+
+describe("what a page is built from", () => {
+  it("lists where forms go, code, IDs, app files and chats", () => {
+    const html = `<script src="https://cdn.evil.example/a.js"></script><script src="/own.js"></script><script>gtag('config','G-ABCDEF1234');fbq('init', '123456789012345')</script><form action="https://collector.example.net/p.php"></form><a href="https://wa.me/9198">Chat</a><a href="/files/bank.apk">Get</a><a href="/privacy">Privacy</a>`;
+    expect(pageContents(html, "https://shop.example.com/")).toEqual({
+      formsSendTo: ["example.net"], loadsFrom: ["evil.example"], trackingIds: ["G-ABCDEF1234", "Facebook 123456789012345"], appFiles: 1, chats: ["WhatsApp"], hasPolicies: true,
+    });
+  });
+
+  it("isn't slowed down by a hostile page", () => {
+    const start = performance.now();
+    pageContents("<script ".repeat(200_000), "https://x.example/");
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });

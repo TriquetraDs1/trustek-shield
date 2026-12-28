@@ -3,7 +3,7 @@ import { assertPublicHost, fetchWithTimeout } from "../net.ts";
 import { pageWordingSignal } from "../page-model.ts";
 import { analyzeText } from "../text.ts";
 import { redactUrl, registrableDomainOf } from "../url.ts";
-import type { FetchLike, PageView, Signal } from "../types.ts";
+import type { FetchLike, PageContents, PageView, Signal } from "../types.ts";
 
 const MAX_REDIRECTS = 10;
 /** Characters of visible text past which a few alarming words say little. */
@@ -225,13 +225,46 @@ const secretsAsked = (html: string) =>
 
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
 
+const TAG_WITH_ADDRESS = /<(script|iframe|form|a)\b[^>]{0,300}?\b(?:src|action|href)\s*=\s*["']?([^"'\s>]{1,500})/gi;
+const TRACKING_ID = /\b(G-[A-Z0-9]{8,12}|UA-\d{5,10}-\d{1,3}|GTM-[A-Z0-9]{5,8}|AW-\d{8,12}|ca-pub-\d{12,18})\b|\bfbq\(\s*["']init["']\s*,\s*["'](\d{12,18})/g;
+
+/** What the page is built from. Reads only its start, so a huge page can't slow the scan down. */
+export function pageContents(html: string, pageUrl: string): PageContents {
+  const start = html.slice(0, 400_000);
+  const own = registrableDomainOf(pageUrl);
+  const [forms, loads, chats] = [new Set<string>(), new Set<string>(), new Set<string>()];
+  let appFiles = 0;
+  let hasPolicies = false;
+  for (const [, tag, address] of start.matchAll(TAG_WITH_ADDRESS)) {
+    let url: URL;
+    try {
+      url = new URL(decodeEntities(address), pageUrl);
+    } catch {
+      continue;
+    }
+    const kind = tag.toLowerCase();
+    if (kind === "a") {
+      if (/(^|\.)(wa\.me|whatsapp\.com)$/.test(url.hostname) || url.protocol === "whatsapp:") chats.add("WhatsApp");
+      if (/(^|\.)(t\.me|telegram\.me)$/.test(url.hostname) || url.protocol === "tg:") chats.add("Telegram");
+      if (/\.apk$/i.test(url.pathname)) appFiles++;
+      if (/privacy|terms|contact|refund|about/i.test(url.pathname)) hasPolicies = true;
+      continue;
+    }
+    if (!/^https?:$/.test(url.protocol)) continue;
+    const domain = registrableDomainOf(url.toString()) ?? url.hostname;
+    if (domain !== own) (kind === "form" ? forms : loads).add(domain);
+  }
+  const ids = new Set([...start.matchAll(TRACKING_ID)].map((m) => m[1] ?? `Facebook ${m[2]}`));
+  return { formsSendTo: [...forms].slice(0, 5), loadsFrom: [...loads].slice(0, 8), trackingIds: [...ids].slice(0, 5), appFiles, chats: [...chats], hasPolicies };
+}
+
 /** What a visitor would read on the page, for the report. Null for errors, files and host warnings. */
 export function pageView(page: FetchedPage, seenAs: PageView["seenAs"]): PageView | null {
   if (!page.html || page.status >= 400 || isHostWarning(page)) return null;
   const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const text = visibleText(page.html);
   if (!title && !text) return null;
-  return { seenAs, title: shorten(title, 160), excerpt: shorten(text.startsWith(title) ? text.slice(title.length).trim() : text, 320), asksFor: secretsAsked(page.html) };
+  return { seenAs, title: shorten(title, 160), excerpt: shorten(text.startsWith(title) ? text.slice(title.length).trim() : text, 320), asksFor: secretsAsked(page.html), inside: pageContents(page.html, page.finalUrl) };
 }
 
 /**

@@ -1,8 +1,9 @@
 import type { MessageReport, NewsReport, ReviewReport, ScanReport } from "@/lib/scan/client";
 import type { Advisory, PageView, Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
+import { clues, type Clue } from "./clues";
 import {
-  linkSentence, mainLink, messageFacts, messageLookups, messagePlaces, messageTips, newsFacts, newsLookups, newsTips, reviewFacts, reviewLookups, reviewTips,
-  scoreParts, takedownPlaces, websiteFacts, websiteLookups, type FactGroup, type Place, type ScorePart,
+  linkSentence, mainLink, messageFacts, messageLookups, messagePlaces, messageTips, newsFacts, newsLookups, newsTips, recoverySteps, reviewFacts, reviewLookups, reviewTips,
+  scoreParts, takedownPlaces, websiteGroups, websiteLookups, type FactGroup, type Place, type ScorePart, type Step,
 } from "./details";
 
 /**
@@ -38,6 +39,10 @@ export interface ReportBrief {
   /** Checks that gave no answer, so the reader knows what the result leaves out. */
   notChecked: string[];
   facts: FactGroup[];
+  /** Quotes from the message that push the reader. Only right after a check. */
+  clues?: Clue[];
+  /** What to do if it already worked on the reader. */
+  recovery?: Step[];
   /** What the site says about itself, when its page could be read. */
   page?: PageView;
   /** What made up the risk score. Empty when no score is shown. */
@@ -152,7 +157,8 @@ export function websiteBrief(report: ScanReport): ReportBrief {
     inFavour: report.verdict === "dangerous" ? [] : passed(report.signals, ["google-threats", "known-scams", "community", "domain-age", "popularity", "lookalike", "page-content", "https"]),
     actions: LINK_ACTIONS[report.verdict],
     notChecked: unanswered(report.signals),
-    facts: [{ title: "Key facts", facts: websiteFacts(report) }],
+    facts: websiteGroups(report),
+    recovery: isFlagged(report.verdict) ? recoverySteps("website") : [],
     page: report.page,
     score: isFlagged(report.verdict) ? scoreParts(report.signals) : [],
     report: takedownPlaces(report),
@@ -225,6 +231,9 @@ export function messageBrief(report: MessageReport, message?: string): ReportBri
       : ["If someone is rushing you, stop and call the company on a number you already know.", "Never share an OTP or PIN, whoever asks."],
     notChecked: unanswered(report.signals),
     facts: messageFacts(report),
+    // Honest messages use some of the same words, so they are only pointed out next to a warning.
+    clues: flagged && message ? clues(message) : [],
+    recovery: flagged && report.kind !== "identifier" ? recoverySteps("message") : [],
     page,
     score: flagged ? messageScore(report) : [],
     report: messagePlaces(report),
@@ -351,6 +360,7 @@ export function briefText(brief: ReportBrief, verdictLabel: string): string {
     ...block(brief.findingsTitle, brief.findings.map((f) => `${f.label}: ${defang(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
     ...block("In its favour", brief.inFavour.map((f) => `${f.label}: ${defang(f.text)}`)),
     ...block("What to do", brief.actions),
+    ...block("If you already", (brief.recovery ?? []).map((s) => `${s.when}: ${s.then}`)),
     ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${f.label}: ${f.plain ? f.value : defang(f.value)}`))),
     ...(brief.page?.title ? block("What the page says", [defang(brief.page.title)]) : []),
     ...block("Not checked", brief.notChecked),
