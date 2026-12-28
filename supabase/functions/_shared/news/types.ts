@@ -12,6 +12,47 @@ export type NewsVerdict =
   | "unverified"
   | "cant_tell";
 
+/** What other outlets and fact-checkers say about one claim in the story. */
+export interface ClaimResult {
+  claim: string;
+  rated: { publisher: string; ratingText: string; url: string } | null;
+  /** Outlets whose article says the same. */
+  agree: string[];
+  /** Outlets whose article gives another number, or denies it (then `says` holds their sentence). */
+  differ: Array<{ outlet: string; here?: string; there?: string; says?: string }>;
+}
+
+export interface ReadArticle {
+  outlet: string;
+  url: string;
+  title: string;
+  published: string | null;
+  words: number;
+  /** Mostly the same sentences as the story, so not separate confirmation. */
+  copied: boolean;
+}
+
+export interface ReadFactCheck {
+  publisher: string;
+  url: string;
+  rating: string;
+  /** False when it's about a similar claim, not this one. */
+  exact: boolean;
+  /** Its conclusion, in its own words. */
+  says: string;
+}
+
+/** The full read: the whole story compared with what others published. */
+export interface NewsReading {
+  words: number;
+  articles: ReadArticle[];
+  /** Matching articles that didn't open, or turned out to be about something else. */
+  unread: number;
+  factChecks: ReadFactCheck[];
+  claims: ClaimResult[];
+  quotes: Array<{ quote: string; foundIn: string[] }>;
+}
+
 export interface NewsReport {
   /** Proof that Trustek made this report (see sign.ts). */
   signature?: string;
@@ -30,6 +71,8 @@ export interface NewsReport {
   headline: string;
   factChecks: FactCheck[];
   coverage: Coverage | null;
+  /** What reading the other articles and fact-checks in full showed. */
+  reading?: NewsReading;
   /** Fact-checked images that match an uploaded picture. */
   imageMatches?: ImageMatch[];
   /** "en" or "hi". */

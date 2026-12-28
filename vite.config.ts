@@ -88,12 +88,12 @@ function localScanApi(env: Record<string, string>): Plugin {
           SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET,
           USE_MODEL: env.USE_MODEL,
         },
-        { fetch, store, background: true },
+        { fetch, store, hash, background: true, deep: true },
       ));
     },
     "/api/check-news": async (body) => {
       const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-      return sign(await runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY, GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL }, { fetch, store }));
+      return sign(await runNewsCheck({ url: str(body.url), text: str(body.text), imageHash: str(body.imageHash) }, { FACTCHECK_API_KEY: env.FACTCHECK_API_KEY, GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL }, { fetch, store, deep: true }));
     },
     "/api/check-reviews": async (body) => {
       const str = (v: unknown) => (typeof v === "string" ? v : undefined);

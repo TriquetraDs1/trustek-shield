@@ -7,18 +7,19 @@ import { parseTarget } from "../scan/url.ts";
 import type { FetchLike, ScanDeps, Signal } from "../scan/types.ts";
 import { gemini } from "../gemini.ts";
 import { findCoverage, type Coverage } from "./coverage.ts";
+import { headlineFits, readNews, storySignals } from "./deep.ts";
 import { extractArticle, type Article } from "./extract.ts";
 import { searchFactChecks, type FactCheck } from "./factcheck.ts";
 import { ESTABLISHED_OUTLETS, establishedOutlet, factChecker, satireSite } from "./sources.ts";
 import { semanticMatch, type Embedder } from "./semantic.ts";
-import { checkWorthyClaims, isDevanagari, keywords, sentences } from "./text.ts";
+import { checkWorthyClaims, isDevanagari, keywords, overlap, sentences } from "./text.ts";
 import type { ImageMatch } from "../store.ts";
 import type { NewsEnv, NewsReport, NewsVerdict } from "./types.ts";
 import { writingSignals } from "./writing.ts";
 import { UserError } from "../errors.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.2.0";
+export const NEWS_CHECKER_VERSION = "1.3.0";
 
 export interface NewsInput {
   url?: string;
@@ -32,6 +33,11 @@ export const IMAGE_MATCH_DISTANCE = 10;
 
 /** A fact-check counts as being about this story when enough key words match. */
 const RELEVANT = 0.5;
+
+/** With the full read, this many claims are looked up. Only the main ones decide the verdict. */
+const ALL_CLAIMS = 6;
+/** Without comparing meanings, shared words alone are right only about half the time, so ask for more of them. */
+const RELEVANT_BY_WORDS = 0.75;
 
 const failed = (id: string, label: string, error: unknown): Signal => ({
   id,
@@ -146,6 +152,8 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   const outletInfo = establishedOutlet(domain);
   const satire = satireSite(domain);
 
+  const furtherClaims = deps.deep && article.body.length >= 200 ? checkWorthyClaims(article.title, article.body, ALL_CLAIMS).filter((c) => !claims.includes(c)).slice(0, ALL_CLAIMS - claims.length) : [];
+
   // Fact-checks and wider coverage run in parallel.
   const [factResult, coverageResult] = await Promise.all([
     !claims.length
@@ -219,6 +227,18 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     signals.push({ ...failed("coverage", "Reported elsewhere", coverageResult.error) });
   }
 
+  let reading: NewsReport["reading"];
+  if (deps.deep && (article.body || article.title)) {
+    const further = await Promise.all(furtherClaims.map((claim) => checkFurtherClaim(fetchFn, env, deps, claim, language).catch(() => [])));
+    // Which of the main claims each fact-check is about.
+    const main = claims.map((claim) => factChecks.filter((f) => f.relevance >= RELEVANT && claims.every((c) => overlap(c, f.claim) <= overlap(claim, f.claim))));
+    reading = await readNews(fetchFn, { title: article.title, body: article.body, claims: [...claims, ...furtherClaims] }, coverage, factChecks, [...main, ...further]).catch(() => undefined);
+    if (reading) signals.push(...storySignals(reading, claims.length));
+    if (pageUrl && !headlineFits(article)) {
+      signals.push({ id: "headline-body", category: "content", label: "Headline and story", status: "warning", weight: 15, summary: "The headline names things the story itself hardly mentions. Read the story, not just the headline, before you share it." });
+    }
+  }
+
   if (article.body || article.title) signals.push(...writingSignals(article, now, Boolean(pageUrl)));
 
   // Verdict: published fact-checks first, then the publisher, then coverage.
@@ -272,6 +292,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     headline,
     factChecks,
     coverage,
+    ...(reading ? { reading } : {}),
     imageMatches,
     language,
     signals,
@@ -279,6 +300,14 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     durationMs: Date.now() - started,
     version: NEWS_CHECKER_VERSION,
   };
+}
+
+/** Fact-checks of one of the story's smaller claims. */
+async function checkFurtherClaim(fetchFn: FetchLike, env: NewsEnv, deps: ScanDeps & { embed?: Embedder }, claim: string, language: string): Promise<FactCheck[]> {
+  const found = env.FACTCHECK_API_KEY ? await searchFactChecks(fetchFn, env.FACTCHECK_API_KEY, [claim], language) : [];
+  // Comparing meanings takes processor time, so only the closest one by words is compared.
+  if (deps.embed && language === "en") return semanticMatch(deps.embed, [claim], found.slice(0, 1), deps.store, language);
+  return found.filter((f) => f.relevance >= RELEVANT_BY_WORDS);
 }
 
 /** Up to three short, checkable factual claims from the article (Gemini). */

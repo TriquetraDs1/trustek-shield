@@ -49,7 +49,7 @@ function shared(registry: FetchLike): FetchLike {
   };
 }
 
-interface Pair { before: boolean; after: boolean; gone: boolean }
+interface Pair { before: boolean; after: boolean; gone: boolean; found: string[]; pages: number; seconds: number }
 
 async function main() {
   const old = (await import(pathToFileURL(resolve(beforeFolder, "supabase/functions/_shared/scan/index.ts")).href)) as { runScan: typeof runScan };
@@ -64,8 +64,10 @@ async function main() {
         const fetchFn = shared(registry);
         try {
           const before = await old.runScan(url, {}, { fetch: fetchFn, model: null });
-          const after = await runScan(url, {}, { fetch: fetchFn, model: null });
-          pairs.push({ before: flagged(before.verdict), after: flagged(after.verdict), gone: after.signals.some((s) => (s.id === "page" && s.status === "error") || s.id === "http-status") });
+          const after = await runScan(url, {}, { fetch: fetchFn, model: null, deep: true });
+          pairs.push({ before: flagged(before.verdict), after: flagged(after.verdict), gone: after.signals.some((s) => (s.id === "page" && s.status === "error") || s.id === "http-status"),
+            found: after.signals.filter((s) => (s.weight ?? 0) > 0 && !before.signals.some((b) => b.id === s.id)).map((s) => s.id),
+            pages: after.site?.pages.filter((p) => p.result === "read").length ?? 0, seconds: after.durationMs / 1000 });
         } catch { /* not a usable address */ }
       }
     }));
@@ -81,7 +83,15 @@ async function main() {
   const official = shuffle(rows.filter((r) => /\.(gov|nic|bank)\.in$/.test(r.host))).slice(0, 300).map(home);
 
   const out = ["## Website check, before and after", "", "| Sites | Before | After | Newly flagged | No longer flagged |", "| --- | --- | --- | --- | --- |"];
+  // What only the new version found, and how many of those sites it changed the answer for. No site is named.
+  const news = ["", "| Sites | Finding | Sites with it | Newly flagged with it |", "| --- | --- | --- | --- |"];
   const add = (name: string, pairs: Pair[]) => {
+    for (const id of [...new Set(pairs.flatMap((p) => p.found))]) {
+      const having = pairs.filter((p) => p.found.includes(id));
+      news.push(`| ${name} | ${id} | ${having.length} | ${having.filter((p) => p.after && !p.before).length} |`);
+    }
+    const middle = (pick: (p: Pair) => number) => pairs.map(pick).sort((a, b) => a - b)[Math.floor(pairs.length / 2)] ?? 0;
+    news.push(`| ${name} | typical site: ${middle((p) => p.pages)} more pages read, ${middle((p) => p.seconds).toFixed(1)} s | ${pairs.length} | |`);
     const count = (test: (p: Pair) => boolean) => pairs.filter(test).length;
     out.push(`| ${name} | ${pct(count((p) => p.before), pairs.length)} | ${pct(count((p) => p.after), pairs.length)} | ${count((p) => p.after && !p.before)} | ${count((p) => p.before && !p.after)} |`);
   };
@@ -90,7 +100,7 @@ async function main() {
   add("Scam links already taken down", scams.filter((p) => p.gone));
   add("Random real Indian sites", (await compare(real, 32)).filter((p) => !p.gone));
   add("Indian government and bank sites", (await compare(official, 32)).filter((p) => !p.gone));
-  const md = `${out.join("\n")}\n`;
+  const md = `${[...out, ...news].join("\n")}\n`;
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   process.exit(0);

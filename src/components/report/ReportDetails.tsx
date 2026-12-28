@@ -8,8 +8,18 @@ export function FactsTable({ facts }: { facts: Fact[] }) {
     <dl className="divide-y divide-border border-y border-border">
       {facts.map((f, i) => (
         <div key={`${f.label}-${i}`} className="gap-4 py-2 sm:grid sm:grid-cols-[14rem_1fr]">
-          <dt className="text-muted-foreground">{f.label}</dt>
-          <dd className="min-w-0 [overflow-wrap:anywhere]">{f.value}</dd>
+          <dt className="text-muted-foreground [overflow-wrap:anywhere]">{f.label}</dt>
+          <dd className="min-w-0 [overflow-wrap:anywhere]">
+            {f.value}
+            {f.url && (
+              <>
+                {" "}
+                <a href={f.url} target="_blank" rel="noreferrer noopener" className="text-primary underline underline-offset-4 hover:no-underline">
+                  Read it<span className="sr-only"> at {f.label}</span>
+                </a>
+              </>
+            )}
+          </dd>
         </div>
       ))}
     </dl>
