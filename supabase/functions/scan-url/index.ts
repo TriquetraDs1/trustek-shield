@@ -18,7 +18,7 @@ servePost(async (body, request) => {
       SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET"),
       USE_MODEL: Deno.env.get("USE_MODEL"),
     },
-    { fetch, store, hash: hashValue, background: true, deep: true },
+    { fetch, store, hash: hashValue, background: true, deep: body.quick !== true },
   );
   return json(await signed(report));
 });

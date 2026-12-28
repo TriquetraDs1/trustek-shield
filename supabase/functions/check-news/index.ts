@@ -12,7 +12,7 @@ servePost(async (body, request) => {
   const report = await runNewsCheck(
     { url: str(body.url), text: str(body.text), imageHash: str(body.imageHash)?.toLowerCase() },
     { FACTCHECK_API_KEY: Deno.env.get("FACTCHECK_API_KEY"), GEMINI_API_KEY: Deno.env.get("GEMINI_API_KEY"), GEMINI_MODEL: Deno.env.get("GEMINI_MODEL") },
-    { fetch, store, embed, deep: true },
+    { fetch, store, embed, deep: body.quick !== true },
   );
   return json(await signed(report));
 });
