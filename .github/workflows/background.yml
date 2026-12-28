@@ -54,12 +54,9 @@ jobs:
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
         run: npx tsx scripts/sync/image-hashes.ts --limit 150
-      - name: Watch certificate logs (and registered brands)
+      - name: Watch certificate logs
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
         # crt.sh is often slow; without a limit this step alone used ~23 minutes a run.
         timeout-minutes: 5
-        env:
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          ALERT_FROM_EMAIL: ${{ vars.ALERT_FROM_EMAIL }}
         run: npx tsx scripts/watch/ct-watch.ts --hours 13

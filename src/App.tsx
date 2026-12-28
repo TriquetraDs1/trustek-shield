@@ -19,7 +19,6 @@ const Privacy = lazy(() => import("./pages/info/Privacy"));
 const Terms = lazy(() => import("./pages/info/Terms"));
 const Security = lazy(() => import("./pages/info/Security"));
 const Developers = lazy(() => import("./pages/info/Developers"));
-const Business = lazy(() => import("./pages/info/Business"));
 const Appeal = lazy(() => import("./pages/info/Appeal"));
 const ReportNumber = lazy(() => import("./pages/info/ReportNumber"));
 
@@ -47,7 +46,6 @@ const App = () => (
             <Route path="/terms" element={<Terms />} />
             <Route path="/security" element={<Security />} />
             <Route path="/developers" element={<Developers />} />
-            <Route path="/business" element={<Business />} />
             <Route path="/appeal" element={<Appeal />} />
             <Route path="/report-number" element={<ReportNumber />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
