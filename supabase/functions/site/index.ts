@@ -5,6 +5,7 @@
 //   report-number    { value, category?, note? }    -> { ok }      (scam phone number or UPI ID)
 //   alerts           {}                             -> AlertsPayload
 //   scams            {}                             -> ScamsPayload (what the scam research agents saved)
+//   totals           {}                             -> { totals, updatedAt } or null (what the site agents have scanned)
 //   quick            { domain }                     -> QuickResult (browser extension live warnings)
 //   brand-register   { domain, contact }            -> { record } (DNS TXT record to add)
 //   brand-verify     { domain }                     -> { verified }
@@ -28,6 +29,7 @@ const str = (value: unknown, max: number) => (typeof value === "string" ? value.
 
 let alertsCache: { at: number; body: unknown } | null = null;
 let scamsCache: { at: number; body: unknown } | null = null;
+let totalsCache: { at: number; body: unknown } | null = null;
 let accuracyCache: { at: number; body: unknown } | null = null;
 
 servePost(async (body, request) => {
@@ -90,6 +92,14 @@ servePost(async (body, request) => {
         scamsCache = { at: Date.now(), body: buildScams(await store.scamFindings()) };
       }
       return json(scamsCache.body);
+    }
+    case "totals": {
+      if (await rateLimited(store, `totals:${caller}`, 30)) return json({ error: "Too many requests. Wait a minute." }, 429);
+      if (!totalsCache || Date.now() - totalsCache.at > 10 * 60_000) {
+        const saved = await store.scanTotals();
+        totalsCache = { at: Date.now(), body: saved && { totals: saved.totals, updatedAt: saved.updated_at } };
+      }
+      return json(totalsCache.body);
     }
     case "accuracy": {
       if (await rateLimited(store, `accuracy:${caller}`, 30)) return json({ error: "Too many requests. Wait a minute." }, 429);

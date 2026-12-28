@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DemoVideo } from "@/components/DemoVideo";
+import { ScanTotals } from "@/components/ScanTotals";
 import { FeedbackForm } from "@/components/FeedbackForm";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -124,6 +125,8 @@ export default function Index() {
             </div>
           </section>
         )}
+
+        <ScanTotals />
 
         <section className="container grid gap-x-14 gap-y-12 px-4 pt-14 sm:px-6 lg:grid-cols-[1.6fr_1fr]">
           <div>

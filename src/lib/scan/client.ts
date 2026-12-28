@@ -6,9 +6,10 @@ import type { MessageReport } from "../../../supabase/functions/_shared/message/
 import type { AlertsPayload } from "../../../supabase/functions/_shared/site/alerts.ts";
 import type { ScamItem, ScamsPayload } from "../../../supabase/functions/_shared/site/scams.ts";
 import type { AccuracyPayload } from "../../../supabase/functions/_shared/site/accuracy.ts";
+import type { ScanTotals } from "../../../supabase/functions/_shared/store.ts";
 import type { QuickResult } from "../../../supabase/functions/_shared/site/quick.ts";
 
-export type { ScanReport, NewsReport, ReviewReport, MessageReport, AlertsPayload, ScamItem, ScamsPayload, AccuracyPayload, QuickResult };
+export type { ScanReport, NewsReport, ReviewReport, MessageReport, AlertsPayload, ScamItem, ScamsPayload, AccuracyPayload, QuickResult, ScanTotals };
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -69,6 +70,7 @@ export const sendAppeal = (input: { url: string; contact: string; note?: string 
 export const reportNumber = (input: { value: string; category?: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "report-number", ...input });
 export const getAlerts = () => callFunction<AlertsPayload>("site", { action: "alerts" });
 export const getScams = () => callFunction<ScamsPayload>("site", { action: "scams" });
+export const getScanTotals = () => callFunction<{ totals: ScanTotals; updatedAt: string } | null>("site", { action: "totals" });
 export const getAccuracy = () => callFunction<AccuracyPayload>("site", { action: "accuracy" });
 export const registerBrand = (domain: string, contact: string) => callFunction<{ domain: string; record: string }>("site", { action: "brand-register", domain, contact });
 export const verifyBrand = (domain: string) => callFunction<{ verified: boolean; record?: string }>("site", { action: "brand-verify", domain });
