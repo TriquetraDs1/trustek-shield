@@ -1,4 +1,5 @@
 import { certificateHistorySignal, dnsSignals, domainAgeSignal } from "./checks/domain.ts";
+import { BRANDS } from "./brands.ts";
 import { destinationLookalikeSignal, findLookalike, isOfficial, lookalikeSignal } from "./checks/lookalike.ts";
 import { addressSignal } from "./address-model.ts";
 import { communitySignal } from "./checks/community.ts";
@@ -12,7 +13,7 @@ import { cloakingSignal, connectionSignals, contentSignals, DESKTOP_UA, fetchPag
 import { readSite } from "./deep.ts";
 import { hostingSignal } from "./checks/hosting.ts";
 import { googleSignal } from "./checks/reputation.ts";
-import { structureSignals } from "./checks/structure.ts";
+import { SHORTENERS, structureSignals } from "./checks/structure.ts";
 import { TimeoutError } from "./net.ts";
 import { parseTarget, type ParsedTarget } from "./url.ts";
 import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } from "./types.ts";
@@ -20,7 +21,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.6.0";
+export const SCANNER_VERSION = "1.7.0";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,
@@ -68,8 +69,14 @@ export function connectionFailure(error: unknown): Signal[] {
   return [errorSignal("page", "connection", "Opening the page", error)];
 }
 
-/** Combine signals into a verdict and a 0-100 risk score. */
-export function score(signals: Signal[]): { verdict: Verdict; riskScore: number; headline: string } {
+/** Whether the page itself was never seen: it didn't open, or something else came in its place. */
+export const pageUnseen = (signals: Signal[]) => signals.some((s) => (s.id === "page" || s.id === "page-unread") && s.status === "error");
+
+/**
+ * Combine signals into a verdict and a 0-100 risk score. `owner` finishes "an address that ..." when we know
+ * whose address it is, which is the one case where a page nobody could read can still be called unremarkable.
+ */
+export function score(signals: Signal[], owner: string | null = null): { verdict: Verdict; riskScore: number; headline: string } {
   const counted = signals.filter((s) => s.status === "danger" || s.status === "warning" || s.status === "info");
   // Independent signals add up with diminishing returns, so many small hints never outweigh one hard fact.
   const safeProbability = counted.reduce((p, s) => p * (1 - Math.min(s.weight ?? 0, 100) / 100), 1);
@@ -92,16 +99,17 @@ export function score(signals: Signal[]): { verdict: Verdict; riskScore: number;
   if (dangers.length || riskScore >= 35 || warnings.length >= 3) {
     return { verdict: "suspicious", riskScore: Math.max(riskScore, 35), headline: "Suspicious. Several warning signs found." };
   }
-  // "Couldn't fully check" only when most checks failed, not when one outside service was slow.
+  if (pageUnseen(signals)) {
+    if (owner) return { verdict: "no_red_flags", riskScore, headline: `This is an address that ${owner}, but we couldn't read the page itself.` };
+    return { verdict: "incomplete", riskScore, headline: "We couldn't read this page, so we can't say if it's safe. We only checked its address and background." };
+  }
+  // Otherwise "Couldn't fully check" only when most checks failed, not when one outside service was slow.
   const ran = signals.filter((s) => s.status !== "skipped");
   const failed = ran.filter((s) => s.status === "error").length;
   if (!reputationChecked && !pageReached && (ran.length === 0 || failed / ran.length > 0.4)) {
     return { verdict: "incomplete", riskScore, headline: "Too many checks failed to give a verdict. Treat this link with care and try again in a few minutes." };
   }
   const note = failed ? ` ${failed} check${failed === 1 ? "" : "s"} couldn't run.` : "";
-  if (signals.some((s) => s.id === "page" && s.status === "error")) {
-    return { verdict: "no_red_flags", riskScore, headline: `No red flags in the address, but we couldn't open the page to check it.${note}` };
-  }
   return {
     verdict: "no_red_flags",
     riskScore,
@@ -172,6 +180,18 @@ export function softenForVerifiedOwner(signals: Signal[], hostname: string) {
     signal.status = "info";
     signal.weight = Math.min(signal.weight, 3);
   }
+}
+
+/** Whose address this is, when that is certain. A link that no longer leads anywhere, or a short link, proves nothing. */
+function knownOwner(signals: Signal[], target: ParsedTarget, finalUrl: string | null): string | null {
+  if (signals.some((s) => s.id === "http-status" && /HTTP (404|410)/.test(s.summary))) return null;
+  const owners = [target, ...(finalUrl ? [parseTarget(finalUrl)] : [])].map((t) => {
+    if (t.platform || !t.registrableDomain || SHORTENERS.has(t.registrableDomain)) return null;
+    if (VERIFIED_OWNER.test(`.${t.hostname}`)) return "only a checked Indian government office or bank can get";
+    const brand = BRANDS.find((b) => b.domains.includes(t.registrableDomain!));
+    return brand ? `belongs to ${brand.name}` : null;
+  });
+  return owners.every(Boolean) ? owners[0] : null;
 }
 
 /** Scan one website address and return a full evidence report. */
@@ -270,13 +290,13 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
       }
     }
   }
-  let { verdict, riskScore, headline } = score(signals);
+  let { verdict, riskScore, headline } = score(signals, knownOwner(signals, target, finalUrl));
 
   const model = deps.model === undefined ? MODEL : deps.model;
   let modelResult: ScanReport["model"] = null;
   if (model) {
     const probability = predict(model, features(signals, riskScore));
-    const usedForVerdict = env.USE_MODEL === "1" && verdict === "no_red_flags" && probability >= model.threshold;
+    const usedForVerdict = env.USE_MODEL === "1" && (verdict === "no_red_flags" || (verdict === "incomplete" && pageUnseen(signals))) && probability >= model.threshold;
     if (usedForVerdict) {
       verdict = "suspicious";
       riskScore = Math.max(riskScore, Math.round(probability * 100));
@@ -316,7 +336,7 @@ const SERVICES: Array<[string, string[]]> = [
   ["DNS", ["dns-resolves", "email-setup"]],
   ["Certificate logs", ["certificate-history"]],
   ["Network owner (Team Cymru)", ["hosting"]],
-  ["The website itself", ["page", "https", "http-status", "redirects", "page-content"]],
+  ["The website itself", ["page", "https", "http-status", "redirects", "page-content", "page-unread"]],
   ["Screenshot service", ["visual"]],
 ];
 
@@ -355,10 +375,17 @@ export function summarize(verdict: Verdict, signals: Signal[]): string[] {
     case "no_red_flags":
       return [
         "We didn't find signs of a scam.",
-        reasons.length ? `Worth a look: ${reasons.join(", ")}.` : `${good} checks came back clean.`,
+        pageUnseen(signals) ? "The page itself couldn't be read, so we only checked whose address it is." : reasons.length ? `Worth a look: ${reasons.join(", ")}.` : `${good} checks came back clean.`,
         "No check can prove a site is safe. If a message rushed you here, open the company's site yourself.",
       ];
     default:
+      if (pageUnseen(signals)) {
+        return [
+          "We couldn't read this page, so we can't say if it's safe.",
+          signals.find((s) => s.id === "page-unread")?.summary ?? "The site didn't open for our server.",
+          "If a message sent you this link, don't use it. Open the company's own site or app yourself.",
+        ];
+      }
       return [
         "We couldn't finish enough checks to give a verdict.",
         "Outside services didn't answer in time.",

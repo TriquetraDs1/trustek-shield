@@ -70,7 +70,7 @@ async function see(url: string, kind: string, google: boolean, registry: FetchLi
 function verdict(s: Seen, leaveOut: string[], model: boolean): string {
   const signals = s.signals.filter((x) => !leaveOut.includes(x.id));
   const result = score(signals);
-  if (model && MODEL && result.verdict === "no_red_flags" && predict(MODEL, features(signals, result.riskScore)) >= MODEL.threshold) return "suspicious";
+  if (model && MODEL && !bad(result.verdict) && predict(MODEL, features(signals, result.riskScore)) >= MODEL.threshold) return "suspicious";
   return result.verdict;
 }
 

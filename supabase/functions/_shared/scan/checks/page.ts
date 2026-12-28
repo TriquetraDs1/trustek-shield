@@ -208,6 +208,40 @@ export const asksForSecrets = (html: string) => PASSWORD_FIELD.test(html) || CAR
 /** Shops built on Shopify send customers to shopify.com to sign in. */
 const SHARED_SIGN_IN = new Set(["shopify.com", "myshopify.com"]);
 
+/** Titles of the robot checks and error pages that sites and their protection services send with an ordinary "200 OK". */
+const STAND_IN_TITLE = new RegExp(
+  [
+    "just a moment\\b", "one moment, please", "attention required", "access (to this page (has been|is) )?(denied|blocked)", "request (rejected|blocked|unsuccessful)", "pardon our interruption",
+    "(ddos|bot|robot|human) (protection|check|verification|or human)", "security check(point)?$", "checking your browser", "(are you|verify(ing)? (that )?you('re| are)) (not )?(a )?(human|robot)",
+    "(radware )?captcha( page)?$", "(sorry, )?you have been blocked", "([45]\\d\\d[ :-]*)?(error|error page|forbidden|page not found|not found|service (temporarily )?unavailable|bad gateway|internal server error)$", "(error )?[45]\\d\\d$",
+  ].map((t) => `^${t}`).join("|"),
+  "i",
+);
+/** What those services leave in the code of a page that shows nothing else. */
+const STAND_IN_CODE = /_Incapsula_Resource|window\._cf_chl_opt|captcha-delivery\.com|awsWafCookieDomainList|id\s*=\s*["']px-captcha/i;
+/** A real page this short has little to say, and an article about robot checks is much longer. */
+const STAND_IN_LENGTH = 1500;
+
+/**
+ * Why the page we were sent isn't the one a visitor would see, or null when it is. Many real sites turn away
+ * every automated visitor, and scam sites do it to hide, so what we got says nothing either way.
+ */
+export function unreadReason(page: FetchedPage): string | null {
+  if (isHostWarning(page)) return null;
+  const { status, html } = page;
+  if (status === 404 || status === 410) return `There is no page at this address any more (HTTP ${status}).`;
+  if (status >= 500) return `The site answered with an error instead of its page (HTTP ${status}).`;
+  if (status >= 400) return `The site refused to show our server its page (HTTP ${status}). Some real sites refuse every automated visitor, and some scam sites do it to hide.`;
+  if (html === null || asksForSecrets(html)) return null;
+  const text = visibleText(html);
+  const title = titleOf(html);
+  if (text.length <= STAND_IN_LENGTH && (STAND_IN_TITLE.test(title) || STAND_IN_CODE.test(html))) {
+    return "The site showed our server a robot check or an error instead of its page. Some real sites do this to every automated visitor, and some scam sites do it to hide.";
+  }
+  if (!text && !title && !/<(script|iframe|frame|img|meta[^>]{1,100}refresh)\b/i.test(html)) return "The page is blank.";
+  return null;
+}
+
 /** Where each form that asks for a password, card or code sends it. A newsletter box on the same page doesn't count. */
 function secretFormTargets(html: string, pageUrl: string): string[] {
   const targets: string[] = [];
@@ -261,7 +295,7 @@ export function pageContents(html: string, pageUrl: string): PageContents {
 
 /** What a visitor would read on the page, for the report. Null for errors, files and host warnings. */
 export function pageView(page: FetchedPage, seenAs: PageView["seenAs"]): PageView | null {
-  if (!page.html || page.status >= 400 || isHostWarning(page)) return null;
+  if (!page.html || unreadReason(page) || isHostWarning(page)) return null;
   const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const text = visibleText(page.html);
   if (!title && !text) return null;
@@ -270,10 +304,10 @@ export function pageView(page: FetchedPage, seenAs: PageView["seenAs"]): PageVie
 
 /**
  * The page to judge. Some scam sites answer computers with an error and show the scam only to phones,
- * so when the computer got nothing and the phone got a page, the phone's page is the one to read.
+ * so when only the phone got a real page, the phone's page is the one to read.
  */
 export function pageToRead(desktop: FetchedPage, phone: FetchedPage | null): { page: FetchedPage; seenAs: PageView["seenAs"] } {
-  const phoneOnly = desktop.status >= 400 && !isHostWarning(desktop) && phone?.html && phone.status < 300;
+  const phoneOnly = unreadReason(desktop) && phone?.html && phone.status < 300 && !unreadReason(phone);
   return phoneOnly ? { page: phone, seenAs: "phone" } : { page: desktop, seenAs: "computer" };
 }
 
@@ -310,7 +344,11 @@ export function contentSignals(page: FetchedPage): Signal[] {
     signals.push({ id: "page-content", category: "content", label: "Page content", status: "info", summary: "The page itself couldn't be read, because its host shows a warning instead." });
     return signals;
   }
+  const unread = unreadReason(page);
+  // The error page is still searched for a login form or stolen brand below: some scam pages are sent as errors.
+  if (unread) signals.push({ id: "page-unread", category: "content", label: "Reading the page", status: "error", summary: unread });
   if (!html) {
+    if (unread) return signals;
     signals.push({ id: "page-content", category: "content", label: "Page content", status: "info", summary: `Not a web page (${page.contentType || "unknown type"}), so its content wasn't analysed.` });
     return signals;
   }

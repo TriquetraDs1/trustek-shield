@@ -145,7 +145,8 @@ export function toggleWatch(report: ScanReport): boolean {
   return true;
 }
 
-const SEVERITY: Record<ScanReport["verdict"], number> = { no_red_flags: 0, incomplete: 1, suspicious: 2, dangerous: 3 };
+/** A site that turned our server away once hasn't got worse, so "incomplete" raises no alarm. */
+const SEVERITY: Record<ScanReport["verdict"], number> = { no_red_flags: 0, incomplete: 0, suspicious: 1, dangerous: 2 };
 
 /** Recheck watched sites not checked in the last day (at most a few per visit, to stay inside free limits). */
 export async function recheckWatchlist(max = 3, scan: (url: string) => Promise<ScanReport> = scanUrl): Promise<WatchEntry[]> {
