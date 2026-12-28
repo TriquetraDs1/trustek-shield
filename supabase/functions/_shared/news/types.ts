@@ -55,6 +55,8 @@ export interface NewsReading {
 }
 
 export interface NewsReport {
+  /** Set when the link leads to a front page or section instead of one story. */
+  frontPage?: boolean;
   /** Proof that Trustek made this report (see sign.ts). */
   signature?: string;
   input: { url: string | null; text: string | null };

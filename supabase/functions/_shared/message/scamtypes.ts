@@ -104,6 +104,20 @@ export const SCAM_TYPES: ScamType[] = [
     next: "The page asks for your bank details or a small fee, or makes you forward the message to your contacts.",
   },
   {
+    id: "family-emergency",
+    label: "Fake \"new number\" or family emergency",
+    weight: 80,
+    advice: "Call the person on the number you already have, or ask something only they would know. Send nothing until you have heard their voice.",
+    next: "Each payment is followed by another problem that needs more money.",
+  },
+  {
+    id: "boss",
+    label: "Fake boss or colleague asking for a favour",
+    weight: 80,
+    advice: "Call your boss or colleague on the number you already have before you buy or pay anything. No real employer asks for gift card codes.",
+    next: "Once you send the codes or the payment, they ask for more, and the money can't be taken back.",
+  },
+  {
     id: "tower-rent",
     label: "Fake mobile tower rent offer",
     weight: 78,
