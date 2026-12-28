@@ -18,6 +18,8 @@ jobs:
   backend:
     name: Supabase database and functions
     runs-on: ubuntu-latest
+    outputs:
+      telegram_bot: ${{ steps.telegram.outputs.username }}
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -63,12 +65,12 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL }}
           SHARE_SECRET: ${{ secrets.SHARE_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
           WHATSAPP_PHONE_NUMBER_ID: ${{ vars.WHATSAPP_PHONE_NUMBER_ID }}
           WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
           WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
         run: |
+          source scripts/deploy/telegram-secrets.sh
           args=()
           for name in WEB_RISK_API_KEY SAFE_BROWSING_API_KEY FACTCHECK_API_KEY GEMINI_API_KEY GEMINI_MODEL CRON_SECRET HASH_SALT SCREENSHOT_WORKER_URL SCREENSHOT_WORKER_SECRET ALLOWED_ORIGIN USE_MODEL DAILY_CHECK_LIMIT SITE_URL SHARE_SECRET TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN; do
             value="${!name}"
@@ -79,18 +81,14 @@ jobs:
         if: steps.setup.outputs.ready == 'true'
         run: supabase functions deploy --remote="$PROJECT_REF" --yes
       - name: Connect the Telegram bot
+        id: telegram
         if: steps.setup.outputs.ready == 'true'
+        # A mistyped bot token shouldn't stop the website from deploying.
+        continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-        run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then echo "Telegram bot not set up; skipping."; exit 0; fi
-          curl -sS --fail-with-body "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-            --data-urlencode "url=${SUPABASE_URL%/}/functions/v1/bots/telegram" \
-            --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
-            --data-urlencode 'allowed_updates=["message"]' > /dev/null
-          echo "Telegram webhook set."
+        run: bash scripts/deploy/telegram.sh
 
   examples:
     name: Scam examples
@@ -165,7 +163,7 @@ jobs:
           VITE_DPIIT_NUMBER: ${{ vars.DPIIT_NUMBER }}
           VITE_GRIEVANCE_OFFICER: ${{ vars.GRIEVANCE_OFFICER }}
           VITE_GRIEVANCE_EMAIL: ${{ vars.GRIEVANCE_EMAIL }}
-          VITE_TELEGRAM_BOT: ${{ vars.TELEGRAM_BOT_USERNAME }}
+          VITE_TELEGRAM_BOT: ${{ vars.TELEGRAM_BOT_USERNAME || needs.backend.outputs.telegram_bot }}
           VITE_WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER }}
           VITE_STATUS_PAGE_URL: ${{ vars.STATUS_PAGE_URL }}
           VITE_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
