@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { restStore } from "../../supabase/functions/_shared/store.ts";
+import { realLinks } from "../../scripts/agent/collect.ts";
 import { pullAll, type SyncAnswer } from "../../scripts/sync/fact-checks.ts";
 import { startingAt, watch } from "../../scripts/watch/ct-watch.ts";
 
@@ -37,6 +38,13 @@ describe("pulling new fact-checks", () => {
     expect([...(await store.savedFactChecks(urls))]).toEqual(["https://a.in/1"]);
     expect(asked).toHaveLength(2);
     expect(asked[0]).toContain('"https://a.in/1"');
+  });
+});
+
+describe("the daily agent's real sites", () => {
+  it("scans each address as Chrome lists it and leaves gambling sites out", () => {
+    const links = realLinks(["https://www.example.edu", "https://ariestogel46.com", "https://slot88.example.org"], 8);
+    expect(links.map((l) => [l.url, l.host])).toEqual([["https://www.example.edu", "example.edu"]]);
   });
 });
 

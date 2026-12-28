@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { pageScore, pageWords, pageWordingSignal } from "../../supabase/functions/_shared/scan/page-model.ts";
+import { wordingSignal } from "../../supabase/functions/_shared/scan/checks/page.ts";
 import { runScan } from "../../supabase/functions/_shared/scan/index.ts";
 
 const NOW = new Date("2026-12-23T00:00:00Z");
@@ -27,6 +28,19 @@ describe("page wording model", () => {
     ];
     for (const [title, text] of real) expect(pageWordingSignal(title, text), title).toBeNull();
     expect(pageScore("Verify", "Verify your account")).toBeNull();
+  });
+
+  it("doesn't take other languages, or a web server's own page, for a scam", () => {
+    // Made up, in the style of the real pages the older model flagged.
+    const real = [
+      ["Universidad del Valle", "Universidad del Valle Saltar al contenido principal Inicio Conócenos Oferta educativa Admisiones Noticias Biblioteca Contacto Bienvenidos a la plataforma virtual para estudiantes y docentes. Consulta el calendario escolar y los horarios de atención."],
+      ["Lavka: аквариумы", "Lavka: аквариумы Магазин аквариумов в Санкт-Петербурге: рыбки, растения, корм и оборудование. Доставка по городу. Каталог Новости Контакты О нас Режим работы ежедневно с десяти до восьми"],
+      ["Theater am Markt", "Theater am Markt Zum Inhalt springen Spielplan Karten Abonnement Über uns Kontakt Impressum Datenschutz Unser Spielplan für Januar ist da. Karten gibt es an der Theaterkasse und online."],
+    ];
+    for (const [title, text] of real) expect(pageWordingSignal(title, text), title).toBeNull();
+    const page = (html: string) => ({ hops: [], finalUrl: "https://a.example/", status: 200, contentType: "text/html", html, headers: {} });
+    expect(wordingSignal(page(`<title>Welcome to nginx!</title><p>${SCAM[1]}</p>`))).toBeNull();
+    expect(wordingSignal(page(`<title>${SCAM[0]}</title><p>${SCAM[1]}</p>`))?.id).toBe("page-wording");
   });
 
   const scan = (url: string, registered: string) =>
