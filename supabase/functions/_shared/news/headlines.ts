@@ -5,7 +5,9 @@
  */
 import { registrableDomainOf } from "../scan/url.ts";
 import type { Store } from "../store.ts";
+import { COMMON, FAIRLY_COMMON, VERY_COMMON } from "./common-words.ts";
 import type { CoverageArticle } from "./coverage.ts";
+import { differentPlaces } from "./places.ts";
 import { establishedOutlet } from "./sources.ts";
 
 /** One line of a GDELT article file. */
@@ -87,12 +89,56 @@ export function sameStory(story: string[], headline: string[], from: keyof typeo
   return shared >= 5 || (shared === 4 && share >= 0.45) || (shared === MIN_SHARED && share >= 0.6);
 }
 
-/** Reports of the same story in Trustek's index, or null when the index is empty. */
-export async function searchHeadlines(store: Store, texts: string[], from: keyof typeof COVERED = "anyone"): Promise<{ articles: CoverageArticle[]; since: string } | null> {
+/** How much sharing a word says about two headlines, by how common it is: about the log of 1 in how many have it. */
+const WEIGHTS = new Map<string, number>();
+for (const [words, weight] of [[VERY_COMMON, 4], [COMMON, 5], [FAIRLY_COMMON, 6]] as const) for (const w of words.split(" ")) WEIGHTS.set(w, weight);
+const RARE_WORD = 7.5;
+/** Shared words must add up to this: "police, arrest, man, lakh, fraud" is 21, "Coimbatore, severed, head, lake" is 26. */
+const SAME_EVENT = 24;
+/** Added when both give the same exact figure ("47%", "4.5 kg", "1,331 licences"). Years and round numbers don't count. */
+const SAME_FIGURE = 4;
+/** Taken off for naming different places, and for different sums of money. */
+const OTHER_PLACE = 10;
+const OTHER_SUM = 5;
+
+const UNITS: Record<string, string> = { k: "thousand", thousand: "thousand", हजार: "thousand", lakh: "lakh", lakhs: "lakh", lac: "lakh", लाख: "lakh", crore: "crore", crores: "crore", cr: "crore", करोड़: "crore", million: "million", billion: "billion" };
+const sums = (text: string) =>
+  [...text.normalize("NFC").toLowerCase().matchAll(/(\d[\d,]*(?:\.\d+)?)[\s-]*(k|thousand|lakhs?|lac|crores?|cr|million|billion|हजार|लाख|करोड़)(?![\p{L}\p{M}])/gu)].map((m) => ({ amount: Number(m[1].replace(/,/g, "")), unit: UNITS[m[2]] }));
+
+/** Whether both name sums of money and no two are about the same: "₹6 lakh" and "₹25 lakh". */
+function differentSums(a: string, b: string): boolean {
+  const [x, y] = [sums(a), sums(b)];
+  return x.length > 0 && y.length > 0 && !x.some((p) => y.some((q) => p.unit !== q.unit || Math.abs(p.amount - q.amount) <= Math.max(p.amount, q.amount) * 0.1));
+}
+
+const exactFigures = (text: string) =>
+  (text.match(/(?<![\p{L}\d.,])\d[\d,]*(?:\.\d+)?(?![\d\p{L}])/gu) ?? []).map((n) => n.replace(/[,.]+$/, "").replace(/,/g, "")).filter((n) => /^\d*[1-9]\d*(\.\d+)?$/.test(n) && n.length >= 2 && !/^(19|20)\d\d$|^\d0+$/.test(n));
+
+/**
+ * Whether two headlines that share words are about one event, not one kind of event: "Man duped of ₹6 lakh in
+ * Ludhiana" and "Man duped of ₹25 lakh in Pune" share most of their words.
+ */
+export function sameEvent(a: string, b: string): boolean {
+  const other = new Set(headlineWords(b));
+  const shared = headlineWords(a).filter((w) => other.has(w)).reduce((sum, w) => sum + (WEIGHTS.get(w) ?? RARE_WORD), 0);
+  const figures = exactFigures(b);
+  const sameFigure = exactFigures(a).some((n) => figures.includes(n));
+  return shared + (sameFigure ? SAME_FIGURE : 0) - (differentPlaces(a, b) ? OTHER_PLACE : 0) - (differentSums(a, b) ? OTHER_SUM : 0) >= SAME_EVENT;
+}
+
+/** Fewest words a headline must share with the article's own title. Its other sentences often mention older stories. */
+const SHARED_WITH_TITLE = 2;
+
+/** Reports of the same story in Trustek's index, or null when the index is empty. `title` is the article's, when there is one. */
+export async function searchHeadlines(store: Store, texts: string[], from: keyof typeof COVERED = "anyone", title: string | null = null): Promise<{ articles: CoverageArticle[]; since: string } | null> {
   const range = await store.headlineRange();
   if (!range) return null;
-  const queries = texts.map(headlineWords).filter((words) => words.length >= 4).slice(0, 3);
-  const found = await Promise.all(queries.map(async (words) => (await store.matchHeadlines(words, MIN_SHARED)).filter((row) => sameStory(words, row.words, from))));
+  const queries = texts.map((text) => ({ text, words: headlineWords(text) })).filter(({ words }) => words.length >= 4).slice(0, 3);
+  const own = title ? headlineWords(title) : null;
+  const found = await Promise.all(queries.map(async ({ text, words }) =>
+    (await store.matchHeadlines(words, MIN_SHARED)).filter(
+      (row) => sameStory(words, row.words, from) && sameEvent(text, row.title) && (!own || own.filter((w) => row.words.includes(w)).length >= SHARED_WITH_TITLE),
+    )));
   const byUrl = new Map(found.flat().map((row) => [row.url, row]));
   return {
     since: range.oldest,

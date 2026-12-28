@@ -504,7 +504,104 @@ const tower: Rule = (f) => {
   return null;
 };
 
+/** Asks for money to be sent, in words. "Paid" and "sent" report a payment, so they don't count. */
+const SEND_MONEY = [
+  /\b(send|transfer|wire|lend|pay|deposit|gpay|google pay|phone ?pe|paytm|arrange|loan)\b.{0,50}(₹|£|\$|€|\brs\b|\binr\b|\brupees?\b|\bmoney\b|\bamount\b|\bcash\b|\bfunds?\b|\bpayment\b|\d{3}|\bbill\b|\blakhs?\b)/,
+  /\b(need|want|require|chahiye|chaiye)\b.{0,30}(₹|£|\$|\brs\b|\brupees?\b|\bmoney\b|\bcash\b|\bpaise\b|\d{4})/,
+  /(₹|\brs\b|\bpaise\b|\bpaisa\b|\d{3}).{0,40}\b(bhej\w*|daal\w*|dal (do|dijiye|de)|de do|dedo|transfer|chahiye|chaiye|send|gpay|kar do|kardo|kar dijiye)\b/,
+  /(पैसे|पैसा|रुपये|रुपए|₹|\d{3}).{0,40}(भेज|डाल|चाहिए|ट्रांसफर|दे दो|कर दो)/,
+  /\b(make|process|complete|clear|release)\b.{0,25}\b(payment|transfer|wire)\b/,
+  /\b(pay|paying|settle|settling)\b.{0,20}\b(invoice|bill|someone|rent)\b/,
+];
+/** Says why you can't hear their voice or call the number you know. */
+const CANT_TALK = [
+  /\b(in|into|stuck in|attending) (a |an |the )?(\w+ ){0,3}(meeting|conference|call|seminar)\b|\bmeeting (mein|me|main) (hu|hoon|hun|busy)\b/,
+  /\b(can'?t|cannot|can not|unable to|won'?t be able to|not able to) (\w+ )?(talk|speak|call|take|receive|pick|answer)\b|\b(don'?t|do not|no) (calls?|phone)\b|\bcall (mat|nahi) (kar\w*|kr\w*)\b/,
+  /\bonly (have )?access to (my )?(e?-?mail|text\w*|whats ?app)\b|\b(reply|respond) (by|via|through) (e-?mail|text)\b/,
+  /\b(mic|microphone|speaker)\b.{0,20}\b(broken|not working|damaged|kharab)\b/,
+  /(मीटिंग में|कॉल मत|बात नहीं कर)/,
+];
+const GIFT_CARDS = /\b(gift ?(cards?|vouchers?)|e-?gift|(amazon|google play|apple|itunes|steam|flipkart) (pay )?(cards?|vouchers?))\b|गिफ्ट (कार्ड|वाउचर)/;
+
+/** A message in the name of your boss, principal or a colleague, usually from a number you don't know. */
+const boss: Rule = (f) => {
+  const role = has(
+    f,
+    /\b(this is|i am|i'm|it'?s|main|mai)\b.{0,30}\b(ceo|cfo|md|managing director|director|chairman|chairperson|principal|dean|vice chancellor|founder|manager|boss|hod|collector|commissioner|secretary)\b/,
+    /\b(regards|thanks|sent by|from)\W{1,3}[\w .]{0,30}\b(ceo|cfo|md|managing director|director|chairman|principal|dean|founder)\b/,
+    /(मैं|मै) .{0,25}(सीईओ|एमडी|डायरेक्टर|प्रिंसिपल|मैनेजर)/,
+  );
+  const errand = has(
+    f,
+    /\b(are|r) (you|u) (\w+ )?(available|free|busy|at (your|the) desk|in the office)\b|\b(got|have) a (minute|moment|sec\w*)\b|\b(discreet|special|personal|quick|small) (request|favou?r)\b|\bi have a request\b|\b(quick|urgent|small|important) (task|favou?r|errand|request)\b|\b(task|favou?r|errand|something)\b.{0,30}\b(for me|handle|discreetly|asap|urgently)\b|\b(ek|chhota sa) (zaruri )?kaam\b/,
+    /एक (जरूरी )?काम/,
+  );
+  const secret = has(f, /\b(confidential\w*|discreet\w*|(keep|stay|remain)\w* (this |it )?(\w+ )?(between us|secret|private|to yourself)|surprise|don'?t (tell|inform|discuss|mention)|kisi ko (mat|na))\b/, /(किसी को मत|गोपनीय)/);
+  const cantTalk = has(f, ...CANT_TALK);
+  const reimburse = has(f, /\b(reimburse\w*|pay (you|u) back|refund you|will (return|give) (it|you)|by (end of day|eod|evening)|shaam (tak|ko)|baad mein de)\b/);
+  const buysCards = GIFT_CARDS.test(f.words) && has(f, /\b(buy|get|purchase|pick up|arrange|need|kharid\w*|le (lo|aao)|order|procure)\b/, /(खरीद|ले लो|चाहिए)/);
+  const sendsCodes = buysCards && has(f, /\b(scratch\w*|codes?|e-?codes?|claim codes?|photos?|pictures?|pics?|back of)\b/, /(कोड|फोटो)/);
+  if (sendsCodes && !f.realLinks.length) return { strength: "strong", reasons: ["asks you to buy gift cards and send the codes. A code is as good as cash and can't be taken back"] };
+  if (buysCards && (role || cantTalk || errand || secret || has(f, /\bi('m| am) (very |a bit |quite )?(busy|tied up|occupied)\b/))) {
+    return { strength: "strong", reasons: found("asks you to buy gift cards as a favour", cantTalk && "gives a reason you can't call") };
+  }
+  const money = has(f, ...SEND_MONEY);
+  if (money && role && (cantTalk || secret || f.upiId || (f.urgent && has(f, /\b(new|personal|my other) (number|no)\b/)))) {
+    return { strength: "strong", reasons: found("claims to be your boss or someone in charge", "asks for money", cantTalk && "gives a reason you can't call", secret && "tells you to keep it quiet") };
+  }
+  if (money && cantTalk && (secret || (errand && f.urgent))) return { strength: "strong", reasons: found("asks for an urgent payment", "gives a reason you can't call", secret && "tells you to keep it quiet") };
+  // The opening line, before the ask.
+  if (errand && !money && (role ? cantTalk || secret : (cantTalk || secret) && has(f, /\b(request|task|favou?r|errand|discreet\w*|confidential\w*)\b/))) {
+    return { strength: "weak", reasons: ["claims to be someone in charge and wants a favour before you can call them"] };
+  }
+  return null;
+};
+
+/** "Hi Mum, this is my new number", and accidents, arrests and lost wallets that need money at once. */
+const family: Rule = (f) => {
+  const relative = has(
+    f,
+    /\b(mum|mom|mummy|mumma|mama|dad|daddy|papa|pappa|maa|mommy|beta|bhaiya|bhai|didi|uncle|aunty|chacha|mausi|nana|nani|grandma|grandpa)\b/,
+    /\b(your|aap ?k[aei]|tumhar[aei]) (son|daughter|brother|sister|father|mother|husband|wife|nephew|grandson|child|beta|bet[ei]|bhai|behen|papa|pati|patni)\b/,
+    /(मम्मी|पापा|माँ|मां|बेटा|बेटी|बेटे|भैया|भाई|दीदी|चाचा|अंकल)/,
+  );
+  const newPhone = has(
+    f,
+    /\b(new|temporary|different|another|friend'?s|friend s|someone else'?s|colleague'?s|naya|dost ka|dusr[ae]|kisi aur k[ae]) (\w+ )?(number|phone|mobile|sim|no)\b/,
+    /\b(phone|mobile|sim)\b.{0,35}\b(broke\w*|fallen|lost|stolen|damaged|dropped|cracked|smashed|repair|dead|fell|kho ga\w*|toot\w*|tut ga\w*|kharab|chori|gir ga\w*|band ho)\b|\b(broke|broken|lost|dropped|cracked|smashed|damaged) (my|mine) ?(phone|mobile|sim|and|,|\.|$)|\bsmashed mine\b|\b(changed|change kar\w*) (my )?number\b/,
+    /(नया नंबर|नए नंबर|दोस्त के (फोन|नंबर)|(फोन|मोबाइल).{0,15}(खो|टूट|खराब|चोरी|गिर))/,
+  );
+  const trouble = has(
+    f,
+    /\b(accident|hospital\w*|icu|operation|surgery|ambulance|emergency|kidnap\w*|jail|police station|thana|lock ?up|arrest\w*|bail|stranded|stuck (in|at|here)|mugged|robbed|(wallet|purse|bag|cards?) .{0,15}(stolen|lost|chori|kho))\b/,
+    /\b(big|serious|deep|in) (trouble|problem)\b|\b(badi )?(musibat|mushkil|pareshani)\b|\bpolice (ne )?pakad\w*/,
+    /(एक्सीडेंट|दुर्घटना|अस्पताल|हॉस्पिटल|आईसीयू|ऑपरेशन|इमरजेंसी|पुलिस|थाने|जेल|अपहरण|गिरफ्तार|मुसीबत)/,
+  );
+  const money = has(f, ...SEND_MONEY);
+  const hush = has(f, /\b(don'?t|do not) (tell|inform|call|worry)\b.{0,25}\b(mum|mom|mummy|dad|papa|anyone|family|home|ghar)\b|\b(papa|mummy|ghar|kisi) (ko )?(mein )?(mat|nahi|na) bata\w*/, /(मत|न) बता/);
+  const cantTalk = has(f, ...CANT_TALK);
+  if (money && has(f, /\b(my|mera) (bank |upi )?(account|app|card|gpay)\b.{0,25}\b(blocked|frozen|locked|not working|down|band)\b/) && has(f, /\b(give|return|pay|send) (it |you |u )?(\w+ )?(back|cash|tonight|tomorrow|later)\b|\bwapas\b/)) {
+    return { strength: "weak", reasons: ["says their own account is blocked and asks you to pay for them"] };
+  }
+  if (!relative && !newPhone) return null;
+  if (relative && has(f, /\b(your|aap ?k[aei]|tumhar[aei]) (son|daughter|brother|sister|husband|wife|nephew|grandson|child|beta|bet[ei]|bhai|behen|pati|patni)\b/, /(आपका|आपके|आपकी|तुम्हारा|तुम्हारे) (बेटा|बेटे|बेटी|भाई|पति)/) && trouble && money) {
+    return { strength: "strong", reasons: ["says someone in your family is hurt or arrested and asks for money before you can check"] };
+  }
+  if (newPhone && money && (relative || trouble || f.urgent || f.upiId)) return { strength: "strong", reasons: found("claims to be someone you know, on a number you don't know", "asks for money", trouble && "tells of an emergency") };
+  if (relative && trouble && money && (f.upiId || f.mobile || hush || cantTalk)) return { strength: "strong", reasons: found("tells of an emergency and asks for money at once", (f.upiId || f.mobile) && "wants it sent to a number or UPI ID you may not know", (hush || cantTalk) && "gives a reason not to check with anyone") };
+  if (relative && trouble && money && f.urgent) return { strength: "weak", reasons: ["tells of an emergency and asks for money at once"] };
+  // "Hi Mum, I broke my phone, message me on this number": the opening line. Real relatives write this too.
+  const excuse = has(f, /\b(broke\w*|lost|dropped|fallen|damaged|stolen|repair|smashed|cracked|kho ga\w*|toot\w*|kharab)\b/, /(खो|टूट|खराब|चोरी)/) || has(f, /\b(delete|remove|don'?t use)\b.{0,20}\bold (number|one)\b/);
+  const onIt = has(f, /\b(new|this|different|temporary|friend\w*'?s?|someone else'?s|naya|ye|is) (old )?(number|one|phone)\b/, /(नया नंबर|इस नंबर|दोस्त के)/);
+  if (relative && newPhone && excuse && onIt) {
+    return { strength: "weak", reasons: ["claims to be family on a new number, which is how a common money scam starts"] };
+  }
+  return null;
+};
+
 export const RULES: Record<string, Rule> = {
+  boss,
+  "family-emergency": family,
   "kyc-update": kyc,
   "electricity-bill": electricity,
   parcel,

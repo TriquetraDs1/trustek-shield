@@ -68,6 +68,15 @@ const authorName = (author: JsonLdArticle["author"]): string | null => {
   return names.length ? names.join(", ") : null;
 };
 
+const SECTION = /^(news|latest(-news)?|top-(news|stories)|india|national|world|international|states?|cities|city|business|economy|markets?|sports?|cricket|entertainment|bollywood|movies|technology|tech|science|health|education|lifestyle|politics|elections?|opinion|videos?|photos?|hindi|english|trending|viral|[a-z]+-news)$/i;
+
+/** Whether a page is a site's front page or a section ("/news/national/"), which lists many stories and tells none. */
+export function isFrontPage(article: Article, pageUrl: string): boolean {
+  const parts = new URL(pageUrl).pathname.split("/").filter(Boolean);
+  if (!parts.length || /^(index|home)(\.\w+)?$/i.test(parts[parts.length - 1])) return true;
+  return !article.published && parts.every((part) => SECTION.test(part));
+}
+
 /** A headline of another story placed between the paragraphs: Most Words Capitalised, and no full stop. */
 function otherHeadline(paragraph: string): boolean {
   if (paragraph.length > 250 || /[.!?।"”’')…]$/.test(paragraph)) return false;
