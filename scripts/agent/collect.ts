@@ -101,22 +101,22 @@ async function scamLinks(realHosts: Set<string>, known: (hosts: string[]) => Pro
 }
 
 /** Popular real sites, a quarter of them on free hosting, where false alarms are most likely. */
-function realLinks(hosts: string[]): Link[] {
+export function realLinks(hosts: string[], count = REAL): Link[] {
   const own: Link[] = [];
   const hosted: Link[] = [];
-  const wantHosted = Math.round(REAL / 4);
+  const wantHosted = Math.round(count / 4);
   for (const host of shuffle(hosts)) {
-    if (own.length >= REAL - wantHosted && hosted.length >= wantHosted) break;
+    if (own.length >= count - wantHosted && hosted.length >= wantHosted) break;
     const link = toLink(host, "agent: Chrome top sites");
     if (!link || !inShard(link.host)) continue;
     const list = link.target.platform ? hosted : own;
-    if (list.length < (link.target.platform ? wantHosted : REAL - wantHosted)) list.push(link);
+    if (list.length < (link.target.platform ? wantHosted : count - wantHosted)) list.push(link);
   }
   return [...own, ...hosted];
 }
 
 /** Many links share a domain, so ask each registry only once. crt.sh is too slow to use in bulk. */
-function sharedFetch(): FetchLike {
+export function sharedFetch(): FetchLike {
   const answers = new Map<string, Promise<{ status: number; body: string }>>();
   return async (url, init) => {
     if (url.startsWith("https://crt.sh/")) throw new TypeError("not used in bulk scans");
