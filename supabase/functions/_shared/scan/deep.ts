@@ -1,6 +1,6 @@
 import { parsePhone, extractUpiIds } from "../message/identifiers.ts";
 import { BRANDS } from "./brands.ts";
-import { asksForSecrets, contentSignals, decodeEntities, fetchPage, giveawaySignal, phishingKitSignal, secretsAsked, shorten, titleOf, visibleText, type FetchedPage } from "./checks/page.ts";
+import { asksForSecrets, contentSignals, decodeEntities, fetchPage, giveawaySignal, phishingKitSignal, secretsAsked, shorten, titleOf, unreadReason, visibleText, type FetchedPage } from "./checks/page.ts";
 import { isOfficial } from "./checks/lookalike.ts";
 import { companyNumbers } from "./company.ts";
 import { parseTarget, redactUrl, registrableDomainOf, type ParsedTarget } from "./url.ts";
@@ -233,7 +233,7 @@ async function reportedContacts(reading: SiteReading, deps: ScanDeps): Promise<S
 
 /** Read the rest of the site, given the page that was already opened. */
 export async function readSite(first: FetchedPage, userAgent: string, deps: ScanDeps, now: Date): Promise<{ site: SiteReading; signals: Signal[] } | null> {
-  if (!first.html || first.status >= 400) return null;
+  if (!first.html || unreadReason(first)) return null;
   const target = parseTarget(first.finalUrl);
   const official = isOfficial(target.registrableDomain) && !target.platform;
   const own = sameSite(target);
@@ -253,6 +253,7 @@ export async function readSite(first: FetchedPage, userAgent: string, deps: Scan
     // A page that sends visitors to another site isn't part of this one.
     if (!page || !own(new URL(page.finalUrl)) || (page.status >= 400 && page.status !== 404 && page.status !== 410)) return { ...base, result: "no_answer" as const };
     if (page.status >= 400) return { ...base, result: "missing" as const };
+    if (unreadReason(page)) return { ...base, result: "no_answer" as const };
     const text = visibleText(page.html ?? "");
     read.push({ link, page, text });
     return { ...base, result: "read" as const, title: shorten(titleOf(page.html), 100), words: text ? text.split(" ").length : 0, asksFor: secretsAsked(page.html ?? "") };

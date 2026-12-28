@@ -83,7 +83,7 @@ export async function scanSite(site: Candidate, fetchFn: FetchLike, registry: Fe
     if (age) {
       signals = [...signals, age];
       softenForEstablishedDomain(signals, false, new Date());
-      ({ verdict, riskScore } = score(signals));
+      ({ verdict, riskScore } = score([...signals, ...report.signals.filter((s) => s.id === "page-unread")]));
     }
   }
   const httpStatus = Number(report.signals.find((s) => s.id === "http-status")?.summary.match(/HTTP (\d+)/)?.[1] ?? 200);

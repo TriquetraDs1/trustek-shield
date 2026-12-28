@@ -13,7 +13,8 @@ const rate = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : nu
 
 /** Public accuracy numbers from the nightly test against fresh phishing links and real sites. */
 export function computeAccuracy(samples: NightlyResult[], days: number): AccuracyPayload {
-  const usable = samples.filter((s) => s.verdict !== "error" && s.verdict !== "incomplete");
+  // A scam page we couldn't read still counts as one we didn't catch.
+  const usable = samples.filter((s) => s.verdict !== "error");
   const phish = usable.filter((s) => s.label === "phishing");
   const real = usable.filter((s) => s.label === "benign");
   const weeks = new Map<string, NightlyResult[]>();

@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { isWatched, toggleWatch, type ScanReport } from "@/lib/scan/client";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
 import { AdvisoryLine, HelpBox, ServicesLine, ShareBar } from "@/components/report/ReportExtras";
 import { StatusWord } from "@/components/report/StatusWord";
 import { websiteBrief } from "@/lib/report/brief";
-import { fullLabel, TONE_BAND, VERDICT_STYLES } from "@/lib/report/verdict";
+import { fullLabel, VERDICT_STYLES } from "@/lib/report/verdict";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
-import type { Signal, SignalStatus, Verdict } from "../../../supabase/functions/_shared/scan/types.ts";
+import type { Signal, SignalStatus } from "../../../supabase/functions/_shared/scan/types.ts";
 
 const CATEGORY_LABELS: Record<Signal["category"], string> = {
   reputation: "Threat lists",
@@ -65,18 +64,6 @@ export function SignalRow({ signal }: { signal: Signal }) {
         )}
       </div>
     </li>
-  );
-}
-
-export function VerdictBanner({ verdict, riskScore, headline, compact = false }: { verdict: Verdict; riskScore: number; headline: string; compact?: boolean }) {
-  const style = VERDICT_STYLES[verdict];
-  return (
-    <div className={cn("rounded", TONE_BAND[style.tone], compact ? "px-4 py-3" : "p-5 sm:p-6")}>
-      <p className={cn("font-display font-extrabold", compact ? "text-xl" : "text-3xl")}>{style.label}</p>
-      {style.caveat && <p className="font-bold">{style.caveat}</p>}
-      <p>{headline}</p>
-      {(style.tone === "danger" || style.tone === "warn") && <p>Risk score: {riskScore} out of 100</p>}
-    </div>
   );
 }
 

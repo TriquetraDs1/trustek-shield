@@ -10,12 +10,13 @@ import { claimSignal, scamBackground } from "./background.ts";
 import { namedOrganisation, ownsHost } from "./claimed.ts";
 import { exampleSignal } from "./examples.ts";
 import { readFacts } from "./facts.ts";
+import { inEnglish, partlyRead } from "./regional.ts";
 import { matchScams, scamTypeSignal } from "./scamtypes.ts";
 import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
 
 export type { MessageReport, MessageKind } from "./types.ts";
 
-export const MESSAGE_CHECKER_VERSION = "2.4.0";
+export const MESSAGE_CHECKER_VERSION = "2.5.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {
@@ -46,6 +47,8 @@ export function scoreMessage(signals: Signal[], links: LinkResult[]): { verdict:
   const strongDanger = signals.some((s) => s.status === "danger" && (s.weight ?? 0) >= 60);
   if (worstLink === "dangerous" || riskScore >= 75 || (strongDanger && riskScore >= 60)) return { verdict: "dangerous", riskScore: Math.max(riskScore, 75) };
   if (worstLink === "suspicious" || riskScore >= 30 || signals.some((s) => s.status === "danger")) return { verdict: "suspicious", riskScore: Math.max(riskScore, 35) };
+  // Nothing was found, but its language can't be read in full, or the page behind its link was never seen.
+  if (links.some((l) => l.verdict === "incomplete") || signals.some((s) => s.id === "language")) return { verdict: "incomplete", riskScore };
   return { verdict: "no_red_flags", riskScore };
 }
 
@@ -53,7 +56,7 @@ const HEADLINES: Record<Verdict, string> = {
   dangerous: "Very likely a scam. Don't reply, click, call back or pay.",
   suspicious: "Suspicious. This has warning signs of a scam.",
   no_red_flags: "No red flags found. This is not a guarantee.",
-  incomplete: "Couldn't check this.",
+  incomplete: "We couldn't check everything in this, so we can't say if it's safe.",
 };
 
 function summaryLines(verdict: Verdict, signals: Signal[]): string[] {
@@ -68,6 +71,13 @@ function summaryLines(verdict: Verdict, signals: Signal[]): string[] {
       verdict === "dangerous" ? "This is very likely a scam." : "This has warning signs of a scam.",
       `Main reasons: ${reasons.join(", ") || "a link in it is unsafe"}.`,
       advice ?? "Don't share OTPs, PINs or card details, and don't pay. Lost money? Call 1930 at once.",
+    ];
+  }
+  if (verdict === "incomplete") {
+    return [
+      "We couldn't check everything in this, so we can't say if it's safe.",
+      signals.find((s) => s.id === "link-unread" || s.id === "language")?.summary ?? "A link in it couldn't be checked.",
+      "If someone is rushing you, stop and call the company on a number you already know. Never share an OTP or PIN.",
     ];
   }
   return [
@@ -135,10 +145,34 @@ async function checkLinks(urls: string[], env: ScanEnv, deps: MessageDeps): Prom
   return results.filter((r): r is LinkResult => r !== null);
 }
 
-function textSignals(text: string): { signals: Signal[]; types: string[] } {
+/** A payment code sent as a way to be paid. The code itself often says so, in the note its maker wrote. */
+function paymentCodeSignal(text: string, words: string): Signal | null {
+  const code = text.match(/upi:\/\/pay\S*/i)?.[0];
+  if (!code) return null;
+  const note = code.replace(/%20|\+/g, " ").toLowerCase();
+  if (!/\b(receive|refund|prize|won|winner|lottery|you will get|money will come)\b/.test(`${words} ${note}`)) return null;
+  return { id: "payment-code", category: "content", label: "Payment code sent as a way to receive money", status: "danger", weight: 75, summary: "Scanning this UPI code and entering your PIN sends money out of your account. A UPI code is never needed to receive money." };
+}
+
+function languageSignal(text: string): Signal | null {
+  const language = partlyRead(text);
+  if (!language) return null;
+  const { name, known } = language;
+  return {
+    id: "language",
+    category: "content",
+    label: "Reading the message",
+    status: "error",
+    summary: known ? `We only know the common scam words in ${name}, so we could have missed something in this message.` : `We can't read ${name} yet, so we only checked the links and numbers in this message.`,
+  };
+}
+
+function textSignals(original: string): { signals: Signal[]; types: string[] } {
+  const text = inEnglish(original);
   const facts = readFacts(text);
   const matches = matchScams(text, facts);
   const signals: Signal[] = matches.slice(0, 2).map(scamTypeSignal);
+  for (const extra of [paymentCodeSignal(text, facts.words), languageSignal(original)]) if (extra) signals.push(extra);
   const job = jobScamSignal(text);
   if (job && !matches.some((m) => m.type.id === "job-task")) signals.push(job);
   if (facts.callForwarding) {
@@ -209,6 +243,10 @@ async function finish(deps: MessageDeps, kind: MessageKind, started: number, now
         ...(link.advisory ? { advisory: link.advisory } : {}),
       });
     }
+  }
+  const unread = links.find((l) => l.verdict === "incomplete");
+  if (unread) {
+    signals.push({ id: "link-unread", category: "address", label: "Link we couldn't check", status: "error", summary: `We couldn't read the page behind ${unread.report?.hostname ?? unread.url}, so we don't know what it does.` });
   }
   const background = await scamBackground(deps.store, types).catch(() => undefined);
   const organisation = namedOrganisation(text);

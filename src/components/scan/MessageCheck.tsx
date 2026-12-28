@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { checkMessage, saveActivity, type MessageReport } from "@/lib/scan/client";
-import { readImageText } from "@/lib/scan/ocr";
+import { readImageText, type ImageLanguage } from "@/lib/scan/ocr";
 import { readQrCode } from "@/lib/scan/qr";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
 import { messageBrief } from "@/lib/report/brief";
@@ -15,6 +15,7 @@ import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
 import { SectionTitle } from "@/components/report/SectionTitle";
 import { Working } from "@/components/ui/working";
 import { fullLabel, TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
+import { ImageLanguagePicker } from "./ImageLanguagePicker";
 import { ScanReportView, SignalRow } from "./ScanReportView";
 import { ReportNumberForm } from "./ReportNumberForm";
 
@@ -139,14 +140,15 @@ export function MessageCheck() {
   const [emailText, setEmailText] = useState("");
   const [value, setValue] = useState("");
   const [ocr, setOcr] = useState<number | null>(null);
+  const [language, setLanguage] = useState<ImageLanguage>("eng+hin");
 
   const onImage = async (file: File | undefined) => {
     if (!file?.type.startsWith("image/")) return;
     message.setError(null);
     setOcr(0);
     try {
-      const [read, qr] = await Promise.all([readImageText(file, setOcr), readQrCode(file).catch(() => null)]);
-      const combined = [read.trim(), qr?.url, qr?.upi ? `upi://pay?pa=${qr.upi.payee}` : null].filter(Boolean).join("\n");
+      const [read, qr] = await Promise.all([readImageText(file, setOcr, language), readQrCode(file).catch(() => null)]);
+      const combined = [qr?.raw, read.trim()].filter(Boolean).join("\n");
       setText(combined);
       if (combined.length >= 3) await message.run("message", combined);
       else message.setError("Couldn't find any text in that picture. Type or paste the message instead.");
@@ -183,6 +185,7 @@ export function MessageCheck() {
             </Label>
             <input id="msg-image" type="file" accept="image/*" className="sr-only" onChange={(e) => void onImage(e.target.files?.[0])} />
           </div>
+          <ImageLanguagePicker id="msg-language" value={language} onChange={setLanguage} disabled={ocr !== null} />
           <p className="text-sm text-muted-foreground">Screenshots are read on your device. The message isn't stored.</p>
         </form>
         {message.loading && <Working>Reading it and checking every link and number inside…</Working>}
