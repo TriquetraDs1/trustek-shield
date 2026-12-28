@@ -7,6 +7,7 @@ import type { ScanDeps, ScanEnv, Signal, Verdict, ScanReport } from "../scan/typ
 import { emailHeaderSignals, parseEmail } from "./email.ts";
 import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, phoneSignals, UPI_HANDLES, upiSignals, type PhoneInfo } from "./identifiers.ts";
 import { claimSignal, scamBackground } from "./background.ts";
+import { namedOrganisation, ownsHost } from "./claimed.ts";
 import { exampleSignal } from "./examples.ts";
 import { readFacts } from "./facts.ts";
 import { matchScams, scamTypeSignal } from "./scamtypes.ts";
@@ -14,7 +15,7 @@ import type { LinkResult, MessageKind, MessageReport } from "./types.ts";
 
 export type { MessageReport, MessageKind } from "./types.ts";
 
-export const MESSAGE_CHECKER_VERSION = "2.2.0";
+export const MESSAGE_CHECKER_VERSION = "2.3.0";
 const MAX_LINKS = 3;
 
 export interface MessageDeps extends ScanDeps {
@@ -196,7 +197,7 @@ function linkReasons(link: LinkResult): string {
   return reasons.length ? ` ${reasons.join(" ")}` : "";
 }
 
-async function finish(deps: MessageDeps, kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[]): Promise<MessageReport> {
+async function finish(deps: MessageDeps, kind: MessageKind, started: number, now: Date, signals: Signal[], links: LinkResult[], identifiers: MessageReport["identifiers"], types: string[], text = ""): Promise<MessageReport> {
   const { verdict, riskScore } = scoreMessage(signals, links);
   for (const link of links) {
     if (link.verdict === "dangerous" || link.verdict === "suspicious") {
@@ -212,6 +213,12 @@ async function finish(deps: MessageDeps, kind: MessageKind, started: number, now
     }
   }
   const background = await scamBackground(deps.store, types).catch(() => undefined);
+  const organisation = namedOrganisation(text);
+  const names = organisation && {
+    name: organisation.name,
+    sites: organisation.sites,
+    linksMatch: links.length ? links.every((link) => ownsHost(organisation, new URL(link.report?.finalUrl ?? link.url).hostname)) : null,
+  };
   return {
     kind,
     verdict,
@@ -223,6 +230,7 @@ async function finish(deps: MessageDeps, kind: MessageKind, started: number, now
     links,
     identifiers,
     ...(background ? { background } : {}),
+    ...(names ? { names } : {}),
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,
     version: MESSAGE_CHECKER_VERSION,
@@ -238,7 +246,7 @@ export async function runMessageCheck(text: string, env: ScanEnv, deps: MessageD
   const { signals, types } = await wordingSignals(clean, deps);
   const ids = await identifierSignals(extractPhones(clean), extractUpiIds(clean), deps);
   const links = await checkLinks(extractLinks(clean), env, deps);
-  return finish(deps, "message", started, now, [...signals, ...ids.signals], links, ids.identifiers, types);
+  return finish(deps, "message", started, now, [...signals, ...ids.signals], links, ids.identifiers, types, clean);
 }
 
 /** Check an email: who really sent it (when headers are pasted), plus everything the message check does. */
@@ -251,7 +259,7 @@ export async function runEmailCheck(raw: string, env: ScanEnv, deps: MessageDeps
   const { signals, types } = await wordingSignals(body, deps);
   const ids = await identifierSignals(extractPhones(body), extractUpiIds(body), deps);
   const links = await checkLinks(extractLinks(body), env, deps);
-  return finish(deps, "email", started, now, [...emailHeaderSignals(email), ...signals, ...ids.signals], links, ids.identifiers, types);
+  return finish(deps, "email", started, now, [...emailHeaderSignals(email), ...signals, ...ids.signals], links, ids.identifiers, types, body);
 }
 
 /** Check one phone number or UPI ID. */
