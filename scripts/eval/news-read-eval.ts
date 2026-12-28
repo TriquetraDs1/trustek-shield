@@ -44,7 +44,7 @@ async function main() {
       if (report.signals.some((s) => s.id === "headline-body")) totals.headline++;
       totals.quotes += r.quotes.length;
       totals.found += r.quotes.filter((q) => q.foundIn.length).length;
-      out.push(`### ${report.title} (${(report.durationMs / 1000).toFixed(1)} s, ${report.verdict})`, ...r.articles.map((a) => `- read ${a.outlet}: ${a.title}${a.copied ? " [same text]" : ""}`), ...r.claims.flatMap((c) => [...(c.agree.length ? [`- AGREE ${c.agree.join(", ")}: ${c.claim}`] : []), ...c.differ.map((d) => `- DIFFER ${d.outlet}: ${c.claim} => ${d.says ?? `${d.here} / ${d.there}`}`)]), "");
+      out.push(`### ${report.title} (${(report.durationMs / 1000).toFixed(1)} s, ${report.verdict}, ${r.unopened} unopened, ${r.offTopic} off topic)`, ...(report.coverage?.articles ?? []).map((a) => `- listed ${a.domain}: ${a.title}`), ...r.articles.map((a) => `- read ${a.outlet}: ${a.title}${a.copied ? " [same text]" : ""}`), ...r.claims.flatMap((c) => [...(c.agree.length ? [`- AGREE ${c.agree.join(", ")}: ${c.claim}`] : []), ...c.differ.map((d) => `- DIFFER ${d.outlet}: ${c.claim} => ${d.says ?? `${d.here} / ${d.there}`}`)]), "");
     }
   }));
   out.push("```", JSON.stringify(totals, null, 1), "```");

@@ -170,6 +170,7 @@ describe("reading the whole story", () => {
     expect(figures("On 5 January 2027 at 10 am")).toEqual([]);
     expect(compareFigures("Rs 500 crore for farmers", "a ₹5 billion plan")).toEqual({ agree: true });
     expect(compareFigures("20 killed", "12 people were killed")).toMatchObject({ agree: false });
+    expect(figures("will meet on December 28.")).toEqual([]);
     expect(compareFigures("20 killed", "12 stations opened")).toBeNull();
   });
 

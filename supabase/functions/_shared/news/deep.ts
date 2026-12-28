@@ -29,6 +29,13 @@ const FEWEST_SHARED = 3;
 /** "Officials denied that…" shares every word with the claim and says the opposite. */
 const DENIAL = /\b(denie[sd]|deny|denying|fake|hoax|rumou?rs?|refuted|refutes|baseless|not true|untrue)\b|फर्जी|झूठ|अफवाह|खंडन/i;
 
+/**
+ * Words that turn a sentence into its opposite when they're missing: "resumed after three days" and "suspended
+ * for a third day" share everything else. When a claim has one, a sentence without it doesn't back it up.
+ */
+const DECISIVE = /(?<!\p{L})(resum|reopen|restor|lift|withdr|cancel|postpon|reject|approv|clear|acquit|convict|arrest|releas|bann?ed|unban|surviv|die[sd]?|dead|kill|won|wins|lost|loses|resign|appoint|clos|shut|revok|revers|overturn|quash|den[iy])/giu;
+const decisive = (text: string) => new Set([...text.toLowerCase().matchAll(DECISIVE)].map((m) => m[1]));
+
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
 
 async function open(fetchFn: FetchLike, url: string): Promise<Article | null> {
@@ -71,6 +78,7 @@ export function figures(text: string): Figure[] {
     const next = counted && /^(were|was|have|has|had|are|is|been|and|in|on|from|to|for|by)$/i.test(counted) ? words[words.indexOf(counted) + 1] : counted;
     // "killed 12 people" says what is counted before the number.
     const before = next ? undefined : text.slice(Math.max(0, match.index - 25), match.index).match(/([\p{L}-]{4,})\s*$/u)?.[1];
+    if (before && TIME_WORDS.test(before)) continue;
     const of = currency ? "money" : unit && PER_CENT.test(unit) ? "percent" : (next ?? before)?.toLowerCase().slice(0, 5);
     if (!of || of.length < 3) continue;
     const amount = whole.slice(0, whole.length - after.length);
@@ -178,7 +186,7 @@ export async function readNews(fetchFn: FetchLike, story: Story, coverage: Cover
       const numbers = compareFigures(claim, same);
       if (numbers?.agree === false) differ.push({ outlet: other.name, here: numbers.here, there: numbers.there });
       // A claim with a number is only backed up by the same number.
-      else if (numbers || !figures(claim).length) agree.push(other.name);
+      else if ((numbers || !figures(claim).length) && [...decisive(claim)].every((w) => decisive(same).has(w))) agree.push(other.name);
     }
     return { claim: shorten(claim, 240), rated: rated ? { publisher: rated.publisher, ratingText: rated.ratingText.slice(0, 80), url: rated.url } : null, agree, differ };
   });
