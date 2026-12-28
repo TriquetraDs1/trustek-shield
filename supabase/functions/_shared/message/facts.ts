@@ -50,6 +50,10 @@ export function normalise(text: string): string {
     .toLowerCase()
     .replace(/\b(k)[\s.\-_]*(y)[\s.\-_]*(c)\b/g, "kyc")
     .replace(/\b[o0][\s.\-_]*t[\s.\-_]*p\b/g, "otp")
+    // A zero or a 5 inside a word stands for a letter: "Y0N0", "acc0unt", "w0n", "CL0SED", "clo5e".
+    .replace(/(?<![\p{L}\d])(?=(?:0*[a-z]){2})[a-z0]*0[a-z0]*(?![\p{L}\d])/gu, (w) => w.replace(/0/g, "o"))
+    .replace(/\bclo5e/g, "close")
+    .replace(/\bw o n\b/g, "won")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -118,6 +122,7 @@ export function readFacts(text: string): MessageFacts {
     new RegExp(`\\b(shar(e|ing)|send|tell|give|provide|enter|put|type|confirm|submit|reply with|forward|fill)\\b.{0,40}\\b${PERSON_SECRET}\\b`).test(words) ||
     new RegExp(`\\b${PERSON_SECRET}\\b.{0,40}\\b(bata\\w*|batay\\w*|de do|di?jiye|dena|bhej\\w*|dal\\w*|daal\\w*|(share|enter|confirm) (kar|ki|kij)\\w*)\\b`).test(words) ||
     /\bsms (the |your |me )?otp\b/.test(words) ||
+    /\b(we|i) need (your|ur) .{0,12}card (details?|number)\b/.test(words) ||
     /\b(16 ank|card).{0,20}\bnumber\b.{0,20}\bbata\w*/.test(words) ||
     new RegExp(`${HINDI_SECRET}.{0,40}(बता|डाल|भेज|दर्ज|शेयर|साझा|दें)`).test(words);
 
@@ -136,6 +141,6 @@ export function readFacts(text: string): MessageFacts {
     company: COMPANY.test(whole),
     money: /(₹|\brs\.?|\binr|\brupees?|\brupa?y\w*|रुपये|रुपए|रुपयों|\bpaise\b|\bpaisa\b|पैसे|पैसा)|\b\d{1,2},\d{3}\b|\b\d{3,6}\b|\blakhs?\b|लाख/.test(words),
     tapsLink: /\b(click|tap|link|visit|open)\b|(लिंक|क्लिक)/.test(words),
-    urgent: /\b(today|tonight|immediate\w*|urgent\w*|within \d+|in \d+ ?(hrs?|hours?|min\w*)|\d+ ?(hrs?|hours?|ghant\w*)|final (notice|reminder|warning)|turant|abhi|jaldi|aaj|asap|right away|now)\b|(तुरंत|आज|अभी|जल्दी|घंटे)/.test(words),
+    urgent: /\b(today|tonight|immediate\w*|urgent\w*|within \d+|in \d+ ?(hrs?|hours?|min\w*)|\d+ ?(hrs?|hours?|ghant\w*)|final (notice|reminder|warning)|turant|abhi|jaldi|aaj|asap|at the earliest|right away|now)\b|(तुरंत|आज|अभी|जल्दी|घंटे)/.test(words),
   };
 }
