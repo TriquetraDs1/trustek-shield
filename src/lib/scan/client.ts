@@ -13,6 +13,9 @@ export type { ScanReport, NewsReport, ReviewReport, MessageReport, AlertsPayload
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+/** Supabase's answer when a check was stopped for using too much processor time. */
+const OUT_OF_RESOURCES = 546;
+
 async function callFunction<T>(name: "scan-url" | "check-news" | "check-reviews" | "report-site" | "feedback" | "check-message" | "site", payload: unknown): Promise<T> {
   const endpoint = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/${name}` : `/api/${name}`;
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -21,15 +24,21 @@ async function callFunction<T>(name: "scan-url" | "check-news" | "check-reviews"
     // Legacy anon keys are JWTs; new publishable keys (sb_publishable_...) go only in the apikey header.
     if (SUPABASE_ANON_KEY.startsWith("eyJ")) headers.authorization = `Bearer ${SUPABASE_ANON_KEY}`;
   }
+  const send = (body: unknown) => fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
   let response: Response;
   try {
-    response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(payload) });
+    response = await send(payload);
+    // Several long checks at once can use up the server's allowance. Ask again without reading the other pages.
+    if (response.status === OUT_OF_RESOURCES && (name === "scan-url" || name === "check-news")) {
+      await new Promise((done) => setTimeout(done, 1000 + Math.random() * 1500));
+      response = await send({ ...(payload as object), quick: true });
+    }
   } catch {
     throw new Error("Couldn't reach the checking service. Check your connection and try again.");
   }
   const body = await response.json().catch(() => null);
   if (!response.ok || !body) {
-    throw new Error(body?.error ?? `The checking service failed (HTTP ${response.status}).`);
+    throw new Error(body?.error ?? (response.status === OUT_OF_RESOURCES ? "The checking service is busy. Try again in a minute." : `The checking service failed (HTTP ${response.status}).`));
   }
   return body as T;
 }

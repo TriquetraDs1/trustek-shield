@@ -152,7 +152,7 @@ export async function certificateHistorySignal(fetchFn: FetchLike, domain: strin
   let entries: CertificateEntry[];
   let source = { name: "Certificate Transparency logs (crt.sh)", url: `https://crt.sh/?q=${domain}` };
   try {
-    const response = await fetchWithTimeout(fetchFn, `https://crt.sh/?q=${encodeURIComponent(domain)}&output=json&exclude=expired`, {}, 8000);
+    const response = await fetchWithTimeout(fetchFn, `https://crt.sh/?q=${encodeURIComponent(domain)}&output=json&exclude=expired`, {}, 5000);
     if (!response.ok) throw new Error(`crt.sh returned HTTP ${response.status}`);
     entries = (await response.json()) as CertificateEntry[];
   } catch (crtError) {
@@ -160,8 +160,9 @@ export async function certificateHistorySignal(fetchFn: FetchLike, domain: strin
     try {
       entries = await certSpotter(fetchFn, domain, now);
       source = { name: "Certificate Transparency logs (Cert Spotter)", url: `https://sslmate.com/ct_search_api/` };
-    } catch {
-      throw crtError;
+    } catch (spotterError) {
+      const reason = (e: unknown) => (e instanceof Error ? e.message.replace(/\.$/, "") : "no answer");
+      throw new Error(`neither public log search answered (crt.sh: ${reason(crtError)}; Cert Spotter: ${reason(spotterError)}).`);
     }
   }
   if (entries.length === 0) {
@@ -183,12 +184,11 @@ export async function certificateHistorySignal(fetchFn: FetchLike, domain: strin
 
 /** Current certificates for a domain from Cert Spotter (SSLMate), in the same shape as crt.sh. */
 async function certSpotter(fetchFn: FetchLike, domain: string, now: Date): Promise<CertificateEntry[]> {
-  const response = await fetchWithTimeout(
-    fetchFn,
-    `https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=issuer&expand=dns_names`,
-    {},
-    8000,
-  );
+  const ask = (subdomains: string) =>
+    fetchWithTimeout(fetchFn, `https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}${subdomains}&expand=issuer&expand=dns_names`, {}, 6000);
+  let response = await ask("&include_subdomains=true");
+  // Whole domains have a much smaller free allowance than single names, and the single name still gives the dates.
+  if (response.status === 429) response = await ask("");
   if (!response.ok) throw new Error(`Cert Spotter returned HTTP ${response.status}`);
   const rows = (await response.json()) as Array<{ not_before: string; not_after: string; dns_names?: string[]; issuer?: { friendly_name?: string; name?: string } }>;
   return rows

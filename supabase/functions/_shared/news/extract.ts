@@ -68,6 +68,13 @@ const authorName = (author: JsonLdArticle["author"]): string | null => {
   return names.length ? names.join(", ") : null;
 };
 
+/** A headline of another story placed between the paragraphs: Most Words Capitalised, and no full stop. */
+function otherHeadline(paragraph: string): boolean {
+  if (paragraph.length > 250 || /[.!?।"”’')…]$/.test(paragraph)) return false;
+  const words = paragraph.match(/[A-Za-z][\w'’-]*/g) ?? [];
+  return words.length >= 6 && words.filter((w) => /^[A-Z]/.test(w)).length >= words.length * 0.7;
+}
+
 /** The first <article> element, or the whole page without one. */
 function articlePart(html: string): string {
   const start = html.search(/<article\b/i);
@@ -92,7 +99,7 @@ export function extractArticle(html: string, pageUrl: string): Article {
       const end = part.search(/<\/p>/i);
       return end < 0 ? [] : [visibleText(part.slice(0, end))];
     })
-    .filter((p) => p.length > 40);
+    .filter((p) => p.length > 40 && !otherHeadline(p));
   const body = (ld?.articleBody && ld.articleBody.length > 200 ? decode(ld.articleBody).replace(/(\p{Ll}[.!?])(?=\p{Lu})/gu, "$1 ") : paragraphs.join("\n\n")).slice(0, 20000);
 
   const host = new URL(pageUrl).hostname.replace(/^www\./, "");

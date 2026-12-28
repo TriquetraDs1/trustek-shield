@@ -306,9 +306,9 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
 
 /** Fact-checks of one of the story's smaller claims. */
 async function checkFurtherClaim(fetchFn: FetchLike, env: NewsEnv, deps: ScanDeps & { embed?: Embedder }, claim: string, language: string): Promise<FactCheck[]> {
+  // Comparing meanings takes most of the server's processor allowance, so these are only looked up in our own archive.
+  if (deps.embed && deps.store && language === "en") return semanticMatch(deps.embed, [claim], [], deps.store, language);
   const found = env.FACTCHECK_API_KEY ? await searchFactChecks(fetchFn, env.FACTCHECK_API_KEY, [claim], language) : [];
-  // Comparing meanings takes processor time, so only the closest one by words is compared.
-  if (deps.embed && language === "en") return semanticMatch(deps.embed, [claim], found.slice(0, 1), deps.store, language);
   return found.filter((f) => f.relevance >= RELEVANT_BY_WORDS);
 }
 

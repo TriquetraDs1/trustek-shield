@@ -135,12 +135,22 @@ const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/
 export const quotes = (text: string) =>
   [...text.matchAll(/["“]([^"“”]{25,400})["”]/g)].map((m) => m[1].trim()).filter((q) => q.split(/\s+/).length >= 6);
 
+/** Where fact-checkers state their answer outright. */
+const RULING = /\b(we rate|we rated|our ruling|our rating|our conclusion|in conclusion|to conclude|we conclude|we found (that|no)|our (investigation|fact.?check|research) (found|showed|revealed))\b/i;
+const FINDING = /\b(false|fake|hoax|misleading|incorrect|untrue|baseless|fabricated|doctored|satire|no evidence|there is no|not true|never|did not|didn't|does not|doesn't|is not|isn't|was not|wasn't|were not|confirmed|is true|out of context|unrelated|old (video|photo|image))\b|नहीं|फर्जी|झूठ|भ्रामक/i;
+/** Lines from the list of sources, and links to other stories. */
+const REFERENCE = /^[\d"“'‘]|\?["”’']?$|\b(archived|accessed|published by|email interview|phone interview|also read|read more|follow us|subscribe|fact.?check(ing)?:)/i;
+
 /** The part of a fact-check that gives its answer. */
 export function conclusion(article: Article): string {
-  const all = sentences(article.body);
-  const verdict = all.filter((s) => /\b(conclusion|we found|our investigation|fact.?check|is (false|fake|misleading|not true|incorrect|true)|the claim|viral (claim|post|video|image) (is|was))\b/i.test(s) && !/\b(claiming|also read|read more)\b/i.test(s));
-  // The answer is usually spelled out at the end.
-  return shorten(verdict[verdict.length - 1] ?? article.description ?? all[0] ?? "", 280);
+  const all = sentences(article.body).filter((s) => !REFERENCE.test(s));
+  const summary = article.description?.trim() ?? "";
+  const answer =
+    all.filter((s) => RULING.test(s) && FINDING.test(s)).pop() ??
+    // The summary under the headline usually gives the finding. A copy of the claim doesn't.
+    (summary.length > 40 && FINDING.test(summary) ? summary : undefined) ??
+    all.find((s) => FINDING.test(s) && !/\b(claims?|claimed|claiming|says|post(s|ed)?) (that|to)\b/i.test(s));
+  return shorten(answer ?? (summary || all[0] || ""), 280);
 }
 
 export interface Story {
