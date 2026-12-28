@@ -8,7 +8,7 @@ const RISKY_TLDS = new Set([
   "rest", "cfd", "sbs", "lol", "monster", "quest", "cyou", "bond", "tk", "ml", "ga", "cf", "gq", "work", "support",
 ]);
 
-const SHORTENERS = new Set([
+export const SHORTENERS = new Set([
   "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "cutt.ly", "rebrand.ly", "shorturl.at",
   "rb.gy", "tiny.cc", "s.id", "t.ly", "bit.do", "lnkd.in", "shorte.st",
 ]);

@@ -38,7 +38,7 @@ describe("signed reports", () => {
 describe("Website check verdicts and summary", () => {
   const sig = (id: string, category: Signal["category"], status: Signal["status"], weight = 0): Signal => ({ id, category, status, weight, label: id, summary: id });
   it("doesn't give up when one outside service fails", () => {
-    const signals = [sig("google-threats", "reputation", "error"), sig("domain-age", "domain", "ok"), sig("dns-resolves", "domain", "ok"), sig("lookalike", "address", "ok"), sig("page", "connection", "error"), sig("urlhaus", "reputation", "skipped")];
+    const signals = [sig("google-threats", "reputation", "error"), sig("domain-age", "domain", "ok"), sig("dns-resolves", "domain", "ok"), sig("lookalike", "address", "ok"), sig("page-content", "content", "ok"), sig("certificate-history", "connection", "error"), sig("urlhaus", "reputation", "skipped")];
     const result = score(signals);
     expect(result.verdict).toBe("no_red_flags");
     expect(result.headline).toContain("2 checks couldn't run");

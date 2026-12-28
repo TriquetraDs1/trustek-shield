@@ -14,7 +14,7 @@ export default function Privacy() {
         <ul>
           <li>We don't sell data, show ads or use tracking cookies.</li>
           <li>What you check is processed to give you a result and then thrown away, except in the cases listed below.</li>
-          <li>Screenshots you upload on the website are read on your own device, not uploaded.</li>
+          <li>Screenshots you upload on the website are read on your own device. The picture isn't uploaded; only the text found in it is sent for checking.</li>
         </ul>
 
         <h2>What we process and why</h2>
