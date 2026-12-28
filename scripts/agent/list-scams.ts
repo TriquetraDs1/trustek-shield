@@ -5,8 +5,10 @@
  *
  *   npx tsx scripts/agent/list-scams.ts [--max 50000] [--keep-days 30] [--max-rows 300000] [--dry-run]
  *
- * New addresses come first, most dangerous kinds first; the rest of the room refreshes addresses
- * already saved, so ones that stay listed are kept. Addresses that are popular real sites (Chrome's
+ * New addresses fill the free room, most dangerous kinds first. Once the table is full only a few
+ * thousand a day are swapped in, because every swap leaves dead space behind in the database. Each day
+ * a fifteenth of the saved addresses that are still listed is refreshed, so the ones that make way are
+ * those no list shows any more. Addresses that are popular real sites (Chrome's
  * top list) or brands' own sites are never saved, because lists sometimes include a hacked page on one.
  * The table is then trimmed to stay well inside the free 500 MB database.
  *
@@ -76,6 +78,18 @@ export function choose(candidates: Candidate[], max: number): Candidate[] {
   return keyed.slice(0, max).map((k) => k.c);
 }
 
+/** Swapped in per day when the table is full. */
+const SWAPS = 5000;
+const REFRESH_DAYS = 15;
+
+/** Today's addresses: new ones for the free room (or a few swaps), and today's share of the saved ones. */
+export function today(candidates: Candidate[], saved: number, max: number, maxRows: number, day: number): Candidate[] {
+  const fresh = candidates.filter((c) => c.isNew);
+  const turn = (host: string) => [...host].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1_000_003, 0) % REFRESH_DAYS;
+  const again = candidates.filter((c) => !c.isNew && turn(c.host) === day % REFRESH_DAYS);
+  return [...choose(fresh, Math.min(max, Math.max(maxRows - saved, SWAPS))), ...again];
+}
+
 async function lines(url: string, notes: string[]): Promise<string[]> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
@@ -129,7 +143,7 @@ async function main() {
 
   const all = [...found.values()];
   const known = await store.allKnownScamHosts();
-  const chosen = choose(all.map((c) => ({ ...c, isNew: !known.has(c.host) })), MAX);
+  const chosen = today(all.map((c) => ({ ...c, isNew: !known.has(c.host) })), known.size, MAX, MAX_ROWS, Math.floor(Date.now() / 864e5));
 
   // The free database stops accepting writes at 500 MB; trim first, and add nothing above 400 MB.
   await store.pruneKnownScams(KEEP_DAYS, MAX_ROWS);
@@ -155,6 +169,7 @@ async function main() {
     `| Of those, new | ${by((c) => c.isNew)} |`,
     `| Of those, refreshed | ${by((c) => !c.isNew)} |`,
     `| Addresses kept in the database | ${left.toLocaleString("en-US")} (limit ${MAX_ROWS.toLocaleString("en-US")}, dropped after ${KEEP_DAYS} days off every list) |`,
+    `| Database size | ${Math.round((await store.databaseSize()) / 1e6)} MB of the free 500 MB |`,
     `| Old training samples removed | ${samplesGone.toLocaleString("en-US")} |`,
     ...(notes.length ? ["", `Sources skipped: ${notes.join("; ")}.`] : []),
     "",

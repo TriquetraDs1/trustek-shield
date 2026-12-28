@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { choose, hostFromLine, type Candidate } from "../../scripts/agent/list-scams";
+import { choose, hostFromLine, today, type Candidate } from "../../scripts/agent/list-scams";
 import { knownScamSignal } from "../../supabase/functions/_shared/scan/checks/known-scams.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
@@ -22,6 +22,19 @@ describe("daily agent lists", () => {
     expect(picked.every((c) => c.isNew)).toBe(true);
     expect(picked.filter((c) => c.category === "betting").length).toBeGreaterThan(40);
     expect(picked.filter((c) => c.category === "phishing").length).toBeGreaterThan(80);
+  });
+
+  it("fills free room, then swaps only a few, and refreshes every saved address in 15 days", () => {
+    const make = (n: number, isNew: boolean): Candidate[] => Array.from({ length: n }, (_, i) => ({ host: `${isNew ? "new" : "old"}${i}.example`, name: "x", source: "test", category: "phishing", isNew }));
+    const all = [...make(20_000, true), ...make(3000, false)];
+    const fresh = (saved: number) => today(all, saved, 50_000, 300_000, 1).filter((c) => c.isNew).length;
+    expect(fresh(100_000)).toBe(20_000);
+    expect(fresh(288_000)).toBe(12_000);
+    expect(fresh(300_000)).toBe(5000);
+    const refreshed = Array.from({ length: 15 }, (_, day) => today(all, 300_000, 50_000, 300_000, day).filter((c) => !c.isNew).map((c) => c.host));
+    expect(refreshed.flat().length).toBe(3000);
+    expect(new Set(refreshed.flat()).size).toBe(3000);
+    expect(Math.max(...refreshed.map((r) => r.length))).toBeLessThan(400);
   });
 });
 

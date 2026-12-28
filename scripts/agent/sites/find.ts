@@ -89,7 +89,7 @@ export function lookalikes(domains: string[]): string[] {
   });
 }
 
-export async function buildQueue(store: Store, lists: Lists, max: number): Promise<QueueItem[]> {
+export async function buildQueue(store: Store, lists: Lists, max: number, notes: string[] = []): Promise<QueueItem[]> {
   const queue = new Map<string, QueueItem>();
   const add = (host: string, item: Omit<QueueItem, "host" | "longUsed">) => {
     if (queue.size < max && !queue.has(host)) queue.set(host, { host, ...item, longUsed: lists.longUsed.has(host) });
@@ -104,8 +104,10 @@ export async function buildQueue(store: Store, lists: Lists, max: number): Promi
 
   for (const { host, country, kind, source } of await store.dueSites(Math.round(max * 0.45))) add(host, { reason: "again", country, kind, source });
 
-  const full = (await store.siteScanCount()) >= MAX_SITES || (await store.databaseSize()) > MAX_DATABASE;
-  if (!full) {
+  const [sites, size] = [await store.siteScanCount(), await store.databaseSize()];
+  const full = sites >= MAX_SITES || size > MAX_DATABASE;
+  if (full) notes.push(`new Indian sites (${sites.toLocaleString("en-US")} on record, database ${Math.round(size / 1e6)} MB of the free 500 MB)`);
+  else {
     // Long-used sites come first: they are the ones that can earn trust.
     const candidates = shuffle(lists.visited)
       .map((host) => classify(`https://${host}`, () => false))
@@ -136,7 +138,7 @@ async function main() {
   const lists = await loadLists(now, notes);
   const slice = Math.floor(now.getTime() / (3 * 3600_000)) % SLICES;
   lists.newDomains = lists.newDomains.filter((_, i) => i % SLICES === slice);
-  const queue = await buildQueue(store, lists, max);
+  const queue = await buildQueue(store, lists, max, notes);
   if (!queue.length) throw new Error(`Nothing to scan. ${notes.join("; ")}`);
 
   mkdirSync(out, { recursive: true });
