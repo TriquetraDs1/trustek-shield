@@ -20,7 +20,7 @@ SHORT_WORDS = 60
 SHARES = {"short": {"strong": 0.005, "mild": 0.01}, "long": {"strong": 0.0025, "mild": 0.01}}
 
 # Pages that say nothing about the site: errors, parked domains, bot checks, server defaults.
-EMPTY = re.compile(r"^(index of|forbidden|just a moment|error|40\d|50\d|not found|default web|plesk|supershell|attention required|suspected phishing|web app - unavailable|account suspended|site not found|warnung|уведомление)|trial period|domain.*(for sale|parked)")
+EMPTY = re.compile(r"^(welcome to nginx|apache|iis windows|index of|forbidden|just a moment|error|40\d|50\d|not found|default web|plesk|supershell|attention required|suspected phishing|web app - unavailable|account suspended|site not found|warnung|уведомление)|trial period|domain.*(for sale|parked)")
 
 
 def visible(page):
@@ -70,7 +70,7 @@ for r in json.load(open(os.path.join(folder, "webs.json"))):
     rows.append(("real", 0, title_of(r["text"]), visible(r["text"])) if int(r["label"]) == 0 else ("other", 1, title_of(r["text"]), visible(r["text"])))
 for path in sorted(glob.glob(os.path.join(folder, "real", "*.jsonl"))):  # Written by real-pages.ts
     with open(path, encoding="utf-8") as lines:
-        rows += [("india", 0, r["title"], r["text"]) for r in map(json.loads, lines)]
+        rows += [(os.path.basename(path)[:-6], 0, r["title"], r["text"]) for r in map(json.loads, lines)]
 data = pd.DataFrame(rows, columns=["source", "y", "title", "text"])
 data = data[~data.title.str.lower().str.contains(EMPTY.pattern.replace("(", "(?:"), regex=True)]
 start = [words(t, SHORT_WORDS) for t in data.text]
@@ -103,14 +103,24 @@ for k in range(5):
     others.append(s[source == "other"])
 other = np.mean(others, axis=0)
 short, real = data.short.values, y == 0
-cuts = {size: {name: float(np.quantile(held[real & (short == (size == "short"))], 1 - share)) for name, share in shares.items()} for size, shares in SHARES.items()}
+# Every kind of real page must stay under the share by itself. Taken together, the many English pages hid that
+# one page in five in other languages was over it.
+kinds = [source == kind for kind in ("real", "india", "world")]
+
+
+def cut_for(size, share):
+    groups = [real & kind & (short == (size == "short")) for kind in kinds]
+    return max(float(np.quantile(held[g], 1 - share)) for g in groups if g.sum() >= 300)
+
+
+cuts = {size: {name: cut_for(size, share) for name, share in shares.items()} for size, shares in SHARES.items()}
 q, scale, bias, s = fit(usable)
 report = {}
 for name in ("strong", "mild"):
     cut = np.where(short, cuts["short"][name], cuts["long"][name])
     report[name] = {"scam pages, kits not seen in training": round(float((held >= cut)[source == "scam"].mean()), 3),
                     "second collection, never trained on": round(float((other >= cut[source == "other"]).mean()), 3),
-                    "real pages": round(float((held >= cut)[real].mean()), 4), "real Indian pages": round(float((held >= cut)[source == "india"].mean()), 4) if (source == "india").any() else None, "real short pages": round(float((held >= cut)[real & short].mean()), 4)}
+                    "real pages": round(float((held >= cut)[real].mean()), 4), "real Indian pages": round(float((held >= cut)[source == "india"].mean()), 4) if (source == "india").any() else None, "real pages worldwide": round(float((held >= cut)[source == "world"].mean()), 4) if (source == "world").any() else None, "real short pages": round(float((held >= cut)[real & short].mean()), 4)}
 print(json.dumps({"pages": data.groupby("source").size().to_dict(), **report}, indent=1))
 held[source == "other"] = other
 data.assign(held=held).drop(columns="key").to_parquet(os.path.join(folder, "scored.parquet"))  # To look at mistakes

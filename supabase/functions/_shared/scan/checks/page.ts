@@ -475,7 +475,9 @@ export function contentSignals(page: FetchedPage): Signal[] {
 /** Does the page read like known scam pages? Only for pages that loaded: error pages say nothing about the site. */
 export function wordingSignal(page: FetchedPage): Signal | null {
   if (!page.html || page.status >= 400) return null;
-  const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const title = titleOf(page.html);
+  // A web server's own "it works" page isn't the site's wording.
+  if (/^(welcome to nginx|apache2? .*(default|test) page|iis windows|index of \/)/i.test(title)) return null;
   return pageWordingSignal(title, visibleText(page.html));
 }
 
