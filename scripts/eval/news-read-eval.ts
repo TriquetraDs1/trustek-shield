@@ -25,7 +25,7 @@ async function main() {
   }));
   const links = lists.flat();
   const out: string[] = [`## News check on ${links.length} stories from today`, ""];
-  const totals = { opened: 0, compared: 0, read: 0, unread: 0, claims: 0, backed: 0, differ: 0, headline: 0, quotes: 0, found: 0 };
+  const totals = { opened: 0, compared: 0, read: 0, unopened: 0, offTopic: 0, claims: 0, backed: 0, differ: 0, headline: 0, quotes: 0, found: 0 };
   let next = 0;
   await Promise.all(Array.from({ length: 5 }, async () => {
     while (next < links.length) {
@@ -36,7 +36,8 @@ async function main() {
       totals.opened++;
       if (r.articles.length) totals.compared++;
       totals.read += r.articles.length;
-      totals.unread += r.unread;
+      totals.unopened += r.unopened;
+      totals.offTopic += r.offTopic;
       if (r.articles.length) totals.claims += r.claims.length;
       totals.backed += r.claims.filter((c) => c.agree.length).length;
       totals.differ += r.claims.filter((c) => c.differ.length).length;

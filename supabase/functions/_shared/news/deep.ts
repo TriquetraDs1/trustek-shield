@@ -12,17 +12,22 @@ import type { ClaimResult, NewsReading, ReadArticle, ReadFactCheck } from "./typ
  * honest articles about the same event often give different numbers.
  */
 
+/** Some sites turn servers away, so more are tried than are kept. */
+const TRY_ARTICLES = 7;
 const MAX_ARTICLES = 4;
 const MAX_FACT_CHECKS = 2;
 const MAX_PAGE_BYTES = 600_000;
 const TIME_LIMIT_MS = 10_000;
 /** Share of the story's main names and numbers another article must contain to be about the same event. */
-const SAME_STORY = 0.5;
-/** Share of a claim's words a sentence must contain to be about the same point, and the fewest words that can show it. */
-const SAME_POINT = 0.6;
+const SAME_STORY = 0.4;
+/**
+ * Share of a claim's words a sentence must contain to be about the same point, and the fewest words that can
+ * show it. At 0.6, "the pilgrimage resumes" matched "the pilgrimage was suspended".
+ */
+const SAME_POINT = 0.75;
 const FEWEST_SHARED = 3;
 /** "Officials denied that…" shares every word with the claim and says the opposite. */
-const DENIAL = /\b(not|no|never|denie[sd]|deny|denying|false|fake|hoax|rumou?rs?|refuted|baseless|n't)\b|n't\b|नहीं|फर्जी|झूठ|अफवाह/i;
+const DENIAL = /\b(denie[sd]|deny|denying|fake|hoax|rumou?rs?|refuted|refutes|baseless|not true|untrue)\b|फर्जी|झूठ|अफवाह|खंडन/i;
 
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text);
 
@@ -81,7 +86,8 @@ const stems = (text: string) => new Set((text.match(/[\p{L}\p{M}\p{N}][\p{L}\p{M
 
 /** How many of a text's telling words another text has. */
 function shared(text: string, known: Set<string>): { count: number; share: number } {
-  const words = [...new Set(keywords(text, 14).map(stem))];
+  // Numbers are compared on their own, so a different number doesn't hide that it's the same point.
+  const words = [...new Set(keywords(text, 16).filter((w) => !/\d/.test(w)).map(stem))];
   const count = words.filter((w) => known.has(w)).length;
   return { count, share: words.length ? count / words.length : 0 };
 }
@@ -139,19 +145,24 @@ export async function readNews(fetchFn: FetchLike, story: Story, coverage: Cover
   // One article per site, outlets we know first.
   const bySite = new Map<string, Coverage["articles"][number]>();
   for (const a of [...(coverage?.articles ?? [])].sort((a, b) => Number(Boolean(b.established)) - Number(Boolean(a.established)))) if (!bySite.has(a.domain)) bySite.set(a.domain, a);
-  const toRead = [...bySite.values()].slice(0, MAX_ARTICLES);
+  const toRead = [...bySite.values()].slice(0, TRY_ARTICLES);
   const checks = factChecks.filter((f) => f.relevance >= 0.5 || f.close).slice(0, MAX_FACT_CHECKS);
 
   const [opened, checked] = await Promise.all([Promise.all(toRead.map((a) => open(fetchFn, a.url))), Promise.all(checks.map((f) => open(fetchFn, f.url)))]);
 
   const topic = [story.title, ...story.claims.slice(0, 2)].join(" ");
+  let offTopic = 0;
   const others = toRead.flatMap((listed, i) => {
     const article = opened[i];
     // A page that turned out to be about something else can't confirm anything.
-    if (!article || shared(topic, stems(`${article.title} ${article.body}`)).share < SAME_STORY) return [];
+    if (!article) return [];
+    if (shared(topic, stems(`${article.title} ${article.body}`)).share < SAME_STORY) {
+      offTopic++;
+      return [];
+    }
     const lines = sentences(`${article.title}. ${article.body}`).slice(0, 120).map((text) => ({ text, words: stems(text) }));
     return [{ name: listed.established ?? article.siteName ?? listed.domain, listed, article, lines }];
-  });
+  }).slice(0, MAX_ARTICLES);
 
   const claims = story.claims.map((claim, i): ClaimResult => {
     const rated = claimChecks[i]?.find((f) => f.relevance >= 0.5 && f.ratingText);
@@ -181,7 +192,8 @@ export async function readNews(fetchFn: FetchLike, story: Story, coverage: Cover
       // Sites that carry the same agency copy aren't separate confirmation.
       copied: sameCopy(story.body, article.body),
     })),
-    unread: toRead.length - others.length,
+    unopened: opened.filter((a) => !a).length,
+    offTopic,
     factChecks: checks.flatMap((f, i): ReadFactCheck[] => {
       const article = checked[i];
       return article ? [{ publisher: f.publisher, url: f.url, rating: f.ratingText.slice(0, 80), exact: f.relevance >= 0.5, says: conclusion(article) }] : [];

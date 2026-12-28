@@ -46,8 +46,9 @@ export interface ReadFactCheck {
 export interface NewsReading {
   words: number;
   articles: ReadArticle[];
-  /** Matching articles that didn't open, or turned out to be about something else. */
-  unread: number;
+  /** Listed articles that didn't open, and ones that turned out to be about something else. */
+  unopened: number;
+  offTopic: number;
   factChecks: ReadFactCheck[];
   claims: ClaimResult[];
   quotes: Array<{ quote: string; foundIn: string[] }>;

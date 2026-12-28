@@ -229,6 +229,7 @@ export function newsGroups(report: NewsReport): FactGroup[] {
   const { reading } = report;
   if (!reading) return [key];
   const compared = reading.articles.length;
+  const left = [reading.unopened > 0 && `${reading.unopened} didn't open`, reading.offTopic > 0 && `${reading.offTopic} turned out to be about something else`].filter(Boolean).join(", ");
   return [
     key,
     {
@@ -244,7 +245,7 @@ export function newsGroups(report: NewsReport): FactGroup[] {
     },
     {
       title: "Other articles we read",
-      facts: reading.articles.map((a) => ({ label: a.outlet, value: `${a.title}. ${[day(a.published), plural(a.words, "word")].filter(Boolean).join(", ")}.${a.copied ? " Mostly the same text as this story." : ""}`, url: a.url })),
+      facts: [...reading.articles.map((a) => ({ label: a.outlet, value: `${a.title}. ${[day(a.published), plural(a.words, "word")].filter(Boolean).join(", ")}.${a.copied ? " Mostly the same text as this story." : ""}`, url: a.url })), ...facts([["Not compared", left && `${left}.`]])],
     },
     {
       title: "What the fact-checks say",

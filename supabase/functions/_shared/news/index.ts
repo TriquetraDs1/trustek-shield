@@ -270,7 +270,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     headline = outletInfo ? `Reported by ${outletInfo.name} and other outlets.` : "Several established outlets report this story.";
   } else if (coverage && coverage.independentSites <= 1 && !coverage.since && !outletInfo) {
     verdict = "unverified";
-    headline = "We couldn't find this story anywhere else. Treat it as unconfirmed.";
+    headline = coverage.independentSites ? "Only one other site reports this story. Treat it as unconfirmed." : "We couldn't find this story anywhere else. Treat it as unconfirmed.";
   } else {
     verdict = "cant_tell";
     headline = outletInfo ? `Published by ${outletInfo.name}, an established outlet. We found no fact-checks of it.` : "Not enough evidence either way. Look for the story on outlets you trust.";

@@ -1,4 +1,4 @@
-import { visibleText } from "../scan/checks/page.ts";
+import { decodeEntities as decode, visibleText } from "../scan/checks/page.ts";
 
 export interface Article {
   title: string;
@@ -11,10 +11,6 @@ export interface Article {
   /** Links in the article body that point to other sites (sources cited). */
   externalLinks: number;
 }
-
-const decode = (text: string) =>
-  text.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 
 /**
  * Every <meta> tag's name and content, read in one pass. No pattern here may run on past the next "<":
@@ -84,7 +80,7 @@ export function extractArticle(html: string, pageUrl: string): Article {
   const ld = jsonLdArticle(html);
   const tags = metaTags(html);
   const title =
-    meta(tags, ["og:title", "twitter:title"]) ?? ld?.headline ?? decode(html.match(/<title[^<>]{0,200}>([^<]{0,1000})<\/title>/i)?.[1] ?? "").trim();
+    meta(tags, ["og:title", "twitter:title"]) ?? (ld?.headline && decode(ld.headline)) ?? decode(html.match(/<title[^<>]{0,200}>([^<]{0,1000})<\/title>/i)?.[1] ?? "").trim();
 
   // Prefer the <article> element, then all paragraphs.
   const articleHtml = articlePart(html);
@@ -97,7 +93,7 @@ export function extractArticle(html: string, pageUrl: string): Article {
       return end < 0 ? [] : [visibleText(part.slice(0, end))];
     })
     .filter((p) => p.length > 40);
-  const body = (ld?.articleBody && ld.articleBody.length > 200 ? ld.articleBody : paragraphs.join("\n\n")).slice(0, 20000);
+  const body = (ld?.articleBody && ld.articleBody.length > 200 ? decode(ld.articleBody).replace(/(\p{Ll}[.!?])(?=\p{Lu})/gu, "$1 ") : paragraphs.join("\n\n")).slice(0, 20000);
 
   const host = new URL(pageUrl).hostname.replace(/^www\./, "");
   const externalLinks = [...articleHtml.matchAll(/<a\b[^<>]{1,500}?href\s*=\s*["'](https?:\/\/[^"'<>]{1,1000})["']/gi)]

@@ -139,7 +139,7 @@ describe("reading the whole story", () => {
     const report = await runNewsCheck({ url: "https://news.example.in/morbi" }, {}, { fetch: withNews, now: () => NOW, deep: true });
     const reading = report.reading!;
     expect(reading.articles.map((a) => a.outlet)).toEqual(["NDTV"]);
-    expect(reading.unread).toBe(1);
+    expect(reading.offTopic).toBe(1);
     expect(reading.claims.length).toBeGreaterThan(3);
     expect(reading.claims.find((c) => c.claim.startsWith("At least 20"))?.differ[0]).toMatchObject({ outlet: "NDTV", there: "12 people were killed" });
     expect(reading.claims.find((c) => c.claim.includes("4 lakh"))?.agree).toEqual(["NDTV"]);
@@ -154,6 +154,16 @@ describe("reading the whole story", () => {
     const [with_, without] = [await run(true), await run(false)];
     expect(with_.verdict).toBe(without.verdict);
     expect(without.reading).toBeUndefined();
+  });
+
+  it("doesn't take a story about the opposite for confirmation", async () => {
+    const title = "Mata Vaishno Devi pilgrimage resumes after remaining suspended for 3 days due to inclement weather";
+    const other = "Vaishno Devi Yatra suspended for third day due to inclement weather, shrine officials said on Sunday evening.\n".repeat(3);
+    const pages = web({ "https://news.example.in/yatra": () => page(story(`${title}, officials said on Monday.`, title)), "https://news.ndtv.com/x": () => page(story(other, "Vaishno Devi Yatra suspended")) });
+    const net = async (url: string) => (url.startsWith("https://api.gdeltproject.org/") ? json({ articles: [listed("ndtv.com")] }) : pages.fetch(url));
+    const report = await runNewsCheck({ url: "https://news.example.in/yatra" }, {}, { fetch: net, now: () => NOW, deep: true });
+    expect(report.reading?.articles).toHaveLength(1);
+    expect(report.reading?.claims.flatMap((c) => [...c.agree, ...c.differ])).toEqual([]);
   });
 
   it("compares numbers by what they count", () => {
