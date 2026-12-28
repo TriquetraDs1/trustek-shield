@@ -3,7 +3,9 @@
  * old rate-limit rows). Runs from .github/workflows/weekly.yml and writes the summary to the run page;
  * the workflow opens an issue when there were server errors.
  *
- * Needs SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF for logs, SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY for housekeeping.
+ * Fails when the logs can't be read or a cleanup is refused, so "no errors" always means none were found.
+ *
+ * Needs SUPABASE_ACCESS_TOKEN (with the "Logs: Read" permission) + SUPABASE_PROJECT_REF for logs, SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY for housekeeping.
  */
 import { appendFileSync, writeFileSync } from "node:fs";
 
@@ -12,32 +14,31 @@ const TOKEN = process.env.SUPABASE_ACCESS_TOKEN ?? "";
 
 async function logs(sql: string, start: Date, end: Date): Promise<Array<Record<string, unknown>>> {
   const query = new URLSearchParams({ sql, iso_timestamp_start: start.toISOString(), iso_timestamp_end: end.toISOString() });
-  const response = await fetch(`https://api.supabase.com/v1/projects/${REF}/analytics/endpoints/logs.all?${query}`, {
+  const response = await fetch(`https://api.supabase.com/v1/projects/${REF}/analytics/endpoints/logs?${query}`, {
     headers: { authorization: `Bearer ${TOKEN}` },
     signal: AbortSignal.timeout(60_000),
   });
+  if (response.status === 401 || response.status === 403) throw new Error(`Supabase refused (HTTP ${response.status}). The SUPABASE_ACCESS_TOKEN secret needs the "Logs: Read" permission.`);
   if (!response.ok) throw new Error(`Logs API: HTTP ${response.status}`);
   const body = (await response.json()) as { result?: Array<Record<string, unknown>>; error?: unknown };
   if (body.error) throw new Error(`Logs API: ${JSON.stringify(body.error).slice(0, 200)}`);
   return body.result ?? [];
 }
 
-const STATUS_SQL = `select request.pathname as path, response.status_code as status, count(*) as n
-from function_edge_logs
-cross join unnest(metadata) as m
-cross join unnest(m.response) as response
-cross join unnest(m.request) as request
+// Supabase's logs are one ClickHouse table, and every value in log_attributes is text.
+const STATUS_SQL = `select log_attributes['request.pathname'] as path, log_attributes['response.status_code'] as status, count(*) as n
+from logs
+where source = 'function_edge_logs'
 group by path, status`;
 
 const ERRORS_SQL = `select event_message as message, count(*) as n
-from function_logs
-cross join unnest(metadata) as m
-where m.level = 'error'
+from logs
+where source = 'function_logs' and log_attributes['level'] = 'error'
 group by message
 order by n desc
 limit 15`;
 
-async function housekeeping(): Promise<string[]> {
+async function housekeeping(problems: string[]): Promise<string[]> {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return ["Housekeeping skipped (no database settings)."];
@@ -50,6 +51,7 @@ async function housekeeping(): Promise<string[]> {
     ["old rate-limit rows", `/rest/v1/rate_limits?window_start=lt.${dayAgo}`],
   ]) {
     const r = await fetch(`${url}${path}`, { method: "DELETE", headers });
+    if (!r.ok) problems.push(`Couldn't remove ${label} (HTTP ${r.status}).`);
     notes.push(`Removed ${label}: ${r.ok ? "done" : `HTTP ${r.status}`}`);
   }
   return notes;
@@ -58,7 +60,8 @@ async function housekeeping(): Promise<string[]> {
 async function main() {
   const end = new Date();
   const lines = ["## Weekly function report", ""];
-  let serverErrors = 0;
+  const problems: string[] = [];
+  let serverErrors: number | null = null; // Not known until the logs were read
   if (!REF || !TOKEN) {
     lines.push("Logs skipped: set SUPABASE_ACCESS_TOKEN and the SUPABASE_PROJECT_REF variable.");
   } else {
@@ -91,15 +94,19 @@ async function main() {
       if (!messages.size) lines.push("None.");
       for (const [message, n] of [...messages].sort((a, b) => b[1] - a[1]).slice(0, 15)) lines.push(`- ${n} × \`${message.replace(/`/g, "'")}\``);
     } catch (error) {
-      lines.push(`Couldn't read the logs: ${(error as Error).message}`);
+      problems.push(`Couldn't read the logs: ${(error as Error).message}`);
+      lines.push("**Server errors this week: unknown.** The logs couldn't be read.");
     }
   }
-  lines.push("", "### Housekeeping", "", ...(await housekeeping()).map((n) => `- ${n}`), "");
+  lines.push("", "### Housekeeping", "", ...(await housekeeping(problems)).map((n) => `- ${n}`), "");
+  if (problems.length) lines.push("### Didn't work", "", ...problems.map((p) => `- ${p}`), "");
   const md = lines.join("\n");
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   writeFileSync("weekly-report.md", md);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `server_errors=${serverErrors}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `server_errors=${serverErrors ?? ""}\n`);
+  for (const problem of problems) console.log(`::error::${problem}`);
+  if (problems.length) process.exitCode = 1;
 }
 
 main().catch((error) => {

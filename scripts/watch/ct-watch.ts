@@ -4,7 +4,10 @@
  * This script searches the logs (via crt.sh) for new certificates whose names imitate the brands
  * in brands.ts and queues them for review in the blocklist (status "pending").
  *
- *   npx tsx scripts/watch/ct-watch.ts [--hours 6] [--dry-run]
+ *   npx tsx scripts/watch/ct-watch.ts [--hours 6] [--minutes 8] [--dry-run]
+ *
+ * crt.sh is slow and often refuses, so each run starts at a different brand, saves after every search, and
+ * stops when its time is up. It fails only when crt.sh answered nothing at all.
  *
  * Runs from .github/workflows/background.yml. Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
  * to save anything; without them it only prints what it found.
@@ -18,6 +21,7 @@ import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
 
 const HOURS = Number(arg("hours", "6"));
+const MINUTES = Number(arg("minutes", "8"));
 const DRY_RUN = process.argv.includes("--dry-run");
 const MAX_CANDIDATES = 200;
 
@@ -51,39 +55,71 @@ export function candidatesFrom(entries: CrtEntry[], since: Date, brands?: Brand[
   return found;
 }
 
-async function search(keyword: string): Promise<CrtEntry[]> {
+/** What crt.sh knows about a word, or null when it didn't answer. */
+async function search(keyword: string, attempts = 3): Promise<CrtEntry[] | null> {
   const url = `https://crt.sh/?q=${encodeURIComponent(`%${keyword}%`)}&output=json&exclude=expired`;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(90_000), headers: { "user-agent": "trustek-ct-watch" } });
+      const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "user-agent": "trustek-ct-watch" } });
       if (response.ok) return (await response.json()) as CrtEntry[];
       console.warn(`crt.sh ${keyword}: HTTP ${response.status} (attempt ${attempt})`);
     } catch (error) {
       console.warn(`crt.sh ${keyword}: ${(error as Error).message} (attempt ${attempt})`);
     }
-    await new Promise((r) => setTimeout(r, 5000 * attempt));
+    if (attempt < attempts) await new Promise((r) => setTimeout(r, 5000 * attempt));
   }
-  return [];
+  return null;
+}
+
+/** The same words, starting further along on every run, so a run cut short doesn't always miss the same brands. */
+export function startingAt<T>(items: T[], turn: number, step: number): T[] {
+  const from = items.length ? (turn * step) % items.length : 0;
+  return [...items.slice(from), ...items.slice(0, from)];
+}
+
+export interface WatchResult { searched: number; answered: number; found: Map<string, string> }
+
+/** Search word by word until the time is up, handing over what each search found straight away. */
+export async function watch(keywords: string[], since: Date, ask: (keyword: string) => Promise<CrtEntry[] | null>, save: (domain: string, reason: string) => Promise<void>, timeLeft: () => boolean): Promise<WatchResult> {
+  const result: WatchResult = { searched: 0, answered: 0, found: new Map() };
+  for (const keyword of keywords) {
+    if (!timeLeft() || result.found.size >= MAX_CANDIDATES) break;
+    result.searched++;
+    const entries = await ask(keyword);
+    if (!entries) continue;
+    result.answered++;
+    for (const [domain, reason] of candidatesFrom(entries, since)) {
+      if (result.found.has(domain) || result.found.size >= MAX_CANDIDATES) continue;
+      await save(domain, reason);
+      result.found.set(domain, reason);
+    }
+  }
+  return result;
 }
 
 async function main() {
   const since = new Date(Date.now() - HOURS * 3600_000);
+  const stop = Date.now() + MINUTES * 60_000;
   const store = DRY_RUN ? undefined : storeFromEnv();
-  const all = new Map<string, string>();
   // Very short brand words ("sbi", "dhl") match huge numbers of names; watch them through longer forms.
   const keywords = [...new Set(BRANDS.map((b) => b.keyword).filter((k) => k.length >= 5).concat(["onlinesbi", "sbi-kyc", "sbikyc", "dhl-", "hdfc"]))];
-  for (const keyword of keywords) {
-    const entries = await search(keyword);
-    for (const [domain, reason] of candidatesFrom(entries, since)) if (!all.has(domain)) all.set(domain, reason);
-    await new Promise((r) => setTimeout(r, 2000)); // be polite to crt.sh
-  }
-  const candidates = [...all].slice(0, MAX_CANDIDATES);
-  if (store) {
-    for (const [domain, reason] of candidates) await store.addBlockCandidate({ domain, source: "ct_log", reason });
-  }
-  const md = [`## Certificate-log watch (last ${HOURS} h)`, "", `${candidates.length} new lookalike domain${candidates.length === 1 ? "" : "s"} ${store ? "queued for review" : "found (not saved)"}.`, "", ...candidates.slice(0, 50).map(([d, r]) => `- \`${d}\`: ${r}`), ""].join("\n");
+  const { searched, answered, found } = await watch(
+    startingAt(keywords, Math.floor(Date.now() / (12 * 3600_000)), 12),
+    since,
+    async (keyword) => {
+      const entries = await search(keyword, 2);
+      await new Promise((r) => setTimeout(r, 2000)); // be polite to crt.sh
+      return entries;
+    },
+    async (domain, reason) => store?.addBlockCandidate({ domain, source: "ct_log", reason }),
+    () => Date.now() < stop,
+  );
+  const coverage = `crt.sh answered ${answered} of ${searched} searches; ${keywords.length - searched} of ${keywords.length} brand words weren't reached this time.`;
+  const md = [`## Certificate-log watch (last ${HOURS} h)`, "", `${found.size} new lookalike domain${found.size === 1 ? "" : "s"} ${store ? "queued for review" : "found (not saved)"}. ${coverage}`, "", ...[...found].slice(0, 50).map(([d, r]) => `- \`${d}\`: ${r}`), ""].join("\n");
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  if (answered < searched) console.log(`::warning::Certificate-log watch: ${coverage}`);
+  if (!answered) throw new Error("crt.sh didn't answer any search, so nothing was checked.");
 }
 
 /**
@@ -101,7 +137,7 @@ export async function watchRegisteredBrands(store: Store, since: Date) {
   }
   for (const brand of brands.filter((b) => b.label.length >= 4)) {
     const own: Brand[] = [{ name: brand.domain, keyword: brand.label, domains: [brand.domain] }];
-    const found = candidatesFrom(await search(brand.label), since, own, "warning");
+    const found = candidatesFrom((await search(brand.label)) ?? [], since, own, "warning");
     for (const [lookalike, reason] of found) await store.addBrandAlert({ brand: brand.domain, lookalike, reason });
     await new Promise((r) => setTimeout(r, 2000));
   }

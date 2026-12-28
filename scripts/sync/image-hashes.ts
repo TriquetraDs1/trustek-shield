@@ -72,6 +72,7 @@ async function main() {
     await rest(`/fact_checks?url=eq.${encodeURIComponent(row.url)}`, { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ image_checked: true }) });
   }
   console.log(`Checked ${rows.length} fact-checks, saved ${saved} image fingerprints.`);
+  if (rows.length >= 20 && !saved) throw new Error("Not one picture could be fingerprinted.");
 }
 
 main().catch((error) => {
