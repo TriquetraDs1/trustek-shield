@@ -65,7 +65,7 @@ export function pageFiles(siteUrl?: string): Plugin {
     name: "trustek-pages",
     apply: "build",
     configResolved: (config) => void (out = path.resolve(config.root, config.build.outDir)),
-    transformIndexHtml: (html) => html.replaceAll(DEFAULT_SITE, site),
+    transformIndexHtml: (html) => html.split(DEFAULT_SITE).join(site),
     closeBundle() {
       const home = fs.readFileSync(path.join(out, "index.html"), "utf8");
       for (const page of [...PAGES, NOT_FOUND]) {
