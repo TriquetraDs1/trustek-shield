@@ -1,6 +1,7 @@
 // Supabase Edge Function: POST { kind: "auto" | "message" | "email" | "identifier", text } -> MessageReport JSON.
 // Checks SMS and WhatsApp messages, emails, phone numbers and UPI IDs. Uses the same secrets as scan-url.
 import { embed, getStore, hashValue, json, overLimit, servePost, signed } from "../_shared/http.ts";
+import { isDemoMessage } from "../_shared/message/demo.ts";
 import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "../_shared/message/index.ts";
 
 const store = getStore();
@@ -22,7 +23,7 @@ servePost(async (body, request) => {
     : body.kind === "identifier" ? await runIdentifierCheck(body.text, deps)
     : body.kind === "message" ? await runMessageCheck(body.text, env, deps)
     : await runAutoCheck(body.text, env, deps);
-  // Only the scam types are counted (for the Scam alerts page), never the message.
-  if (store && report.scamTypes.length) await store.bumpScamStats(report.scamTypes).catch((e) => console.error("scam stats:", e));
+  // Only the scam types are counted (for the Scam alerts page), never the message. Our own examples don't count.
+  if (store && report.scamTypes.length && !isDemoMessage(body.text)) await store.bumpScamStats(report.scamTypes).catch((e) => console.error("scam stats:", e));
   return json(await signed(report));
 });
