@@ -9,6 +9,7 @@ import { fullLabel, VERDICT_STYLES } from "@/lib/report/verdict";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus } from "../../../supabase/functions/_shared/scan/types.ts";
+import { useReportText, useLocale } from "@/lib/report/use-report-text";
 
 const CATEGORY_LABELS: Record<Signal["category"], string> = {
   reputation: "Threat lists",
@@ -29,16 +30,17 @@ const formatValue = (value: unknown): string => {
 const humanize = (key: string) => key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
 
 export function SignalRow({ signal }: { signal: Signal }) {
+  const tr = useReportText();
   const details = signal.details ? Object.entries(signal.details) : [];
   return (
     <li className="gap-4 py-3 sm:grid sm:grid-cols-[6rem_1fr]">
       <StatusWord status={signal.status} />
       <div className="min-w-0">
-        <h4 className="font-semibold">{signal.label}</h4>
-        <p className="[overflow-wrap:anywhere]">{signal.summary}</p>
+        <h4 className="font-semibold">{tr(signal.label)}</h4>
+        <p className="[overflow-wrap:anywhere]">{tr(signal.summary)}</p>
         {signal.source && (
           <p className="text-sm text-muted-foreground">
-            Source:{" "}
+            {tr("Source:")}{" "}
             {signal.source.url ? (
               <a href={signal.source.url} target="_blank" rel="noreferrer noopener" className="underline hover:no-underline">
                 {signal.source.name}
@@ -51,12 +53,12 @@ export function SignalRow({ signal }: { signal: Signal }) {
         <AdvisoryLine advisory={signal.advisory} />
         {details.length > 0 && (
           <details className="mt-1 text-sm">
-            <summary className="text-muted-foreground hover:text-foreground">Details</summary>
+            <summary className="text-muted-foreground hover:text-foreground">{tr("Details")}</summary>
             <dl className="mt-2 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1 rounded bg-muted p-3">
               {details.map(([key, value]) => (
                 <div key={key} className="contents">
-                  <dt className="text-muted-foreground">{humanize(key)}</dt>
-                  <dd className="break-all">{formatValue(value)}</dd>
+                  <dt className="text-muted-foreground">{tr(humanize(key))}</dt>
+                  <dd className="break-all">{tr(formatValue(value))}</dd>
                 </div>
               ))}
             </dl>
@@ -68,6 +70,8 @@ export function SignalRow({ signal }: { signal: Signal }) {
 }
 
 export function ScanReportView({ report, shared = false }: { report: ScanReport; shared?: boolean }) {
+  const tr = useReportText();
+  const locale = useLocale();
   const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
   const [watched, setWatched] = useState(() => isWatched(report.url));
   const grouped = CATEGORY_ORDER.map((category) => ({
@@ -92,26 +96,26 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
 
       <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
-        <dt className="text-muted-foreground">Checked</dt>
+        <dt className="text-muted-foreground">{tr("Checked")}</dt>
         <dd className="break-all font-mono">{report.url}</dd>
         {report.finalUrl && report.finalUrl !== report.url && (
           <>
-            <dt className="text-muted-foreground">Ends up at</dt>
+            <dt className="text-muted-foreground">{tr("Ends up at")}</dt>
             <dd className="break-all font-mono">{report.finalUrl}</dd>
           </>
         )}
-        <dt className="text-muted-foreground">Domain</dt>
+        <dt className="text-muted-foreground">{tr("Domain")}</dt>
         <dd className="font-mono">{report.registrableDomain ?? report.hostname}</dd>
-        <dt className="text-muted-foreground">When</dt>
+        <dt className="text-muted-foreground">{tr("When")}</dt>
         <dd>
-          {new Date(report.checkedAt).toLocaleString()}, {report.signals.length} checks in {(report.durationMs / 1000).toFixed(1)} seconds
+          {new Date(report.checkedAt).toLocaleString(locale)}, {tr(`${report.signals.length} checks in ${(report.durationMs / 1000).toFixed(1)} seconds`)}
         </dd>
         {report.model && (
           <>
-            <dt className="text-muted-foreground">Model estimate</dt>
+            <dt className="text-muted-foreground">{tr("Model estimate")}</dt>
             <dd>
-              {Math.round(report.model.phishingProbability * 100)}% chance of phishing, based on past scam sites
-              {report.model.usedForVerdict ? " (raised the verdict)" : " (for comparison only)"}.
+              {tr(`${Math.round(report.model.phishingProbability * 100)}% chance of phishing, based on past scam sites`)} (
+              {tr(report.model.usedForVerdict ? "raised the verdict" : "for comparison only")})
             </dd>
           </>
         )}
@@ -126,9 +130,9 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
           // Groups with nothing to worry about start closed, so the problems are easy to find.
           <details key={group.category} open={problems > 0} className="report-group">
             <summary className="border-b-2 border-foreground pb-1">
-              <h3 className="inline text-lg font-bold">{CATEGORY_LABELS[group.category]}</h3>{" "}
+              <h3 className="inline text-lg font-bold">{tr(CATEGORY_LABELS[group.category])}</h3>{" "}
               <span className="text-muted-foreground">
-                ({total}, {problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns"})
+                ({tr(total)}, {tr(problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns")})
               </span>
             </summary>
             <ul className="divide-y divide-border">
@@ -141,7 +145,7 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
       })}
 
       <p className="text-sm text-muted-foreground">
-        No check can prove a site is safe. If a message sent you to this link, open the company's site yourself instead. Scanner version {report.version}.
+        {tr(`No check can prove a site is safe. If a message sent you to this link, open the company's site yourself instead. Scanner version ${report.version}.`)}
       </p>
 
       {!shared && (
@@ -155,14 +159,14 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
       <div className="flex flex-wrap gap-2 print:hidden">
         {!shared && (
           <Button variant="outline" onClick={() => setWatched(toggleWatch(report))}>
-            {watched ? "Stop watching" : "Watch this site"}
+            {tr(watched ? "Stop watching" : "Watch this site")}
           </Button>
         )}
         <Button variant="outline" onClick={() => window.print()}>
-          Print or save as PDF
+          {tr("Print or save as PDF")}
         </Button>
         <Button variant="outline" onClick={download}>
-          Download data (JSON)
+          {tr("Download data (JSON)")}
         </Button>
       </div>
     </section>

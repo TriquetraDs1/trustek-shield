@@ -1,7 +1,7 @@
 name: Background jobs
 
-# Every 12 hours: pull new fact-checks into the archive, collect recent headlines, fingerprint their images,
-# and search certificate logs for new lookalike domains. Also keeps the free Supabase
+# Every 12 hours: pull new fact-checks into the archive, fingerprint their images, and look for new .in names
+# that copy a known brand. (Headlines have their own workflow, headlines.yml.) Also keeps the free Supabase
 # project active, so it isn't paused for inactivity.
 #
 # One job failing doesn't stop the others, but the last step then fails the run, so GitHub shows it in
@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: "15 */12 * * *"
   workflow_dispatch:
+    inputs:
+      trial:
+        description: Only look for lookalike names, and save nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,33 +48,41 @@ jobs:
         run: npm ci
       - name: Pull new fact-checks
         id: facts
-        if: steps.setup.outputs.ready == 'true' && env.CRON_SECRET != ''
+        if: steps.setup.outputs.ready == 'true' && env.CRON_SECRET != '' && !inputs.trial
         continue-on-error: true
         run: npx tsx scripts/sync/fact-checks.ts --days 3
-      - name: Collect recent headlines
-        id: headlines
-        if: steps.setup.outputs.ready == 'true'
-        continue-on-error: true
-        timeout-minutes: 10
-        run: npx tsx scripts/sync/headlines.ts
       - name: Fingerprint fact-checked images
         id: images
-        if: steps.setup.outputs.ready == 'true'
+        if: steps.setup.outputs.ready == 'true' && !inputs.trial
         continue-on-error: true
         run: npx tsx scripts/sync/image-hashes.ts --limit 150
-      - name: Watch certificate logs
-        id: certificates
+      - name: Remember names already looked up
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: names-seen.json
+          key: names-seen-${{ github.run_id }}
+          restore-keys: names-seen-
+      - name: Watch for lookalike names
+        id: names
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
-        # crt.sh is often slow; without a limit this step alone used ~23 minutes a run. The script stops itself first.
-        timeout-minutes: 12
-        run: npx tsx scripts/watch/ct-watch.ts --hours 26 --minutes 8
+        timeout-minutes: 20
+        env:
+          TRIAL: ${{ inputs.trial && '--dry-run' || '' }}
+        run: npx tsx scripts/watch/name-watch.ts --seen names-seen.json $TRIAL
+      # Kept even when another job failed, so the registry isn't asked the same things again. A trial saved nothing.
+      - name: Remember the names looked up
+        if: always() && steps.names.outcome == 'success' && !inputs.trial
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: names-seen.json
+          key: names-seen-${{ github.run_id }}
       - name: Fail if a job failed
         if: always() && steps.setup.outputs.ready == 'true'
         env:
           JOBS: >-
             [{"name": "New fact-checks", "outcome": "${{ steps.facts.outcome }}"},
-             {"name": "Recent headlines", "outcome": "${{ steps.headlines.outcome }}"},
              {"name": "Fact-checked images", "outcome": "${{ steps.images.outcome }}"},
-             {"name": "Certificate logs", "outcome": "${{ steps.certificates.outcome }}"}]
+             {"name": "Lookalike names", "outcome": "${{ steps.names.outcome }}"}]
         run: bash scripts/ops/job-results.sh

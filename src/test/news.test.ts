@@ -1,10 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { newsBrief } from "@/lib/report/brief";
 import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
-import { extractArticle } from "../../supabase/functions/_shared/news/extract.ts";
+import { askWorker } from "../../supabase/functions/_shared/news/front.ts";
+import { extractArticle, headlineFromAddress } from "../../supabase/functions/_shared/news/extract.ts";
 import { normalizeRating } from "../../supabase/functions/_shared/news/factcheck.ts";
 import { checkWorthyClaims, keywords } from "../../supabase/functions/_shared/news/text.ts";
-import { headlineWords, sameStory, toHeadline } from "../../supabase/functions/_shared/news/headlines.ts";
+import { headlineWords, sameStory, searchHeadlines, toHeadline } from "../../supabase/functions/_shared/news/headlines.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 
 const NOW = new Date("2026-12-19T00:00:00Z");
@@ -15,7 +17,7 @@ const fakeFetch = (routes: Record<string, Route>) => async (url: string) => {
   return routes[key](url);
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
-const html = (b: string) => new Response(b, { headers: { "content-type": "text/html" } });
+const html = (b: string, status = 200) => new Response(b, { status, headers: { "content-type": "text/html" } });
 const dns = () => json({ Status: 0, Answer: [{ name: "x", type: 1, data: "203.0.113.9" }] });
 
 const gdelt = (domains: string[]) => () =>
@@ -160,5 +162,75 @@ describe("headline index", () => {
     const report = await runNewsCheck({ text: "The health ministry banned the sale of loose cigarettes near schools on Friday." }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW, store });
     expect(report.signals.find((s) => s.id === "coverage")?.status).toBe("info");
     expect(report.verdict).toBe("cant_tell");
+  });
+});
+
+describe("when an outlet turns our server away", () => {
+  const routes = { "https://dns.google/resolve": dns, "https://www.ndtv.com/": () => html("<title>Access Denied</title>", 403), "https://factchecktools.googleapis.com/": () => json({}), "https://api.gdeltproject.org/": () => new Response("", { status: 429 }) };
+  const URL = "https://www.ndtv.com/india-news/city-council-approves-new-metro-line-with-12-stations-7712345";
+
+  it("reads the headline from the address", () => {
+    expect(headlineFromAddress(URL)).toBe("City council approves new metro line with 12 stations");
+    expect(headlineFromAddress("https://theprint.in/india/city-council-approves-new-metro-line/2301155/")).toBe("City council approves new metro line");
+    expect(headlineFromAddress("https://timesofindia.indiatimes.com/india/articleshow/1234567.cms")).toBeNull();
+    expect(headlineFromAddress("https://www.ndtv.com/india-news")).toBeNull();
+  });
+
+  it("checks the headline and says so", async () => {
+    const { store } = memoryStore();
+    await store.saveHeadlines(["thehindu.com", "bbc.com", "ndtv.com"].map((d) => toHeadline({ url: `https://www.${d}/metro`, title: "City council approves new metro line with 12 stations", lang: "en", date: "2026-12-18T09:00:00Z" })!));
+    const report = await runNewsCheck({ url: URL }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW, store });
+    expect(report).toMatchObject({ headlineOnly: true, verdict: "widely_reported", outlet: { name: "NDTV" } });
+    expect(report.headline).toMatch(/only its headline/);
+    expect(report.signals.find((s) => s.id === "article-unread")?.status).toBe("error");
+  });
+
+  it("doesn't say the outlet published it when only the link's wording says so", async () => {
+    const report = await runNewsCheck({ url: URL }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW });
+    expect(report).toMatchObject({ verdict: "cant_tell", addressOnly: true });
+    expect(report.headline).toMatch(/couldn't confirm that NDTV published/);
+    expect(JSON.stringify(newsBrief(report))).not.toMatch(/was published by/);
+  });
+
+  it("names the outlet when we collected that headline from it", async () => {
+    const { store } = memoryStore();
+    await store.saveHeadlines([toHeadline({ url: URL, title: "City council approves new metro line with 12 stations", lang: "en", date: "2026-12-18T09:00:00Z" })!]);
+    const report = await runNewsCheck({ url: URL }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW, store });
+    expect(report.verdict).toBe("known_outlet");
+    expect(report.addressOnly).toBeUndefined();
+  });
+
+  it("still gives an error for an article that is gone or has no headline in its address", async () => {
+    const gone = { ...routes, "https://www.ndtv.com/": () => html("<title>Not found</title>", 404) };
+    await expect(runNewsCheck({ url: URL }, {}, { fetch: fakeFetch(gone), now: () => NOW })).rejects.toThrow("HTTP 404");
+    await expect(runNewsCheck({ url: "https://www.ndtv.com/x" }, {}, { fetch: fakeFetch(routes), now: () => NOW })).rejects.toThrow("HTTP 403");
+  });
+});
+
+describe("how far back we say we looked", () => {
+  it("isn't stretched by one article with a wrong date", async () => {
+    const { store } = memoryStore();
+    const row = (url: string, date: string) => toHeadline({ url, title: "City council approves new metro line with 12 stations", lang: "en", date })!;
+    await store.saveHeadlines([row("https://www.thehindu.com/a", "2026-01-10T00:00:00Z"), row("https://www.bbc.com/a", "2026-12-18T00:00:00Z")]);
+    expect((await searchHeadlines(store, ["City council approves new metro line"]))?.since.slice(0, 10)).toBe("2026-12-04");
+  });
+});
+
+describe("asking the worker", () => {
+  const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
+  const quietly = () => vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+  it("asks for the lighter check when the full one was stopped", async () => {
+    quietly();
+    const asked: boolean[] = [];
+    const answer = await askWorker(async (quick) => (asked.push(quick), quick ? reply(200, { verdict: "unverified" }) : reply(546)), false, async () => undefined);
+    expect(asked).toEqual([false, true]);
+    expect(answer).toEqual({ status: 200, body: { verdict: "unverified" } });
+  });
+
+  it("passes a wrong link on at once, and says when the service is busy", async () => {
+    quietly();
+    expect(await askWorker(async () => reply(400, { error: "Bad link" }), false, async () => undefined)).toEqual({ status: 400, body: { error: "Bad link" } });
+    expect((await askWorker(() => Promise.reject(new Error("timeout")), false, async () => undefined)).status).toBe(503);
   });
 });

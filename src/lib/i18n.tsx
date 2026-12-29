@@ -3,8 +3,8 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useState 
 export type Lang = "en" | "hi";
 
 /**
- * Interface text in English and Hindi. Reports from the checks themselves are in English for now;
- * the verdict, the advice and everything around them follow the chosen language.
+ * Interface text in English and Hindi. The checks write their reports in English, and
+ * lib/report/hindi turns those into Hindi when they are shown.
  */
 const STRINGS = {
   en: {

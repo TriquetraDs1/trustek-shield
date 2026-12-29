@@ -1,0 +1,5 @@
+# Trustek has no accounts any more; old login links go to the list of checks.
+/auth /dashboard 301
+# These end in an id. The page itself reads it. Every other address needs its own file (scripts/site/pages.ts).
+/r/* /r 200
+/saved/* /saved 200

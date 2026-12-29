@@ -8,6 +8,12 @@ export interface AlertsPayload {
   domains: Array<{ domain: string; reason: string | null; firstSeen: string }>;
 }
 
+/**
+ * Whether this check is a try, not a message someone received: our own tests send { test: true }, and the
+ * examples on the site use addresses under .example, which can't exist.
+ */
+export const isTrial = (body: Record<string, unknown>): boolean => body.test === true || (typeof body.text === "string" && /[a-z0-9]\.example\b/i.test(body.text));
+
 /** "sbi-kyc.top" -> "sbi-kyc[.]top", so the alerts page never shows a clickable scam address. */
 export const defang = (domain: string) => domain.replace(/\./g, "[.]");
 

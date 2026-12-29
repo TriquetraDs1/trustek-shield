@@ -14,6 +14,7 @@ import { buildAlerts } from "./supabase/functions/_shared/site/alerts.ts";
 import { buildScams } from "./supabase/functions/_shared/site/scams.ts";
 import { computeAccuracy } from "./supabase/functions/_shared/site/accuracy.ts";
 import { quickCheck } from "./supabase/functions/_shared/site/quick.ts";
+import { pageFiles } from "./scripts/site/pages.ts";
 import { shareId, signReport, verifyReport } from "./supabase/functions/_shared/sign.ts";
 
 /**
@@ -28,7 +29,7 @@ function localScanApi(env: Record<string, string>): Plugin {
   const secret = env.SHARE_SECRET || "local-dev-secret";
   const sign = <T extends object>(report: T) => signReport(report, secret);
   const hash = (value: string) => anonymize(value.toLowerCase(), "local-dev");
-  const scanEnv = { WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY };
+  const scanEnv = { SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY };
   const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
     "/api/check-message": async (body) => {
       if (typeof body.text !== "string") throw new Error("Send text.");
@@ -198,7 +199,7 @@ export default defineConfig(({ mode }) => {
       host: "localhost",
       port: 8080,
     },
-    plugins: [react(), localScanApi(env), selfHostedOcr(), ownBackendOnly(env.VITE_SUPABASE_URL)],
+    plugins: [react(), localScanApi(env), pageFiles(env.VITE_SITE_URL), selfHostedOcr(), ownBackendOnly(env.VITE_SUPABASE_URL)],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

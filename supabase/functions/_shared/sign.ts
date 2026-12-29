@@ -29,6 +29,9 @@ export async function verifyReport(report: unknown, secret: string): Promise<boo
   return diff === 0;
 }
 
+/** Proof that a call comes from another of our own functions. */
+export const internalToken = (name: string, secret: string) => hmac(secret, `internal:${name}`);
+
 /** Short random id for share links: 10 characters, about 59 bits. */
 export function shareId(): string {
   const alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";

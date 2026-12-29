@@ -10,6 +10,7 @@
  * a fifteenth of the saved addresses that are still listed is refreshed, so the ones that make way are
  * those no list shows any more. Addresses that are popular real sites (Chrome's
  * top list) or brands' own sites are never saved, because lists sometimes include a hacked page on one.
+ * Every listed address is also saved in short form (scan/scam-index.ts), which has room for all of them.
  * The table is then trimmed to stay well inside the free 500 MB database.
  *
  * Sources and licences (none forbid this use; URLhaus is not used, see DEPLOY.md):
@@ -22,6 +23,7 @@ import { gunzipSync } from "node:zlib";
 import { chosenName } from "../../supabase/functions/_shared/scan/checks/known-scams.ts";
 import { REAL_SITES } from "../../supabase/functions/_shared/message/facts.ts";
 import { isOfficial } from "../../supabase/functions/_shared/scan/checks/lookalike.ts";
+import { buildScamIndex } from "../../supabase/functions/_shared/scan/scam-index.ts";
 import { parseTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import { memoryStore, type ListedScam, type ScamCategory } from "../../supabase/functions/_shared/store.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
@@ -154,6 +156,12 @@ async function main() {
   }
   for (let i = 0; i < chosen.length; i += 1000) await store.listKnownScams(chosen.slice(i, i + 1000).map(({ isNew: _isNew, ...row }) => row));
   const left = await store.pruneKnownScams(KEEP_DAYS, MAX_ROWS);
+  // All of them in short form too, so the ones without room above are still recognised. If a big list didn't
+  // answer, yesterday's stays: a shorter one would forget addresses that are still listed.
+  const complete = !notes.some((n) => n.includes("unavailable") && !n.startsWith("openphish.com"));
+  const index = complete ? await buildScamIndex(all) : [];
+  if (complete && size < 450e6) await store.saveScamIndex(index);
+  else notes.push("the short list of all addresses was left as it was");
   const samplesGone = await store.pruneAgentSamples(KEEP_DAYS);
 
   const by = (filter: (c: Candidate) => boolean) =>
@@ -169,6 +177,7 @@ async function main() {
     `| Of those, new | ${by((c) => c.isNew)} |`,
     `| Of those, refreshed | ${by((c) => !c.isNew)} |`,
     `| Addresses kept in the database | ${left.toLocaleString("en-US")} (limit ${MAX_ROWS.toLocaleString("en-US")}, dropped after ${KEEP_DAYS} days off every list) |`,
+    `| Recognised by exact address | ${complete ? all.length.toLocaleString("en-US") : "as before"} (${(index.reduce((sum, p) => sum + p.data.length, 0) / 1e6).toFixed(1)} MB) |`,
     `| Database size | ${Math.round((await store.databaseSize()) / 1e6)} MB of the free 500 MB |`,
     `| Old training samples removed | ${samplesGone.toLocaleString("en-US")} |`,
     ...(notes.length ? ["", `Sources skipped: ${notes.join("; ")}.`] : []),

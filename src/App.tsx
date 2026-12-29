@@ -9,6 +9,7 @@ import NotFound from "./pages/NotFound";
 // Public pages load on demand so the landing page stays small.
 const Simple = lazy(() => import("./pages/Simple"));
 const SharedReport = lazy(() => import("./pages/SharedReport"));
+const SavedReport = lazy(() => import("./pages/SavedReport"));
 const PublicCheck = lazy(() => import("./pages/PublicCheck"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Scams = lazy(() => import("./pages/Scams"));
@@ -36,6 +37,7 @@ const App = () => (
             <Route path="/tools/:slug" element={<ToolPage />} />
             <Route path="/simple" element={<Simple />} />
             <Route path="/r/:id" element={<SharedReport />} />
+            <Route path="/saved/:id" element={<SavedReport />} />
             <Route path="/check" element={<PublicCheck />} />
             <Route path="/alerts" element={<Alerts />} />
             <Route path="/scams" element={<Scams />} />

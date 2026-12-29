@@ -31,7 +31,6 @@ jobs:
       - run: npm ci
       - name: Run accuracy test
         env:
-          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
           PHISH: ${{ inputs.phish || '40' }}
           BENIGN: ${{ inputs.benign || '60' }}

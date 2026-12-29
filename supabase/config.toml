@@ -8,6 +8,10 @@ verify_jwt = false
 [functions.check-news]
 verify_jwt = false
 
+[functions.news-worker]
+# Called only by check-news, which proves itself with a header.
+verify_jwt = false
+
 [functions.report-site]
 verify_jwt = false
 

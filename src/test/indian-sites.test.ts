@@ -61,7 +61,7 @@ describe("scanning", () => {
     const asked: string[] = [];
     const outcome = await scanSite(site("ramplumbing.co.in"), web("<title>Ram Plumbing</title>", asked), web("{}", asked));
     expect(outcome).toMatchObject({ row: { host: "ramplumbing.co.in", country: "in", verdict: "no_red_flags", http_status: 200 } });
-    expect(asked.filter((u) => /rdap|crt\.sh|certspotter|webrisk|safebrowsing/.test(u))).toEqual([]);
+    expect(asked.filter((u) => /rdap|crt\.sh|certspotter|safebrowsing/.test(u))).toEqual([]);
   });
 
   it("asks for the domain's age when something looks off", async () => {

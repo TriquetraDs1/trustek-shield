@@ -1,0 +1,45 @@
+name: Headlines
+
+# Every 2 hours: collect recent headlines, so News check can say who else reports a story. Most stories people
+# check are hours old, and with a run every 12 hours most of them weren't in the index yet.
+on:
+  schedule:
+    - cron: "25 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headlines
+
+jobs:
+  headlines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::Skipping: set the VITE_SUPABASE_URL variable and SUPABASE_SERVICE_ROLE_KEY secret (DEPLOY.md, step 6)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.setup.outputs.ready == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+      - name: Collect recent headlines
+        if: steps.setup.outputs.ready == 'true'
+        timeout-minutes: 10
+        run: npx tsx scripts/sync/headlines.ts

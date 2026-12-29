@@ -6,6 +6,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { AdvisoryLine, HelpBox } from "@/components/report/ReportExtras";
 import { Working } from "@/components/ui/working";
 import { useLanguage } from "@/lib/i18n";
+import { useReportText } from "@/lib/report/use-report-text";
 import { TONE_BAND, VERDICT_STYLES } from "@/lib/report/verdict";
 import { checkMessage, saveActivity, shareReport, SITE_URL, type MessageReport } from "@/lib/scan/client";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function sharedInput(params: URLSearchParams): string {
  */
 export default function Simple() {
   const { t, lang } = useLanguage();
+  const tr = useReportText();
   const [params] = useSearchParams();
   const handedOver = (useLocation().state as { text?: string } | null)?.text ?? "";
   const [text, setText] = useState(() => handedOver || sharedInput(params));
@@ -46,7 +48,7 @@ export default function Simple() {
     try {
       const result = await checkMessage("auto", value);
       setReport(result);
-      saveActivity({ tool: result.kind === "link" ? "website" : "message", subject: value.replace(/\s+/g, " ").slice(0, 60), verdict: result.verdict, verdictLabel: verdictLabel(result.verdict), checkedAt: result.checkedAt });
+      saveActivity({ tool: result.kind === "link" ? "website" : "message", subject: value.replace(/\s+/g, " ").slice(0, 60), verdict: result.verdict, verdictLabel: verdictLabel(result.verdict), checkedAt: result.checkedAt }, result.kind === "link" && result.website ? result.website : result);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -109,7 +111,7 @@ export default function Simple() {
             )}
             {error && (
               <p className="text-destructive" role="alert">
-                {error}
+                {tr(error)}
               </p>
             )}
           </form>

@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { shareId, signReport, verifyReport } from "../../supabase/functions/_shared/sign.ts";
 import { KINDS } from "../../scripts/agent/scams/types";
-import { buildAlerts, defang } from "../../supabase/functions/_shared/site/alerts.ts";
+import { exampleText } from "@/lib/example";
+import { buildAlerts, defang, isTrial } from "../../supabase/functions/_shared/site/alerts.ts";
 import { adviceFor, buildScams } from "../../supabase/functions/_shared/site/scams.ts";
 import type { ScamFindingRow } from "../../supabase/functions/_shared/store.ts";
 import { computeAccuracy } from "../../supabase/functions/_shared/site/accuracy.ts";
@@ -14,7 +15,6 @@ import { score, serviceStatus, summarize } from "../../supabase/functions/_share
 import { popularitySignal } from "../../supabase/functions/_shared/scan/checks/popularity.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 import { parseTranco } from "../../scripts/sync/tranco.ts";
-import { alertEmail, candidatesFrom } from "../../scripts/watch/ct-watch.ts";
 import { looksLikeNews } from "../lib/scan/news-hint.ts";
 import type { Signal } from "../../supabase/functions/_shared/scan/types.ts";
 
@@ -168,24 +168,12 @@ describe("bot reply", () => {
   });
 });
 
-describe("brand protection", () => {
-  it("finds lookalikes of a registered small business", () => {
-    const since = new Date("2026-12-01T00:00:00Z");
-    const brands = [{ name: "sharmasweets.in", keyword: "sharmasweets", domains: ["sharmasweets.in"] }];
-    const found = candidatesFrom(
-      [
-        { name_value: "sharmasweets-offer.com\nwww.sharmasweets.in", entry_timestamp: "2026-12-10T00:00:00", issuer_name: "O=Let's Encrypt" },
-        { name_value: "sharmaswe3ts.shop", entry_timestamp: "2026-12-11T00:00:00", issuer_name: "O=Let's Encrypt" },
-        { name_value: "unrelated.in", entry_timestamp: "2026-12-11T00:00:00", issuer_name: "O=Let's Encrypt" },
-      ],
-      since,
-      brands,
-      "warning",
-    );
-    expect([...found.keys()].sort()).toEqual(["sharmaswe3ts.shop", "sharmasweets-offer.com"]);
-    const email = alertEmail("sharmasweets.in", [{ brand: "sharmasweets.in", lookalike: "sharmasweets-offer.com", reason: null }]);
-    expect(email.subject).toContain("1 new lookalike site");
-    expect(email.text).toContain("sharmasweets-offer[.]com");
+describe("scam counts", () => {
+  it("leave out our own tests and the made-up examples on the site", () => {
+    expect(isTrial({ text: exampleText("en") })).toBe(true);
+    expect(isTrial({ text: exampleText("hi") })).toBe(true);
+    expect(isTrial({ text: "Your KYC expired, open sbi-kyc.top", test: true })).toBe(true);
+    expect(isTrial({ text: "For example. Your KYC expired, open sbi-kyc.top" })).toBe(false);
   });
 });
 

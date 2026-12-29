@@ -18,8 +18,10 @@ import { fullLabel, TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
 import { ImageLanguagePicker } from "./ImageLanguagePicker";
 import { ScanReportView, SignalRow } from "./ScanReportView";
 import { ReportNumberForm } from "./ReportNumberForm";
+import { useReportText } from "@/lib/report/use-report-text";
 
 export function MessageReportView({ report, message, shared = false }: { report: MessageReport; message?: string; shared?: boolean }) {
+  const tr = useReportText();
   if (report.kind === "link" && report.website) return <ScanReportView report={report.website} shared={shared} />;
   const style = VERDICT_STYLES[report.verdict];
   const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
@@ -33,16 +35,16 @@ export function MessageReportView({ report, message, shared = false }: { report:
 
       {report.links.length > 0 && (
         <div>
-          <SectionTitle>Links in it</SectionTitle>
+          <SectionTitle>{tr("Links in it")}</SectionTitle>
           <ul className="divide-y divide-border text-sm">
             {report.links.map((link) => (
               <li key={link.url} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <span className="break-all font-mono text-sm">{link.url}</span>
                 <span className="flex items-center gap-3">
-                  <span className={TONE_TEXT[VERDICT_STYLES[link.verdict].tone]}>{fullLabel(VERDICT_STYLES[link.verdict])}</span>
+                  <span className={TONE_TEXT[VERDICT_STYLES[link.verdict].tone]}>{tr(fullLabel(VERDICT_STYLES[link.verdict]))}</span>
                   {!shared && (
                     <Link className="text-sm text-primary underline" to={`/tools/website-scanner?url=${encodeURIComponent(link.url)}`}>
-                      Full report
+                      {tr("Full report")}
                     </Link>
                   )}
                 </span>
@@ -54,12 +56,12 @@ export function MessageReportView({ report, message, shared = false }: { report:
 
       {report.identifiers.length > 0 && (
         <div>
-          <SectionTitle>Numbers and UPI IDs</SectionTitle>
+          <SectionTitle>{tr("Numbers and UPI IDs")}</SectionTitle>
           <ul className="divide-y divide-border text-sm">
             {report.identifiers.map((id) => (
               <li key={id.display} className="flex items-center justify-between gap-2 py-3">
                 <span className="font-mono">{id.display}</span>
-                <span className="text-sm text-muted-foreground">{id.reporters ? `Reported by ${id.reporters}` : "Not reported to us yet"}</span>
+                <span className="text-sm text-muted-foreground">{tr(id.reporters ? `Reports: ${id.reporters}` : "Not reported to us yet")}</span>
               </li>
             ))}
           </ul>
@@ -68,7 +70,7 @@ export function MessageReportView({ report, message, shared = false }: { report:
 
       {signals.length > 0 && (
         <div>
-          <SectionTitle>What we found</SectionTitle>
+          <SectionTitle>{tr("What we found")}</SectionTitle>
           <ul className="divide-y divide-border">
             {signals.map((signal, i) => (
               <SignalRow key={`${signal.id}-${i}`} signal={signal} />
@@ -79,14 +81,14 @@ export function MessageReportView({ report, message, shared = false }: { report:
 
       {report.background && report.background.reports.length > 0 && (
         <div>
-          <SectionTitle>News reports about this kind of scam</SectionTitle>
+          <SectionTitle>{tr("News reports about this kind of scam")}</SectionTitle>
           <ul className="divide-y divide-border text-sm">
             {report.background.reports.map((r) => (
               <li key={r.url} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <a href={r.url} target="_blank" rel="noreferrer noopener" className="text-primary underline hover:no-underline">
                   {r.publisher}
                 </a>
-                <span className="text-muted-foreground">{day(r.date)}</span>
+                <span className="text-muted-foreground">{r.date && tr(day(r.date) ?? r.date)}</span>
               </li>
             ))}
           </ul>
@@ -94,14 +96,14 @@ export function MessageReportView({ report, message, shared = false }: { report:
       )}
 
       <p className="text-sm text-muted-foreground">
-        Your message isn't stored. Only the scam type found (like "fake KYC") is counted for the Scam alerts page. Checker version {report.version}.
+        {tr(`Your message isn't stored. Only the scam type found (like "fake KYC") is counted for the Scam alerts page. Checker version ${report.version}.`)}
       </p>
 
       {!shared && (
         <ShareBar tool="message" report={report} verdictLabel={fullLabel(style)} subject={report.kind === "identifier" ? report.identifiers[0]?.display ?? "" : "a message"} headline={report.headline} />
       )}
       <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
-        Print or save as PDF
+        {tr("Print or save as PDF")}
       </Button>
     </section>
   );
@@ -122,7 +124,7 @@ function useCheck() {
       setReport(result);
       setChecked(text);
       const subject = result.kind === "identifier" ? result.identifiers[0]?.display ?? text.slice(0, 40) : text.replace(/\s+/g, " ").slice(0, 60);
-      saveActivity({ tool: "message", subject, verdict: result.verdict, verdictLabel: fullLabel(VERDICT_STYLES[result.verdict]), checkedAt: result.checkedAt });
+      saveActivity({ tool: "message", subject, verdict: result.verdict, verdictLabel: fullLabel(VERDICT_STYLES[result.verdict]), checkedAt: result.checkedAt }, result);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -133,6 +135,7 @@ function useCheck() {
 }
 
 export function MessageCheck() {
+  const tr = useReportText();
   const message = useCheck();
   const email = useCheck();
   const number = useCheck();
@@ -167,57 +170,57 @@ export function MessageCheck() {
   return (
     <Tabs defaultValue="message">
       <TabsList className="print:hidden">
-        <TabsTrigger value="message">Message</TabsTrigger>
-        <TabsTrigger value="email">Email</TabsTrigger>
-        <TabsTrigger value="number">Number or UPI ID</TabsTrigger>
+        <TabsTrigger value="message">{tr("Message")}</TabsTrigger>
+        <TabsTrigger value="email">{tr("Email")}</TabsTrigger>
+        <TabsTrigger value="number">{tr("Number or UPI ID")}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="message" className="mt-6 space-y-8">
         <form onSubmit={submit(() => void message.run("message", text))} className="space-y-3 print:hidden">
-          <Label htmlFor="msg">SMS, WhatsApp or any message</Label>
-          <Textarea id="msg" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the message here. Links, phone numbers and UPI IDs in it are checked too." required />
+          <Label htmlFor="msg">{tr("SMS, WhatsApp or any message")}</Label>
+          <Textarea id="msg" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("Paste the message here. Links, phone numbers and UPI IDs in it are checked too.")} required />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={message.loading || ocr !== null}>
-              {message.loading ? "Checking…" : "Check message"}
+              {message.loading ? tr("Checking…") : tr("Check message")}
             </Button>
             <Label htmlFor="msg-image" className="flex h-11 cursor-pointer items-center rounded border border-input px-5 hover:bg-muted">
-              {ocr !== null ? `Reading… ${Math.round(ocr * 100)}%` : "Use a screenshot"}
+              {ocr !== null ? tr(`Reading… ${Math.round(ocr * 100)}%`) : tr("Use a screenshot")}
             </Label>
             <input id="msg-image" type="file" accept="image/*" className="sr-only" onChange={(e) => void onImage(e.target.files?.[0])} />
           </div>
           <ImageLanguagePicker id="msg-language" value={language} onChange={setLanguage} disabled={ocr !== null} />
-          <p className="text-sm text-muted-foreground">Screenshots are read on your device. The message isn't stored.</p>
+          <p className="text-sm text-muted-foreground">{tr("Screenshots are read on your device. The message isn't stored.")}</p>
         </form>
-        {message.loading && <Working>Reading it and checking every link and number inside…</Working>}
-        {message.error && <p className="text-sm text-destructive" role="alert">{message.error}</p>}
+        {message.loading && <Working>{tr("Reading it and checking every link and number inside…")}</Working>}
+        {message.error && <p className="text-sm text-destructive" role="alert">{tr(message.error)}</p>}
         {message.report && <MessageReportView report={message.report} message={message.checked} />}
       </TabsContent>
 
       <TabsContent value="email" className="mt-6 space-y-8">
         <form onSubmit={submit(() => void email.run("email", emailText))} className="space-y-3 print:hidden">
-          <Label htmlFor="email-raw">The email</Label>
-          <Textarea id="email-raw" rows={9} value={emailText} onChange={(e) => setEmailText(e.target.value)} placeholder="Paste the email. For the sender checks, paste the full original: in Gmail open the email, ⋮ menu → Show original → Copy to clipboard." required />
+          <Label htmlFor="email-raw">{tr("The email")}</Label>
+          <Textarea id="email-raw" rows={9} value={emailText} onChange={(e) => setEmailText(e.target.value)} placeholder={tr("Paste the email. For the sender checks, paste the full original: in Gmail open the email, ⋮ menu → Show original → Copy to clipboard.")} required />
           <Button type="submit" disabled={email.loading}>
-            {email.loading ? "Checking…" : "Check email"}
+            {email.loading ? tr("Checking…") : tr("Check email")}
           </Button>
         </form>
-        {email.loading && <Working>Reading it and checking every link and number inside…</Working>}
-        {email.error && <p className="text-sm text-destructive" role="alert">{email.error}</p>}
+        {email.loading && <Working>{tr("Reading it and checking every link and number inside…")}</Working>}
+        {email.error && <p className="text-sm text-destructive" role="alert">{tr(email.error)}</p>}
         {email.report && <MessageReportView report={email.report} message={email.checked} />}
       </TabsContent>
 
       <TabsContent value="number" className="mt-6 space-y-8">
         <form onSubmit={submit(() => void number.run("identifier", value))} className="space-y-3 print:hidden">
-          <Label htmlFor="identifier">Phone number or UPI ID</Label>
+          <Label htmlFor="identifier">{tr("Phone number or UPI ID")}</Label>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Input id="identifier" value={value} onChange={(e) => setValue(e.target.value)} placeholder="+91 98765 43210 or name@okaxis" autoComplete="off" required />
+            <Input id="identifier" value={value} onChange={(e) => setValue(e.target.value)} placeholder={tr("+91 98765 43210 or name@okaxis")} autoComplete="off" required />
             <Button type="submit" disabled={number.loading} className="sm:w-32">
-              {number.loading ? "Checking…" : "Check"}
+              {number.loading ? tr("Checking…") : tr("Check")}
             </Button>
           </div>
         </form>
-        {number.loading && <Working>Reading it and checking every link and number inside…</Working>}
-        {number.error && <p className="text-sm text-destructive" role="alert">{number.error}</p>}
+        {number.loading && <Working>{tr("Reading it and checking every link and number inside…")}</Working>}
+        {number.error && <p className="text-sm text-destructive" role="alert">{tr(number.error)}</p>}
         {number.report && <MessageReportView report={number.report} />}
         <ReportNumberForm defaultValue={value} />
       </TabsContent>
