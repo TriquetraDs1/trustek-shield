@@ -43,7 +43,7 @@ export default function Privacy() {
             their own policies.
           </li>
           <li>
-            <strong>On your device only</strong>: your check history, watched sites, language and theme are saved in your browser's storage. You can clear them from the
+            <strong>On your device only</strong>: your check history, the last 20 reports, watched sites, language and theme are saved in your browser's storage. You can clear them from the
             dashboard.
           </li>
         </ul>

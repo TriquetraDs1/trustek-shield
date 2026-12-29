@@ -5,22 +5,27 @@ import { cn } from "@/lib/utils";
 import { AdvisoryLine } from "./ReportExtras";
 import { Clues, FactsTable, PageQuote, Places, ScoreTable } from "./ReportDetails";
 import { StatusWord } from "./StatusWord";
+import { useReportText, useLocale } from "@/lib/report/use-report-text";
 
-const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="break-inside-avoid">
-    <h3 className="mb-1.5 text-xl font-bold">{title}</h3>
-    {children}
-  </div>
-);
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  const tr = useReportText();
+  return (
+    <div className="break-inside-avoid">
+      <h3 className="mb-1.5 text-xl font-bold">{tr(title)}</h3>
+      {children}
+    </div>
+  );
+}
 
 function Findings({ items }: { items: Finding[] }) {
+  const tr = useReportText();
   return (
     <ul className="divide-y divide-border border-y border-border">
       {items.map((f, i) => (
         <li key={`${f.label}-${i}`} className="gap-4 py-2.5 sm:grid sm:grid-cols-[6rem_1fr]">
           <StatusWord status={f.status} />
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="font-semibold">{f.label}.</span> {f.text}
+            <span className="font-semibold">{tr(f.label)}.</span> {tr(f.text)}
             <AdvisoryLine advisory={f.advisory} />
           </div>
         </li>
@@ -36,10 +41,12 @@ function Findings({ items }: { items: Finding[] }) {
 export function ReportBrief({ brief, style, riskScore, help, children }: { brief: Brief; style: VerdictStyle; riskScore?: number; help?: ReactNode; children?: ReactNode }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const heading = useId();
+  const tr = useReportText();
+  const locale = useLocale();
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(briefText(brief, fullLabel(style)));
+      await navigator.clipboard.writeText(briefText(brief, fullLabel(style), tr));
       setCopied("yes");
     } catch {
       setCopied("failed");
@@ -52,28 +59,28 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-3">
         <div className="min-w-0 flex-1 basis-64">
           <h2 id={heading} className="text-2xl font-bold [overflow-wrap:anywhere]">
-            {brief.subject}
+            {tr(brief.subject)}
           </h2>
           <p className="text-muted-foreground">
-            {brief.title}, {new Date(brief.checkedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+            {tr(brief.title)}, {new Date(brief.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
           </p>
         </div>
         <button type="button" className="text-primary underline underline-offset-4 hover:no-underline print:hidden" onClick={() => void copy()}>
-          <span role="status">{copied === "yes" ? "Copied" : copied === "failed" ? "Couldn't copy" : "Copy summary"}</span>
+          <span role="status">{tr(copied === "yes" ? "Copied" : copied === "failed" ? "Couldn't copy" : "Copy summary")}</span>
         </button>
       </header>
 
       <div className={cn("rounded p-5 print:border print:border-foreground sm:p-6", TONE_BAND[style.tone])}>
-        <p className="font-display text-3xl font-extrabold leading-tight">{style.label}</p>
-        {style.caveat && <p className="mt-1 text-lg font-bold">{style.caveat}</p>}
-        <p className="mt-1.5 text-lg">{brief.answer}</p>
+        <p className="font-display text-3xl font-extrabold leading-tight">{tr(style.label)}</p>
+        {style.caveat && <p className="mt-1 text-lg font-bold">{tr(style.caveat)}</p>}
+        <p className="mt-1.5 text-lg">{tr(brief.answer)}</p>
         {/* A low number next to a clean result would read as "0% risk", so only warnings get one. */}
-        {riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && <p className="mt-2">Risk score: {riskScore} out of 100</p>}
+        {riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && <p className="mt-2">{tr(`Risk score: ${riskScore} out of 100`)}</p>}
       </div>
 
       <div className="mt-6 space-y-7">
         <Part title="Summary">
-          <p className="[overflow-wrap:anywhere]">{brief.summary}</p>
+          <p className="[overflow-wrap:anywhere]">{tr(brief.summary)}</p>
           {children}
         </Part>
         {brief.findings.length > 0 && (
@@ -89,7 +96,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
         <Part title="What to do">
           <ol className="list-decimal space-y-1 pl-5">
             {brief.actions.map((a) => (
-              <li key={a}>{a}</li>
+              <li key={a}>{tr(a)}</li>
             ))}
           </ol>
         </Part>
@@ -126,7 +133,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
         )}
         {brief.lookups.length > 0 && (
           <Part title="Look further yourself">
-            <p className="mb-2 text-muted-foreground">These are other people's sites. Nothing goes to them unless you open one.</p>
+            <p className="mb-2 text-muted-foreground">{tr("These are other people's sites. Nothing goes to them unless you open one.")}</p>
             <Places items={brief.lookups} />
           </Part>
         )}
@@ -134,14 +141,14 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
           <Part title="For a firmer answer">
             <ul className="list-disc space-y-1 pl-5">
               {brief.tips.map((t) => (
-                <li key={t}>{t}</li>
+                <li key={t}>{tr(t)}</li>
               ))}
             </ul>
           </Part>
         )}
         {brief.notChecked.length > 0 && (
           <p>
-            <span className="font-semibold">Not checked:</span> {brief.notChecked.join(", ")}. These gave no answer, so the result leaves them out.
+            <span className="font-semibold">{tr("Not checked:")}</span> {brief.notChecked.map(tr).join(", ")}. {tr("These gave no answer, so the result leaves them out.")}
           </p>
         )}
       </div>
@@ -150,4 +157,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
 }
 
 /** Heading that separates the short report from the evidence under it. */
-export const EvidenceHeading = () => <h2 className="pt-6 text-2xl font-bold">Full evidence</h2>;
+export function EvidenceHeading() {
+  const tr = useReportText();
+  return <h2 className="pt-6 text-2xl font-bold">{tr("Full evidence")}</h2>;
+}

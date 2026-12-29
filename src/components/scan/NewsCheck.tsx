@@ -18,6 +18,7 @@ import { SectionTitle } from "@/components/report/SectionTitle";
 import { Working } from "@/components/ui/working";
 import { TONE_TEXT, type Tone, type VerdictStyle } from "@/lib/report/verdict";
 import { SignalRow } from "./ScanReportView";
+import { useReportText } from "@/lib/report/use-report-text";
 
 const NEWS_VERDICTS: Record<NewsVerdict, VerdictStyle> = {
   rated_false: { label: "Rated false by fact-checkers", tone: "danger" },
@@ -33,6 +34,7 @@ const NEWS_VERDICTS: Record<NewsVerdict, VerdictStyle> = {
 const RATING_TONE: Record<Rating, Tone> = { false: "danger", misleading: "warn", mixed: "warn", true: "good", satire: "clear", unrated: "unknown" };
 
 export function NewsReportView({ report, shared = false }: { report: NewsReport; shared?: boolean }) {
+  const tr = useReportText();
   const style = NEWS_VERDICTS[report.verdict];
   const factSignals = report.signals.filter((s) => s.category === "reputation");
   const writing = report.signals.filter((s) => s.category !== "reputation");
@@ -41,33 +43,32 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
       <ReportBrief brief={newsBrief(report)} style={style}>
         {report.explanation && (
           <div className="mt-3 border-l-4 border-border pl-4">
-            <p className="mb-1 font-semibold">In plain words</p>
+            <p className="mb-1 font-semibold">{tr("In plain words")}</p>
             <p>{report.explanation}</p>
-            <p className="mt-1 text-sm text-muted-foreground">Written by AI from the evidence below. It can make mistakes.</p>
+            <p className="mt-1 text-sm text-muted-foreground">{tr("Written by AI from the evidence below. It can make mistakes.")}</p>
           </div>
         )}
       </ReportBrief>
 
       <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
-        <dt className="text-muted-foreground">Headline</dt>
+        <dt className="text-muted-foreground">{tr("Headline")}</dt>
         <dd className="font-semibold">{report.title || "—"}</dd>
         {report.url && (
           <>
-            <dt className="text-muted-foreground">Article</dt>
+            <dt className="text-muted-foreground">{tr("Article")}</dt>
             <dd className="break-all font-mono text-sm">{report.url}</dd>
           </>
         )}
         {report.outlet.domain && (
           <>
-            <dt className="text-muted-foreground">Published by</dt>
+            <dt className="text-muted-foreground">{tr("Published by")}</dt>
             <dd>
-              {report.outlet.name ?? report.outlet.domain}
-              {report.outlet.established && " (established outlet)"}
+              {report.outlet.established ? tr(`${report.outlet.name ?? report.outlet.domain} (established outlet)`) : report.outlet.name ?? report.outlet.domain}
             </dd>
           </>
         )}
-        <dt className="text-muted-foreground">Claims searched</dt>
+        <dt className="text-muted-foreground">{tr("Claims searched")}</dt>
         <dd>
           <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
             {report.claims.map((c) => (
@@ -78,20 +79,20 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
       </dl>
 
       <div>
-        <SectionTitle>Fact-checks</SectionTitle>
+        <SectionTitle>{tr("Fact-checks")}</SectionTitle>
         {report.factChecks.length === 0 ? (
-          <p className="py-3 text-sm text-muted-foreground">No published fact-checks found for these claims.</p>
+          <p className="py-3 text-sm text-muted-foreground">{tr("No published fact-checks found for these claims.")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {report.factChecks.map((f) => (
               <li key={f.url} className="py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={TONE_TEXT[RATING_TONE[f.rating]]}>{f.ratingText || "Rated"}</span>
+                  <span className={TONE_TEXT[RATING_TONE[f.rating]]}>{f.ratingText || tr("Rated")}</span>
                   <a href={f.url} target="_blank" rel="noreferrer noopener" className="font-semibold underline hover:no-underline">
                     {f.publisher}
                   </a>
                   {f.reviewDate && <span className="text-sm text-muted-foreground">{f.reviewDate.slice(0, 10)}</span>}
-                  {f.relevance < 0.5 && <span className="text-sm text-muted-foreground">({f.close ? "similar claim, compare it yourself" : "related topic, may not be the same claim"})</span>}
+                  {f.relevance < 0.5 && <span className="text-sm text-muted-foreground">({tr(f.close ? "similar claim, compare it yourself" : "related topic, may not be the same claim")})</span>}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{f.claim}</p>
               </li>
@@ -102,9 +103,9 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
 
       {report.coverage && (
         <div>
-          <SectionTitle>Other coverage ({report.coverage.since ? `since ${report.coverage.since.slice(0, 10)}` : "last three months"})</SectionTitle>
+          <SectionTitle>{tr(`Other coverage (${report.coverage.since ? `since ${report.coverage.since.slice(0, 10)}` : "last three months"})`)}</SectionTitle>
           {report.coverage.articles.length === 0 ? (
-            <p className="py-3 text-sm text-muted-foreground">No matching stories found on other sites.</p>
+            <p className="py-3 text-sm text-muted-foreground">{tr("No matching stories found on other sites.")}</p>
           ) : (
             <ul className="divide-y divide-border">
               {report.coverage.articles.map((a) => (
@@ -124,7 +125,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
       )}
 
       <div>
-        <SectionTitle>Source and evidence</SectionTitle>
+        <SectionTitle>{tr("Source and evidence")}</SectionTitle>
         <ul className="divide-y divide-border">
           {factSignals.map((s) => (
             <SignalRow key={s.id} signal={s} />
@@ -134,7 +135,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
 
       {writing.length > 0 && (
         <div>
-          <SectionTitle>How it's written</SectionTitle>
+          <SectionTitle>{tr("How it's written")}</SectionTitle>
           <ul className="divide-y divide-border">
             {writing.map((s) => (
               <SignalRow key={s.id} signal={s} />
@@ -144,8 +145,8 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
       )}
 
       <div className="text-sm text-muted-foreground">
-        News check shows evidence; it doesn't decide what's true. A story can be real even if nobody else has reported it yet, and an established outlet can still make mistakes.
-        Fact-check archive includes the <a className="underline" href="https://datacommons.org/factcheck/" target="_blank" rel="noreferrer">Data Commons ClaimReview feed</a> (CC BY). Checker version {report.version}.
+        {tr("News check shows evidence; it doesn't decide what's true. A story can be real even if nobody else has reported it yet, and an established outlet can still make mistakes.")}{" "}
+        Fact-check archive includes the <a className="underline" href="https://datacommons.org/factcheck/" target="_blank" rel="noreferrer">Data Commons ClaimReview feed</a> (CC BY). {tr(`Checker version ${report.version}.`)}
       </div>
 
       {!shared && (
@@ -157,7 +158,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
 
       <div className="print:hidden">
         <Button variant="outline" onClick={() => window.print()}>
-          Print or save as PDF
+          {tr("Print or save as PDF")}
         </Button>
       </div>
     </section>
@@ -165,6 +166,7 @@ export function NewsReportView({ report, shared = false }: { report: NewsReport;
 }
 
 export function NewsCheck() {
+  const tr = useReportText();
   const [params] = useSearchParams();
   const [url, setUrl] = useState(params.get("url") ?? "");
   const [text, setText] = useState("");
@@ -180,7 +182,7 @@ export function NewsCheck() {
     try {
       const result = await checkNews(input);
       setReport(result);
-      saveActivity({ tool: "news", subject: result.title || result.url || "pasted text", verdict: result.verdict, verdictLabel: NEWS_VERDICTS[result.verdict].label, checkedAt: new Date().toISOString() });
+      saveActivity({ tool: "news", subject: result.title || result.url || "pasted text", verdict: result.verdict, verdictLabel: NEWS_VERDICTS[result.verdict].label, checkedAt: new Date().toISOString() }, result);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -223,9 +225,9 @@ export function NewsCheck() {
     <div className="space-y-8">
       <Tabs defaultValue="link" className="print:hidden">
         <TabsList>
-          <TabsTrigger value="link">Article link</TabsTrigger>
-          <TabsTrigger value="text">Paste text</TabsTrigger>
-          <TabsTrigger value="image">Screenshot</TabsTrigger>
+          <TabsTrigger value="link">{tr("Article link")}</TabsTrigger>
+          <TabsTrigger value="text">{tr("Paste text")}</TabsTrigger>
+          <TabsTrigger value="image">{tr("Screenshot")}</TabsTrigger>
         </TabsList>
         <TabsContent value="link" className="mt-6">
           <form
@@ -235,37 +237,36 @@ export function NewsCheck() {
             }}
             className="space-y-2"
           >
-            <Label htmlFor="news-url">Article link</Label>
+            <Label htmlFor="news-url">{tr("Article link")}</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input id="news-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url" spellCheck={false} required />
               <Button type="submit" disabled={loading} className="sm:w-32">
-                {loading ? "Checking…" : "Check"}
+                {loading ? tr("Checking…") : tr("Check")}
               </Button>
             </div>
           </form>
         </TabsContent>
         <TabsContent value="text" className="mt-6 space-y-2">
-          <Label htmlFor="news-text">The story, post or forwarded message</Label>
-          <Textarea id="news-text" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the text here" />
+          <Label htmlFor="news-text">{tr("The story, post or forwarded message")}</Label>
+          <Textarea id="news-text" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("Paste the text here")} />
           <Button onClick={() => void run({ text })} disabled={loading || text.trim().length < 20}>
-            {loading ? "Checking…" : "Check"}
+            {loading ? tr("Checking…") : tr("Check")}
           </Button>
         </TabsContent>
         <TabsContent value="image" className="mt-6 space-y-2">
-          <Label htmlFor="news-image">Screenshot of a post, article or forward</Label>
+          <Label htmlFor="news-image">{tr("Screenshot of a post, article or forward")}</Label>
           <Input id="news-image" type="file" accept="image/*" onChange={(e) => void onImage(e.target.files?.[0])} />
           <p className="text-sm text-muted-foreground">
-            The text (English or Hindi) is read on your device and checked like pasted text. The picture itself is never uploaded: only a
-            short fingerprint is sent, to compare against images fact-checkers have debunked.
+            {tr("The text (English or Hindi) is read on your device and checked like pasted text. The picture itself is never uploaded: only a short fingerprint is sent, to compare against images fact-checkers have debunked.")}
           </p>
           {ocrProgress !== null && (
-            <Working>Reading the screenshot… {Math.round(ocrProgress * 100)}%</Working>
+            <Working>{tr(`Reading the screenshot… ${Math.round(ocrProgress * 100)}%`)}</Working>
           )}
         </TabsContent>
       </Tabs>
 
-      {loading && <Working>Reading the story, looking for fact-checks, and comparing it with other outlets' articles. This can take 20 seconds…</Working>}
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+      {loading && <Working>{tr("Reading the story, looking for fact-checks, and comparing it with other outlets' articles. This can take 20 seconds…")}</Working>}
+      {error && <p className="text-sm text-destructive" role="alert">{tr(error)}</p>}
       {report && <NewsReportView report={report} />}
     </div>
   );

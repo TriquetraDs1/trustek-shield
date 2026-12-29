@@ -367,25 +367,26 @@ export function reviewBrief(report: ReviewReport): ReportBrief {
 }
 
 /** The report as plain text, for pasting into a chat, an email or a complaint. */
-export function briefText(brief: ReportBrief, verdictLabel: string): string {
-  const block = (title: string, lines: string[]) => (lines.length ? [`${title}:`, ...lines.map((l) => `- ${l}`), ""] : []);
+export function briefText(brief: ReportBrief, verdictLabel: string, tr: (text: string) => string = (text) => text): string {
+  const block = (title: string, lines: string[]) => (lines.length ? [`${tr(title)}:`, ...lines.map((l) => `- ${l}`), ""] : []);
+  const text = (value: string) => defang(tr(value));
   return [
-    `Trustek Shield: ${brief.title}`,
+    `Trustek Shield: ${tr(brief.title)}`,
     // Broken up so a pasted report never turns a scam address back into a link.
-    `Checked: ${defang(brief.subject)}`,
-    `Date: ${new Date(brief.checkedAt).toLocaleString()}`,
+    `${tr("Checked")}: ${text(brief.subject)}`,
+    `${tr("When")}: ${new Date(brief.checkedAt).toLocaleString()}`,
     "",
-    `Result: ${verdictLabel}`,
-    brief.answer,
-    defang(brief.summary),
+    `${tr("Result")}: ${tr(verdictLabel)}`,
+    tr(brief.answer),
+    text(brief.summary),
     "",
-    ...block(brief.findingsTitle, brief.findings.map((f) => `${f.label}: ${defang(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
-    ...block("In its favour", brief.inFavour.map((f) => `${f.label}: ${defang(f.text)}`)),
-    ...block("What to do", brief.actions),
-    ...block("If you already", (brief.recovery ?? []).map((s) => `${s.when}: ${s.then}`)),
-    ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${f.label}: ${f.plain ? f.value : defang(f.value)}`))),
+    ...block(brief.findingsTitle, brief.findings.map((f) => `${tr(f.label)}: ${text(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
+    ...block("In its favour", brief.inFavour.map((f) => `${tr(f.label)}: ${text(f.text)}`)),
+    ...block("What to do", brief.actions.map(tr)),
+    ...block("If you already…", (brief.recovery ?? []).map((s) => `${tr(s.when)}: ${tr(s.then)}`)),
+    ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${tr(f.label)}: ${f.plain ? tr(f.value) : text(f.value)}`))),
     ...(brief.page?.title ? block("What the page says", [defang(brief.page.title)]) : []),
-    ...block("Not checked", brief.notChecked),
+    ...block("Not checked", brief.notChecked.map(tr)),
   ]
     .join("\n")
     .trim();
