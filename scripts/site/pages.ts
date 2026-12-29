@@ -31,6 +31,7 @@ export const PAGES: Page[] = [
   { path: "/developers", title: "API and badge" },
   { path: "/appeal", title: "Appeal a result", description: "Was your site flagged wrongly? Ask us to look again." },
   { path: "/report-number", title: "Report a scam number", description: "Report a phone number or UPI ID used in a scam, to warn the next person who checks it." },
+  { path: "/business", title: "For businesses", description: "Register your domain and get an email when somebody registers a copy of its name." },
   { path: "/dashboard", title: "What do you want to check?", hidden: true },
   { path: "/r", title: "Shared report", description: "Someone shared the result of a scam check with you.", hidden: true },
   { path: "/saved", title: "Your earlier check", hidden: true },
