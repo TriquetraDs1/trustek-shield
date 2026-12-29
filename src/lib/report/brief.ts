@@ -270,6 +270,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
   const searched = report.signals.some((s) => s.id === "fact-checks" && s.status !== "error" && s.status !== "skipped");
   const context: string[] = [];
   if (report.frontPage) context.push("News check looks at one story at a time.");
+  else if (report.addressOnly) context.push(`The link goes to ${report.outlet.name ?? report.outlet.domain}, but a link's wording doesn't prove the story was published there. Open it to see.`);
   else if (report.outlet.domain) context.push(`The story was published by ${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? ", an established outlet" : ""}.`);
   if (searched) context.push(onTopic.length ? `We found ${plural(onTopic.length, "published fact-check")} of this claim, from ${list(unique(onTopic.map((f) => f.publisher)).slice(0, 3))}.` : similar
       ? `We found no fact-check of this exact claim, but ${similar.publisher} looked into a similar one and rated it "${similar.ratingText}". It may or may not be the same story.`

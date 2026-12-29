@@ -61,6 +61,8 @@ export interface NewsReport {
   frontPage?: boolean;
   /** Set when the page wouldn't open, so only its headline was checked. */
   headlineOnly?: boolean;
+  /** Set when that headline came from the link's own wording, which doesn't prove the outlet published it. */
+  addressOnly?: boolean;
   /** Proof that Trustek made this report (see sign.ts). */
   signature?: string;
   input: { url: string | null; text: string | null };

@@ -19,7 +19,7 @@ import { writingSignals } from "./writing.ts";
 import { UserError } from "../errors.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.5.0";
+export const NEWS_CHECKER_VERSION = "1.5.1";
 
 export interface NewsInput {
   url?: string;
@@ -61,6 +61,8 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   let domain: string | null = null;
   /** Some outlets turn our server away. Their headline can still be checked. */
   let headlineOnly = false;
+  /** The headline came from the wording of the link, which anyone can type: no proof that the outlet published it. */
+  let addressOnly = false;
 
   if (input.url?.trim()) {
     const target = parseTarget(input.url);
@@ -88,6 +90,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
         );
       }
       headlineOnly = true;
+      addressOnly = !saved;
       article = { title, description: null, siteName: null, author: null, published: null, modified: null, body: "", externalLinks: 0 };
       signals.push({
         id: "article-unread", category: "content", label: "The article itself", status: "error",
@@ -276,6 +279,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
   const imitation = signals.some((s) => s.id === "source" && s.status === "danger");
   const debunkedImage = imageMatches.find((m) => m.rating === "false" || m.rating === "misleading");
+  const publisher = addressOnly ? undefined : outletInfo;
   let verdict: NewsVerdict;
   let headline: string;
   if (satire) {
@@ -299,25 +303,28 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   } else if (imitation) {
     verdict = "unverified";
     headline = "This site imitates a real news outlet. Don't trust or share it without checking the real outlet.";
-  } else if (coverage && (coverage.establishedSites.length >= 3 || (coverage.independentSites >= 5 && coverage.establishedSites.length >= 2) || (outletInfo && coverage.independentSites >= 2))) {
+  } else if (coverage && (coverage.establishedSites.length >= 3 || (coverage.independentSites >= 5 && coverage.establishedSites.length >= 2) || (publisher && coverage.independentSites >= 2) || (outletInfo && coverage.establishedSites.length >= 2))) {
     verdict = "widely_reported";
-    headline = outletInfo ? `Reported by ${outletInfo.name} and other outlets.` : "Several established outlets report this story.";
-  } else if (coverage && coverage.independentSites <= 1 && !coverage.since && !outletInfo) {
+    headline = publisher ? `Reported by ${publisher.name} and other outlets.` : "Several established outlets report this story.";
+  } else if (coverage && coverage.independentSites <= 1 && !coverage.since && !publisher) {
     verdict = "unverified";
     headline = coverage.independentSites ? "Only one other site reports this story. Treat it as unconfirmed." : "We couldn't find this story anywhere else. Treat it as unconfirmed.";
-  } else if (outletInfo) {
+  } else if (publisher) {
     verdict = "known_outlet";
-    const other = coverage?.establishedSites.find((name) => name !== outletInfo.name);
+    const other = coverage?.establishedSites.find((name) => name !== publisher.name);
     headline = other
-      ? `Published by ${outletInfo.name}, an established outlet, and ${other} has the story too.`
-      : `Published by ${outletInfo.name}, an established outlet. We didn't find it anywhere else yet, and no fact-check of it.`;
+      ? `Published by ${publisher.name}, an established outlet, and ${other} has the story too.`
+      : `Published by ${publisher.name}, an established outlet. We didn't find it anywhere else yet, and no fact-check of it.`;
+  } else if (outletInfo) {
+    verdict = "cant_tell";
+    headline = `This link goes to ${outletInfo.name}, but we couldn't confirm that ${outletInfo.name} published this story.`;
   } else {
     verdict = "cant_tell";
     headline = "Not enough evidence either way. Look for the story on outlets you trust.";
   }
   if (headlineOnly) headline += " We couldn't open the article, so only its headline was checked.";
 
-  const explanation = env.GEMINI_API_KEY ? await explainEvidence(fetchFn, env, { title: article.title, headline, outlet: outletInfo?.name ?? null, factChecks: relevant, coverage, language }).catch(() => null) : null;
+  const explanation = env.GEMINI_API_KEY ? await explainEvidence(fetchFn, env, { title: article.title, headline, outlet: publisher?.name ?? null, factChecks: relevant, coverage, language }).catch(() => null) : null;
 
   return {
     aiClaims: aiClaims.length ? aiClaims : undefined,
@@ -335,6 +342,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     coverage,
     ...(frontPage ? { frontPage } : {}),
     ...(headlineOnly ? { headlineOnly } : {}),
+    ...(addressOnly ? { addressOnly } : {}),
     ...(reading ? { reading } : {}),
     imageMatches,
     language,
