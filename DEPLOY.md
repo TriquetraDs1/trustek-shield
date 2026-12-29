@@ -104,7 +104,7 @@ This key can read and write everything: keep it only in GitHub secrets.
   anything the model wrote.
 - **Background jobs** (every 12 hours): pulls new fact-checks from Indian and international
   fact-checkers into the archive (with meaning-based matching), fingerprints their images, and
-  queues new lookalike domains found in certificate logs. If one of them fails the others still run,
+  queues new .in names that copy a known brand. If one of them fails the others still run,
   and the run is then marked failed. The last step lists which one.
 - **Accuracy** (nightly): tests Website check on fresh phishing links and real sites, saves the
   labelled results, retrains the scoring model, and opens a pull request only when the new model

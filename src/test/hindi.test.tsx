@@ -3,11 +3,11 @@ import path from "node:path";
 import ts from "typescript";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScanReportView } from "@/components/scan/ScanReportView";
 import { LanguageProvider } from "@/lib/i18n";
 import { hindi } from "@/lib/report/hindi";
-import type { ScanReport } from "@/lib/scan/client";
+import { clearActivity, loadActivity, loadReport, openableReports, saveActivity, type ScanReport } from "@/lib/scan/client";
 import { SCAM_TYPES } from "../../supabase/functions/_shared/message/scamtypes.ts";
 
 const SHARED = "supabase/functions/_shared";
@@ -73,6 +73,7 @@ describe("reports in Hindi", () => {
     expect(hindi("Asks for a password, card details and an OTP or PIN.")).toBe("पासवर्ड, कार्ड की जानकारी और OTP या PIN माँगता है।");
     expect(hindi("This address is on a public list of scam sites (OpenPhish).")).toBe("यह पता धोखे वाली साइटों की सार्वजनिक सूची में है (OpenPhish)।");
     expect(hindi("If someone is rushing you, stop and call the company on a number you already know. Never share an OTP or PIN, whoever asks.")).not.toMatch(/rushing|Never/);
+    expect(hindi("Of the 10 checks that gave an answer, 1 found a serious problem, 4 raised warnings and 5 raised no concern.")).toBe("जिन 10 जाँचों से जवाब मिला, उनमें से 1 में गंभीर समस्या मिली, 4 में चेतावनी मिली और 5 में चिंता की कोई बात नहीं मिली।");
     expect(hindi("It asks for money and tells you to keep it quiet.")).toBe("यह पैसे माँगता है और किसी को न बताने को कहता है।");
   });
 
@@ -98,5 +99,35 @@ describe("reports in Hindi", () => {
       expect(screen.getAllByText(/पेज पासवर्ड माँगता है/).length).toBeGreaterThan(0);
       expect(screen.queryByText(/What to do|The page asks for/)).toBeNull();
     });
+  });
+});
+
+describe("recent checks", () => {
+  afterEach(() => localStorage.clear());
+  const report = (url: string) => ({ url, verdict: "suspicious", signals: [], padding: "x".repeat(100) }) as unknown as ScanReport;
+  const entry = (subject: string) => ({ tool: "website" as const, subject, verdict: "suspicious", verdictLabel: "Suspicious", checkedAt: "2026-12-29T08:00:00Z" });
+
+  it("keeps the full report of the last 20, and clears them with the list", () => {
+    for (let i = 0; i < 25; i++) saveActivity(entry(`https://site${i}.in/`), report(`https://site${i}.in/`));
+    const list = loadActivity();
+    expect(list).toHaveLength(25);
+    expect(openableReports().size).toBe(20);
+    expect((loadReport(list[0].id!)?.report as ScanReport).url).toBe("https://site24.in/");
+    expect(loadReport(list[24].id!)).toBeNull();
+    clearActivity();
+    expect(openableReports().size).toBe(0);
+  });
+
+  it("lets the oldest reports go when the browser's storage is full", () => {
+    const real = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === "trustek_reports" && value.length > 1500) throw new DOMException("full", "QuotaExceededError");
+      real.call(this, key, value);
+    });
+    for (let i = 0; i < 12; i++) saveActivity(entry(`https://site${i}.in/`), report(`https://site${i}.in/`));
+    spy.mockRestore();
+    expect(loadActivity()).toHaveLength(12);
+    expect(openableReports().has(loadActivity()[0].id!)).toBe(true);
+    expect(openableReports().size).toBeLessThan(12);
   });
 });

@@ -87,7 +87,7 @@ export default function Scams() {
       {data && data.confirmed.length + data.watch.length === 0 && <p className="mt-8 text-muted-foreground">{tr("Nothing saved yet.")}</p>}
       {data && (
         <>
-          <List title="Widely reported" note={tr("Two or more separate publishers, or a regulator, with a report from the last 18 months.")} scams={data.confirmed} />
+          <List title={tr("Widely reported")} note={tr("Two or more separate publishers, or a regulator, with a report from the last 18 months.")} scams={data.confirmed} />
           <List title={tr("Fewer or older reports")} note={tr("Only one publisher so far, or nothing recent. Still worth knowing.")} scams={data.watch} />
           {data.updatedAt && (
             <p className="mt-6 max-w-2xl text-sm text-muted-foreground">

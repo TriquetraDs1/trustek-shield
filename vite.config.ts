@@ -12,6 +12,7 @@ import { buildAlerts } from "./supabase/functions/_shared/site/alerts.ts";
 import { buildScams } from "./supabase/functions/_shared/site/scams.ts";
 import { computeAccuracy } from "./supabase/functions/_shared/site/accuracy.ts";
 import { quickCheck } from "./supabase/functions/_shared/site/quick.ts";
+import { pageFiles } from "./scripts/site/pages.ts";
 import { shareId, signReport, verifyReport } from "./supabase/functions/_shared/sign.ts";
 
 /**
@@ -150,7 +151,7 @@ export default defineConfig(({ mode }) => {
       host: "localhost",
       port: 8080,
     },
-    plugins: [react(), localScanApi(env)],
+    plugins: [react(), localScanApi(env), pageFiles(env.VITE_SITE_URL)],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

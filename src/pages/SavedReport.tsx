@@ -15,7 +15,7 @@ export default function SavedReport() {
   return (
     <PageShell title={tr("Your earlier check")}>
       <p className="mb-8 text-muted-foreground print:hidden">
-        {tr(saved ? `This is the result from ${new Date(saved.checkedAt).toLocaleString(locale)}, saved on this device. Things may have changed since.` : "This report isn't on this device any more. Only the last 20 are kept.")}{" "}
+        {tr(saved ? `This is the result from ${new Date(saved.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}, saved on this device. Things may have changed since.` : "This report isn't on this device any more. Only the last 20 are kept.")}{" "}
         <Link to="/dashboard" className="text-primary underline">
           {tr("Back to your recent checks")}
         </Link>

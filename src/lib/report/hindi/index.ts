@@ -91,14 +91,15 @@ function look(text: string, atLeast: number): string | null {
 
 /** "a password, card details and an OTP": one piece at a time, when all of them are known. */
 function list(text: string): string | null {
-  const whole = find(text);
-  if (whole) return whole;
+  const exact = EXACT.get(text);
+  if (exact) return exact;
+  // Pieces first: "1 raised a warning and 5 raised no concern" also fits the entry for its last piece.
   for (const separator of text.matchAll(/, and |, |; | and /g)) {
     const first = find(text.slice(0, separator.index));
     const rest = first && list(text.slice(separator.index + separator[0].length));
     if (rest) return `${first}${separator[0].includes("and") ? " और " : separator[0]}${rest}`;
   }
-  return null;
+  return find(text);
 }
 
 /** What stood in one of a template's places: known words, or a name, number or address to keep. */

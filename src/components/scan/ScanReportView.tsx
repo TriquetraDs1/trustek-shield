@@ -57,8 +57,8 @@ export function SignalRow({ signal }: { signal: Signal }) {
             <dl className="mt-2 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1 rounded bg-muted p-3">
               {details.map(([key, value]) => (
                 <div key={key} className="contents">
-                  <dt className="text-muted-foreground">{humanize(key)}</dt>
-                  <dd className="break-all">{formatValue(value)}</dd>
+                  <dt className="text-muted-foreground">{tr(humanize(key))}</dt>
+                  <dd className="break-all">{tr(formatValue(value))}</dd>
                 </div>
               ))}
             </dl>

@@ -19,13 +19,14 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 function Findings({ items }: { items: Finding[] }) {
   const tr = useReportText();
+  const stop = useLocale() ? ":" : ".";
   return (
     <ul className="divide-y divide-border border-y border-border">
       {items.map((f, i) => (
         <li key={`${f.label}-${i}`} className="gap-4 py-2.5 sm:grid sm:grid-cols-[6rem_1fr]">
           <StatusWord status={f.status} />
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="font-semibold">{tr(f.label)}.</span> {tr(f.text)}
+            <span className="font-semibold">{tr(f.label)}{stop}</span> {tr(f.text)}
             <AdvisoryLine advisory={f.advisory} />
           </div>
         </li>
@@ -148,7 +149,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
         )}
         {brief.notChecked.length > 0 && (
           <p>
-            <span className="font-semibold">{tr("Not checked:")}</span> {brief.notChecked.map(tr).join(", ")}. {tr("These gave no answer, so the result leaves them out.")}
+            <span className="font-semibold">{tr("Not checked:")}</span> {brief.notChecked.map(tr).join(", ")}{locale ? "। " : ". "}{tr("These gave no answer, so the result leaves them out.")}
           </p>
         )}
       </div>
