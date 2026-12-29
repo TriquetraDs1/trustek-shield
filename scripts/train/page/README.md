@@ -11,7 +11,8 @@ The pages aren't stored in this repo. Download them into a folder outside it:
 | --- | --- | --- |
 | `scam/*.parquet` | [Phishing & Malware Website Snapshots](https://huggingface.co/datasets/nyuuzyou/phishing-snapshots), mid-2024. The model in the repo used files 00, 02, 04, 06, 09, 11, 14, 16, 19, 21 and 24 of 28 | CC0 1.0 |
 | `webs.json` | [ealvaradob/phishing-dataset](https://huggingface.co/datasets/ealvaradob/phishing-dataset), pages from about 2021. Its real pages train the model. Its scam pages came partly from OpenPhish and PhishTank, so they only test it | Apache 2.0 |
-| `real/*.jsonl` | Home pages of Indian sites found by the India scan, read by `real-pages.ts`. Betting sites, and sites the scan flagged for something firmer than a guess, are left out. One host in five is kept for `scripts/eval/whole-check.ts` and never trained on | Read for training only, not stored |
+| `real/world-*.jsonl` | Popular home pages from every country, from Chrome's list of the million most visited sites, read by `real-pages.ts world`. Gambling sites are left out, and one host in five is kept for `scripts/eval/real-sites.ts` | Read for training only, not stored |
+| `real/india.jsonl` | Home pages of Indian sites found by the India scan, read by `real-pages.ts`. Betting sites, and sites the scan flagged for something firmer than a guess, are left out. One host in five is kept for `scripts/eval/whole-check.ts` and never trained on | Read for training only, not stored |
 
 ## Train
 
@@ -23,14 +24,20 @@ python scripts/train/page/train.py <data folder> supabase/functions/_shared/scan
 It takes about three minutes. Then run `npm test`. The "Train page wording model" workflow does all of this,
 then measures the whole Website check with the new model.
 
-## Results (December 2026)
+## Results (28 December 2026)
 
 Every page was scored by a model that never saw it, and copies made with one phishing kit stay on the same side of the split.
 
-| Cut-off | Scam pages, unseen kits | Older collection, never trained on | Real pages flagged | Real Indian pages flagged |
+| Cut-off | Scam pages, unseen kits | Older collection, never trained on | Real pages flagged | Real pages worldwide flagged |
 | --- | --- | --- | --- | --- |
-| Strong ("Suspicious" on its own) | 71% | 32% | 0.3% | 0.1% |
-| Mild (needs another sign too) | 81% | 51% | 1.0% | 0.5% |
+| Strong ("Suspicious" on its own) | 70% | 27% | 0.2% | 0.2% |
+| Mild (needs another sign too) | 78% | 40% | 0.8% | 1.0% |
+
+Until then the real pages were nearly all in English, so the model took other languages for scams: it said something
+about 22% of popular sites worldwide (497 of 2,264). Now it is 1.3% (27 of 2,133, other sites). Each kind of real page
+now has to stay under the limit by itself. The price is the older collection, where it caught 32% and 51% before.
+
+### The first model (23 December 2026)
 
 What the page checks caught between them before the Indian pages were added, on pages with no address, domain age or blocklist to help:
 

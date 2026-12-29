@@ -21,7 +21,7 @@ import type { ScanDeps, ScanEnv, ScanReport, Signal, SignalCategory, Verdict } f
 export type { ScanReport, Signal, SignalStatus, Verdict, ScanEnv } from "./types.ts";
 export { analyzeText, extractLinks } from "./text.ts";
 
-export const SCANNER_VERSION = "1.7.0";
+export const SCANNER_VERSION = "1.7.1";
 
 const errorSignal = (id: string, category: SignalCategory, label: string, error: unknown): Signal => ({
   id,

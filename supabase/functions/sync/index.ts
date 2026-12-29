@@ -2,12 +2,16 @@
 // POST { "job": "fact-checks" } with header x-cron-secret: <CRON_SECRET>.
 // Pulls recent fact-checks from Indian fact-checkers, embeds each claim with gte-small
 // and saves them, so News check can match reworded versions of the same claim later.
+// Embedding is heavy, and one call only gets a little processor time, so each call saves a few new
+// ones and says how many are left. scripts/sync/fact-checks.ts calls again until none are.
 import { embed, getStore, json, servePost } from "../_shared/http.ts";
 import { normalizeRating } from "../_shared/news/factcheck.ts";
 import { isDevanagari } from "../_shared/news/text.ts";
 import { FACT_CHECK_SITES } from "../_shared/news/sources.ts";
+import type { StoredFactCheck } from "../_shared/store.ts";
 
 const store = getStore();
+const PER_CALL = 5;
 
 interface ApiClaim {
   text?: string;
@@ -24,7 +28,7 @@ servePost(async (body, request) => {
   if (!key) return json({ error: "FACTCHECK_API_KEY isn't set." }, 400);
 
   const maxAgeDays = String(Math.min(Number(body.maxAgeDays) || 3, 30));
-  const rows = [];
+  const found = new Map<string, StoredFactCheck>();
   const failures: string[] = [];
   for (const site of FACT_CHECK_SITES) {
     const params = new URLSearchParams({ reviewPublisherSiteFilter: site, maxAgeDays, pageSize: "50", key });
@@ -39,7 +43,7 @@ servePost(async (body, request) => {
         if (!review.url) continue;
         const text = claim.text ?? review.title ?? "";
         const language = review.languageCode ?? (isDevanagari(text) ? "hi" : "en");
-        rows.push({
+        found.set(review.url, {
           claim: text,
           claimant: claim.claimant ?? null,
           publisher: review.publisher?.name ?? site,
@@ -50,12 +54,17 @@ servePost(async (body, request) => {
           rating_text: review.textualRating ?? "",
           review_date: review.reviewDate ?? null,
           language,
-          // gte-small is English-only; other languages are still saved for image and keyword matching.
-          embedding: language.startsWith("en") && text ? await embed(text) : null,
         });
       }
     }
   }
+  const saved = await store.savedFactChecks([...found.keys()]);
+  const fresh = [...found.values()].filter((row) => !saved.has(row.url));
+  const rows = [];
+  for (const row of fresh.slice(0, PER_CALL)) {
+    // gte-small is English-only; other languages are still saved for image and keyword matching.
+    rows.push({ ...row, embedding: row.language?.startsWith("en") && row.claim ? await embed(row.claim) : null });
+  }
   await store.saveFactChecks(rows);
-  return json({ saved: rows.length, failures });
+  return json({ saved: rows.length, left: fresh.length - rows.length, sites: FACT_CHECK_SITES.length, failures });
 });

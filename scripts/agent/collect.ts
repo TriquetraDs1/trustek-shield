@@ -22,6 +22,7 @@ import type { FetchLike } from "../../supabase/functions/_shared/scan/types.ts";
 import { parseTarget, redactUrl, type ParsedTarget } from "../../supabase/functions/_shared/scan/url.ts";
 import { memoryStore, type EvalSample, type KnownScam } from "../../supabase/functions/_shared/store.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
+import { TOP_SITES } from "../lib/top-sites.ts";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const SCAMS = Number(arg("scams", "800"));
@@ -100,23 +101,26 @@ async function scamLinks(realHosts: Set<string>, known: (hosts: string[]) => Pro
   return [...chosen.values()];
 }
 
+/** Online gambling is popular enough for Chrome's list, but illegal in India and often a scam, so it isn't a "real site" to be fair to. */
+export const gamblingName = (host: string) => /togel|toto\d|slot|gacor|judi|casino|kasino|jackpot|rummy|satta|matka|poker|mahjong|1xbet|bet\d|\dbet|[a-z]4d\b/i.test(host);
+
 /** Popular real sites, a quarter of them on free hosting, where false alarms are most likely. */
-function realLinks(hosts: string[]): Link[] {
+export function realLinks(hosts: string[], count = REAL): Link[] {
   const own: Link[] = [];
   const hosted: Link[] = [];
-  const wantHosted = Math.round(REAL / 4);
+  const wantHosted = Math.round(count / 4);
   for (const host of shuffle(hosts)) {
-    if (own.length >= REAL - wantHosted && hosted.length >= wantHosted) break;
+    if (own.length >= count - wantHosted && hosted.length >= wantHosted) break;
     const link = toLink(host, "agent: Chrome top sites");
-    if (!link || !inShard(link.host)) continue;
+    if (!link || gamblingName(link.host) || !inShard(link.host)) continue;
     const list = link.target.platform ? hosted : own;
-    if (list.length < (link.target.platform ? wantHosted : REAL - wantHosted)) list.push(link);
+    if (list.length < (link.target.platform ? wantHosted : count - wantHosted)) list.push(link);
   }
   return [...own, ...hosted];
 }
 
 /** Many links share a domain, so ask each registry only once. crt.sh is too slow to use in bulk. */
-function sharedFetch(): FetchLike {
+export function sharedFetch(): FetchLike {
   const answers = new Map<string, Promise<{ status: number; body: string }>>();
   return async (url, init) => {
     if (url.startsWith("https://crt.sh/")) throw new TypeError("not used in bulk scans");
@@ -133,10 +137,12 @@ async function main() {
   const store = DRY_RUN || !live ? memoryStore().store : live;
   const notes: string[] = [];
 
-  const chrome = (await lines(`${RAW}/zakird/crux-top-lists/main/data/global/current.csv.gz`, notes)).slice(1).map((l) => l.split(",")[0].replace(/^https?:\/\/(www\.)?/, ""));
+  // Scanned as Chrome lists them: many sites have no valid certificate for the address without its "www.".
+  const listed = (await lines(TOP_SITES, notes)).slice(1).map((l) => l.split(",")[0]);
+  const chrome = listed.map((site) => site.replace(/^https?:\/\/(www\.)?/, ""));
   if (!chrome.length) throw new Error("No list of real sites, so scam links can't be cross-checked. Try again later.");
   const scams = await scamLinks(new Set(chrome), (hosts) => (SKIP_KNOWN ? store.knownScamHosts(hosts) : Promise.resolve(new Set<string>())), notes);
-  const real = realLinks(chrome);
+  const real = realLinks(listed);
   console.log(`Scanning ${scams.length} scam links and ${real.length} real sites`);
 
   const fetchFn = sharedFetch();

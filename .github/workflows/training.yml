@@ -65,9 +65,11 @@ jobs:
       - name: Accuracy on saved batches
         run: npx tsx scripts/eval/review-eval.ts
       - name: Test on research datasets (test only, nothing saved)
+        id: research
         continue-on-error: true
         run: npm install --no-save hyparquet && npx tsx scripts/eval/review-research-eval.ts
       - name: Train from users' answers
+        id: answers
         if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
         continue-on-error: true
         run: npx tsx scripts/train/train-review-model.ts --feedback
@@ -79,3 +81,10 @@ jobs:
           commit-message: Update Review check model
           body: Trained by the monthly Training run. The metrics are in model-weights.ts and the run summary. The model stays in shadow mode.
           add-paths: supabase/functions/_shared/reviews/model-weights.ts
+      - name: Fail if a step failed
+        if: always()
+        env:
+          JOBS: >-
+            [{"name": "Research datasets", "outcome": "${{ steps.research.outcome }}"},
+             {"name": "Training from users' answers", "outcome": "${{ steps.answers.outcome }}"}]
+        run: bash scripts/ops/job-results.sh

@@ -475,7 +475,9 @@ export function contentSignals(page: FetchedPage): Signal[] {
 /** Does the page read like known scam pages? Only for pages that loaded: error pages say nothing about the site. */
 export function wordingSignal(page: FetchedPage): Signal | null {
   if (!page.html || page.status >= 400) return null;
-  const title = decodeEntities(page.html.match(TITLE)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const title = titleOf(page.html);
+  // A web server's own "it works" page isn't the site's wording.
+  if (/^(welcome to nginx|apache2? .*(default|test) page|iis windows|index of \/)/i.test(title)) return null;
   return pageWordingSignal(title, visibleText(page.html));
 }
 
@@ -495,14 +497,17 @@ function similarTitles(a: string, b: string): boolean {
   return [...x].filter((word) => y.has(word)).length >= Math.min(x.size, y.size) / 2;
 }
 
+/** Too many requests, a server error, or Google's robot check, which Blogger sends busy scanners to. */
+const turnedAway = (page: FetchedPage) => page.status === 429 || page.status >= 500 || /^https:\/\/(www\.)?google\.[a-z.]+\/sorry\//.test(page.finalUrl);
+
 /**
  * Cloaking: phishing kits often show a harmless page to scanners and the real one to phones.
  * Fetch again as a phone and compare where it ends up and what it shows.
  */
 export async function cloakingSignal(fetchFn: FetchLike, startUrl: string, desktop: FetchedPage, phone?: FetchedPage): Promise<Signal | null> {
   const mobile = phone ?? (await fetchPage(fetchFn, startUrl, MOBILE_UA));
-  // A server that turned away the second visit (too many requests, a robot check) shows nothing about the site.
-  if (mobile.status === 429 || mobile.status === 403 || mobile.status >= 500 || /^https:\/\/(www\.)?google\.[a-z.]+\/sorry\//.test(mobile.finalUrl)) return null;
+  // A server that turned one of the visits away (too many requests, a robot check) shows nothing about the site.
+  if (mobile.status === 403 || [desktop, mobile].some(turnedAway)) return null;
   // Company portals send some visitors straight to their staff sign-in. A phone that ends on the real one is safe there.
   if (/^https:\/\/(login\.microsoftonline\.com|accounts\.google\.com)\//.test(mobile.finalUrl)) return null;
   const differences: string[] = [];

@@ -26,8 +26,8 @@ if (!store) {
 }
 const size = await store.databaseSize();
 if (size > 430e6) {
-  console.log(`::warning::Headlines not saved: the database is ${Math.round(size / 1e6)} MB of the free 500 MB.`);
-  process.exit(0);
+  console.log(`::error::Headlines not saved: the database is ${Math.round(size / 1e6)} MB of the free 500 MB.`);
+  process.exit(1);
 }
 
 const now = Math.floor(Date.now() / MINUTE) * MINUTE;

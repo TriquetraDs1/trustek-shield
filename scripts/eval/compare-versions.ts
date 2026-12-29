@@ -63,7 +63,7 @@ async function main() {
         const url = urls[next++];
         const fetchFn = shared(registry);
         try {
-          const before = await old.runScan(url, {}, { fetch: fetchFn, model: null });
+          const before = await old.runScan(url, {}, { fetch: fetchFn, model: null, deep: true });
           const after = await runScan(url, {}, { fetch: fetchFn, model: null, deep: true });
           pairs.push({ before: flagged(before.verdict), after: flagged(after.verdict), gone: after.signals.some((s) => (s.id === "page" && s.status === "error") || s.id === "http-status"),
             found: after.signals.filter((s) => (s.weight ?? 0) > 0 && !before.signals.some((b) => b.id === s.id)).map((s) => s.id),

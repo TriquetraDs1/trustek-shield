@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       telegram_bot: ${{ steps.telegram.outputs.username }}
+      telegram_result: ${{ steps.telegram.outcome }}
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -83,12 +84,22 @@ jobs:
       - name: Connect the Telegram bot
         id: telegram
         if: steps.setup.outputs.ready == 'true'
-        # A mistyped bot token shouldn't stop the website from deploying.
+        # A mistyped bot token shouldn't stop the website from deploying. The telegram job below reports it.
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
         run: bash scripts/deploy/telegram.sh
+
+  telegram:
+    name: Telegram bot
+    runs-on: ubuntu-latest
+    needs: backend
+    if: needs.backend.outputs.telegram_result == 'failure'
+    steps:
+      - run: |
+          echo "::error::The Telegram bot couldn't be connected. The reason is in the backend job, step 'Connect the Telegram bot'. The rest was deployed."
+          exit 1
 
   examples:
     name: Scam examples
