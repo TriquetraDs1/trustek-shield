@@ -31,6 +31,8 @@ describe("routing", () => {
     renderAt("/");
     await userEvent.type(await screen.findByLabelText("Link, message, phone number or UPI ID"), "my private message");
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    // Wait for the new page, or this can find the home page's box just before it goes.
+    await screen.findByRole("heading", { name: "Is this a scam?" });
     expect(await screen.findByDisplayValue("my private message")).toBeInTheDocument();
     expect(window.location.href).not.toContain("private");
   });
