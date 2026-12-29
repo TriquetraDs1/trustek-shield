@@ -138,7 +138,7 @@ describe("ordinary Indian sites", () => {
     const started = Date.now();
     for (const tag of ["<script ", "<", "<form ", "<input ", "<iframe ", "<meta ", "<title"]) contentSignals(page(tag.repeat(1_400_000 / tag.length)));
     expect(Date.now() - started).toBeLessThan(10_000); // Used to take minutes
-  });
+  }, 15_000); // Longer than the limit above, so a slow machine isn't stopped at Vitest's default 5 s
 
   it("aren't judged on guesses when the owner has been checked", () => {
     const signal = (id: string, status: "warning" | "danger", weight: number) => ({ id, category: "content" as const, label: id, summary: "", status, weight });

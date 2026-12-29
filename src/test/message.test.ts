@@ -1,5 +1,8 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { exampleText } from "../lib/example";
+import { isDemoMessage } from "../../supabase/functions/_shared/message/demo.ts";
 import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck, scoreMessage } from "../../supabase/functions/_shared/message/index.ts";
 import { detectIdentifier, extractPhones, extractUpiIds, maskIdentifier, parsePhone } from "../../supabase/functions/_shared/message/identifiers.ts";
 import { scamTypes } from "../../supabase/functions/_shared/message/scamtypes.ts";
@@ -203,5 +206,15 @@ describe("common Indian scams", () => {
     const report = await runMessageCheck("To get your delivery today dial *401*9876543210#", {}, deps);
     expect(report.signals.map((s) => s.id)).toContain("call-forwarding");
     expect(report.verdict).toBe("dangerous");
+  });
+});
+
+describe("our own example messages", () => {
+  it("are known, so trying them doesn't add to the public scam counts", () => {
+    expect(isDemoMessage(exampleText("en"))).toBe(true);
+    expect(isDemoMessage(exampleText("hi"))).toBe(true);
+    const link = readFileSync("README.md", "utf8").match(/https:\/\/trustek-shield\.pages\.dev\/simple\?text=[^)\s]+/)?.[0] ?? "";
+    expect(isDemoMessage(new URL(link).searchParams.get("text") ?? "")).toBe(true);
+    expect(isDemoMessage("Your electricity will be disconnected tonight")).toBe(false);
   });
 });
