@@ -22,7 +22,7 @@ export async function quickCheck(input: string, env: ScanEnv, deps: ScanDeps): P
   const signals: Signal[] = [lookalikeSignal(target)];
   const settled = await Promise.allSettled([
     communitySignal(deps.store, target.hostname, target.registrableDomain),
-    env.WEB_RISK_API_KEY || env.SAFE_BROWSING_API_KEY ? googleSignal(deps.fetch, env, [`https://${target.hostname}/`]) : Promise.reject(new Error("off")),
+    env.SAFE_BROWSING_API_KEY ? googleSignal(deps.fetch, env, [`https://${target.hostname}/`]) : Promise.reject(new Error("off")),
   ]);
   for (const result of settled) if (result.status === "fulfilled") signals.push(result.value);
   const danger = signals.find((s) => s.status === "danger");

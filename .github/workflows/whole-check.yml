@@ -62,7 +62,6 @@ jobs:
           npx tsx scripts/eval/compare-versions.ts ../before real/indian-sites.json
       - name: Measure
         env:
-          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

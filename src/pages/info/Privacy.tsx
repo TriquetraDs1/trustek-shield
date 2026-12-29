@@ -43,14 +43,14 @@ export default function Privacy() {
             their own policies.
           </li>
           <li>
-            <strong>On your device only</strong>: your check history, watched sites, language and theme are saved in your browser's storage. You can clear them from the
+            <strong>On your device only</strong>: your check history, the last 20 reports, watched sites, language and theme are saved in your browser's storage. You can clear them from the
             dashboard.
           </li>
         </ul>
 
         <h2>Who else sees data</h2>
         <p>
-          To run checks we send the minimum needed to these services: the address you check to Google (Safe Browsing or Web Risk), DNS, domain registries and certificate logs, and its server's IP address to Team Cymru (through DNS);
+          To run checks we send the minimum needed to these services: the address you check to Google (Safe Browsing), DNS, domain registries and certificate logs, and its server's IP address to Team Cymru (through DNS);
           keywords and claims to GDELT and Google Fact Check Tools; and, only when that optional feature is on, text or pictures to Google Gemini. Our hosting
           providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>. Reports also link to other sites where you can look further. Nothing goes to them unless you open one;
           then they get what the link says, such as a website's name or a few words of the message you pasted.

@@ -16,6 +16,7 @@ import { SectionTitle } from "@/components/report/SectionTitle";
 import { Working } from "@/components/ui/working";
 import { fullLabel, type VerdictStyle } from "@/lib/report/verdict";
 import { SignalRow } from "./ScanReportView";
+import { useReportText } from "@/lib/report/use-report-text";
 
 const REVIEW_VERDICTS: Record<ReviewVerdict, VerdictStyle> = {
   coordinated: { label: "Signs of coordinated reviews", tone: "danger" },
@@ -26,13 +27,12 @@ const REVIEW_VERDICTS: Record<ReviewVerdict, VerdictStyle> = {
 };
 
 function Stars({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-muted-foreground">no stars</span>;
-  return (
-    <span>{value} out of 5 stars</span>
-  );
+  const tr = useReportText();
+  return <span>{tr(value === null ? "no stars" : `${value} out of 5 stars`)}</span>;
 }
 
 export function ReviewReportView({ report, shared = false }: { report: ReviewReport; shared?: boolean }) {
+  const tr = useReportText();
   const style = REVIEW_VERDICTS[report.verdict];
   const totalStars = Object.values(report.stars).reduce((a, b) => a + b, 0);
   const maxDay = Math.max(1, ...report.timeline.map((d) => d.count));
@@ -48,29 +48,28 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[9rem_1fr]">
           {report.productTitle && (
             <>
-              <dt className="text-muted-foreground">Product</dt>
+              <dt className="text-muted-foreground">{tr("Product")}</dt>
               <dd className="font-semibold">{report.productTitle}</dd>
             </>
           )}
-          <dt className="text-muted-foreground">Reviews checked</dt>
+          <dt className="text-muted-foreground">{tr("Reviews checked")}</dt>
           <dd>
-            {report.counts.reviews}
-            {report.platform ? ` from ${report.platform === "amazon" ? "Amazon" : report.platform === "flipkart" ? "Flipkart" : report.platform}` : ""}, {report.counts.withStars} with stars, {report.counts.withDates} with dates
+            {tr(`${report.counts.reviews}${report.platform ? ` from ${report.platform === "amazon" ? "Amazon" : report.platform === "flipkart" ? "Flipkart" : report.platform}` : ""}, ${report.counts.withStars} with stars, ${report.counts.withDates} with dates`)}
           </dd>
-          <dt className="text-muted-foreground">Rating</dt>
+          <dt className="text-muted-foreground">{tr("Rating")}</dt>
           <dd>
-            {report.rating.average ?? "—"} average
+            {tr(`${report.rating.average ?? "—"} average`)}
             {report.rating.adjusted !== null && report.rating.adjusted !== report.rating.average && (
               <>
                 {" "}
-                (<strong>{report.rating.adjusted}</strong> without the {report.counts.flagged} suspicious review{report.counts.flagged === 1 ? "" : "s"})
+                (<strong>{tr(`${report.rating.adjusted} without the ${report.counts.flagged} suspicious ${report.counts.flagged === 1 ? "review" : "reviews"}`)}</strong>)
               </>
             )}
           </dd>
           {report.model && (
             <>
-              <dt className="text-muted-foreground">Model estimate</dt>
-              <dd>{Math.round(report.model.score * 100)}% {report.model.kind === "batch" ? "chance these reviews are coordinated" : "average suspicion"} (for comparison only)</dd>
+              <dt className="text-muted-foreground">{tr("Model estimate")}</dt>
+              <dd>{tr(`${Math.round(report.model.score * 100)}% ${report.model.kind === "batch" ? "chance these reviews are coordinated" : "average suspicion"}`)} ({tr("for comparison only")})</dd>
             </>
           )}
         </dl>
@@ -78,7 +77,7 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
 
       {report.summary && (
         <div className="border-l-4 border-border pl-4">
-          <p className="mb-1 font-semibold">What genuine-looking reviews say (AI summary)</p>
+          <p className="mb-1 font-semibold">{tr("What genuine-looking reviews say (AI summary)")}</p>
           <p>{report.summary}</p>
         </div>
       )}
@@ -86,10 +85,10 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
       {totalStars > 0 && (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-2">
-            <SectionTitle>Star breakdown</SectionTitle>
+            <SectionTitle>{tr("Star breakdown")}</SectionTitle>
             {(["5", "4", "3", "2", "1"] as const).map((s) => (
               <div key={s} className="flex items-center gap-2 text-sm">
-                <span className="w-14 shrink-0">{s} {s === "1" ? "star" : "stars"}</span>
+                <span className="w-14 shrink-0">{tr(s === "1" ? "1 star" : `${s} stars`)}</span>
                 <div className="h-4 flex-1 bg-muted">
                   <div className="h-full bg-marigold" style={{ width: `${(report.stars[s] / totalStars) * 100}%` }} />
                 </div>
@@ -99,7 +98,7 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
           </div>
           {report.timeline.length > 1 && (
             <div className="space-y-2">
-              <SectionTitle>Reviews per day</SectionTitle>
+              <SectionTitle>{tr("Reviews per day")}</SectionTitle>
               <div className="flex h-24 items-end gap-px" role="img" aria-label="Number of reviews on each day">
                 {report.timeline.map((d) => (
                   <div
@@ -120,7 +119,7 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
       )}
 
       <div>
-        <SectionTitle>Findings</SectionTitle>
+        <SectionTitle>{tr("Findings")}</SectionTitle>
         <ul className="divide-y divide-border">
           {report.signals.map((s) => (
             <SignalRow key={s.id} signal={s} />
@@ -130,10 +129,10 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
 
       {report.duplicateGroups.length > 0 && (
         <div className="space-y-2">
-          <SectionTitle>Copied wording</SectionTitle>
+          <SectionTitle>{tr("Copied wording")}</SectionTitle>
           {report.duplicateGroups.map((g) => (
             <p key={g.indexes.join("-")} className="border-l-4 border-border pl-4">
-              <span className="font-semibold">{g.indexes.length} reviews</span> (#{g.indexes.map((i) => i + 1).join(", #")}) say almost the same: “{g.sample}”
+              <span className="font-semibold">{tr(`${g.indexes.length} reviews say almost the same`)}</span> (#{g.indexes.map((i) => i + 1).join(", #")}): “{g.sample}”
             </p>
           ))}
         </div>
@@ -141,15 +140,15 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
 
       {report.flagged.length > 0 && (
         <div className="space-y-2">
-          <SectionTitle>Reviews left out of the adjusted rating</SectionTitle>
+          <SectionTitle>{tr("Reviews left out of the adjusted rating")}</SectionTitle>
           <ul className="divide-y divide-border">
             {report.flagged.slice(0, 20).map((f) => (
               <li key={f.index} className="space-y-1 py-3 text-sm">
                 <p className="text-muted-foreground">
-                  Review {f.index + 1}, <Stars value={f.stars} />
+                  {tr(`Review ${f.index + 1}`)}, <Stars value={f.stars} />
                 </p>
                 <p>“{f.excerpt}”</p>
-                <p className="text-sm text-muted-foreground">{f.reasons.join(", ")}</p>
+                <p className="text-sm text-muted-foreground">{f.reasons.map(tr).join(", ")}</p>
               </li>
             ))}
           </ul>
@@ -159,19 +158,18 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
       {(report.themes.praise.length > 0 || report.themes.complaints.length > 0) && (
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <SectionTitle>Real reviewers praise</SectionTitle>
-            <p className="pt-2 text-sm">{report.themes.praise.join(", ") || "—"}</p>
+            <SectionTitle>{tr("Real reviewers praise")}</SectionTitle>
+            <p className="pt-2 text-sm">{report.themes.praise.map(tr).join(", ") || "—"}</p>
           </div>
           <div>
-            <SectionTitle>Real reviewers complain about</SectionTitle>
-            <p className="pt-2 text-sm">{report.themes.complaints.join(", ") || "—"}</p>
+            <SectionTitle>{tr("Real reviewers complain about")}</SectionTitle>
+            <p className="pt-2 text-sm">{report.themes.complaints.map(tr).join(", ") || "—"}</p>
           </div>
         </div>
       )}
 
       <p className="text-sm text-muted-foreground">
-        These are patterns, not proof: a small brand's genuine launch can look like a burst, and a careful fake can pass every check. Trustek doesn't accuse
-        any seller. Checker version {report.version}.
+        {tr(`These are patterns, not proof: a small brand's genuine launch can look like a burst, and a careful fake can pass every check. Trustek doesn't accuse any seller. Checker version ${report.version}.`)}
       </p>
 
       {!shared && (
@@ -181,13 +179,14 @@ export function ReviewReportView({ report, shared = false }: { report: ReviewRep
         </>
       )}
       <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
-        Print or save as PDF
+        {tr("Print or save as PDF")}
       </Button>
     </section>
   );
 }
 
 export function ReviewCheck() {
+  const tr = useReportText();
   const [text, setText] = useState("");
   const [productTitle, setProductTitle] = useState("");
   const [pageUrl, setPageUrl] = useState("");
@@ -203,7 +202,7 @@ export function ReviewCheck() {
     try {
       const result = await checkReviews({ ...input, productTitle: productTitle.trim() || undefined, pageUrl: pageUrl.trim() || undefined });
       setReport(result);
-      saveActivity({ tool: "reviews", subject: result.productTitle ?? result.platform ?? "pasted reviews", verdict: result.verdict, verdictLabel: fullLabel(REVIEW_VERDICTS[result.verdict]), checkedAt: new Date().toISOString() });
+      saveActivity({ tool: "reviews", subject: result.productTitle ?? result.platform ?? "pasted reviews", verdict: result.verdict, verdictLabel: fullLabel(REVIEW_VERDICTS[result.verdict]), checkedAt: new Date().toISOString() }, result);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The check failed.");
     } finally {
@@ -235,11 +234,11 @@ export function ReviewCheck() {
   const details = (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1">
-        <Label htmlFor="product-title">Product name (optional)</Label>
-        <Input id="product-title" value={productTitle} onChange={(e) => setProductTitle(e.target.value)} placeholder="e.g. boAt Airdopes 141 earbuds" />
+        <Label htmlFor="product-title">{tr("Product name (optional)")}</Label>
+        <Input id="product-title" value={productTitle} onChange={(e) => setProductTitle(e.target.value)} placeholder={tr("e.g. boAt Airdopes 141 earbuds")} />
       </div>
       <div className="space-y-1">
-        <Label htmlFor="page-url">Page link (optional)</Label>
+        <Label htmlFor="page-url">{tr("Page link (optional)")}</Label>
         <Input id="page-url" value={pageUrl} onChange={(e) => setPageUrl(e.target.value)} placeholder="https://…" inputMode="url" spellCheck={false} />
       </div>
     </div>
@@ -249,57 +248,55 @@ export function ReviewCheck() {
     <div className="space-y-8">
       <Tabs defaultValue="paste" className="print:hidden">
         <TabsList>
-          <TabsTrigger value="paste">Paste reviews</TabsTrigger>
-          <TabsTrigger value="images">Screenshots</TabsTrigger>
-          <TabsTrigger value="extension">Browser extension</TabsTrigger>
+          <TabsTrigger value="paste">{tr("Paste reviews")}</TabsTrigger>
+          <TabsTrigger value="images">{tr("Screenshots")}</TabsTrigger>
+          <TabsTrigger value="extension">{tr("Browser extension")}</TabsTrigger>
         </TabsList>
         <TabsContent value="paste" className="mt-6 space-y-4">
           <div className="space-y-1">
-            <Label htmlFor="reviews-text">Reviews</Label>
+            <Label htmlFor="reviews-text">{tr("Reviews")}</Label>
             <Textarea
               id="reviews-text"
               rows={9}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Select the reviews on Amazon, Flipkart or any site, copy, and paste them here. Include the stars and dates if you can. You can also paste a message offering money for reviews."
+              placeholder={tr("Select the reviews on Amazon, Flipkart or any site, copy, and paste them here. Include the stars and dates if you can. You can also paste a message offering money for reviews.")}
             />
-            <p className="text-sm text-muted-foreground">Works best with 10 or more reviews, including the most recent ones, not just the top-rated.</p>
+            <p className="text-sm text-muted-foreground">{tr("Works best with 10 or more reviews, including the most recent ones, not just the top-rated.")}</p>
           </div>
           {details}
           <Button onClick={() => void run({ text, source: "paste" })} disabled={loading || text.trim().length < 20}>
-            {loading ? "Checking…" : "Check reviews"}
+            {loading ? tr("Checking…") : tr("Check reviews")}
           </Button>
         </TabsContent>
         <TabsContent value="images" className="mt-6 space-y-4">
           <div className="space-y-1">
-            <Label htmlFor="reviews-images">Screenshots of reviews (up to 10)</Label>
+            <Label htmlFor="reviews-images">{tr("Screenshots of reviews (up to 10)")}</Label>
             <Input id="reviews-images" type="file" accept="image/*" multiple onChange={(e) => void onImages(e.target.files)} />
-            <p className="text-sm text-muted-foreground">The text is read on your device (English and Hindi). Only the text is sent for checking.</p>
+            <p className="text-sm text-muted-foreground">{tr("The text is read on your device (English and Hindi). Only the text is sent for checking.")}</p>
           </div>
           {details}
           {ocr && (
-            <Working>Reading screenshot {ocr.done + 1} of {ocr.total}… {Math.round(ocr.progress * 100)}%</Working>
+            <Working>{tr(`Reading screenshot ${ocr.done + 1} of ${ocr.total}… ${Math.round(ocr.progress * 100)}%`)}</Working>
           )}
         </TabsContent>
         <TabsContent value="extension" className="mt-6 space-y-3 text-sm">
           <p className="font-semibold">
-            Check the reviews on the page you're viewing
+            {tr("Check the reviews on the page you're viewing")}
           </p>
           <p className="text-muted-foreground">
-            The Trustek extension reads the reviews already loaded on an Amazon or Flipkart product page (including verified-purchase badges) and checks them
-            in one click. It sends only the review text, stars and dates, never your account or cookies.
+            {tr("The Trustek extension reads the reviews already loaded on an Amazon or Flipkart product page (including verified-purchase badges) and checks them in one click. It sends only the review text, stars and dates, never your account or cookies.")}
           </p>
           <p className="text-muted-foreground">
-            It isn't in the Chrome Web Store yet. Developers can load it from the <code>extension/</code> folder of the project (chrome://extensions → Developer
-            mode → Load unpacked).
+            {tr("It isn't in the Chrome Web Store yet. Developers can load it from the project's extension folder.")} (chrome://extensions → Developer mode → Load unpacked)
           </p>
         </TabsContent>
       </Tabs>
 
       {loading && (
-        <Working>Comparing the reviews…</Working>
+        <Working>{tr("Comparing the reviews…")}</Working>
       )}
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+      {error && <p className="text-sm text-destructive" role="alert">{tr(error)}</p>}
       {report && <ReviewReportView report={report} />}
     </div>
   );

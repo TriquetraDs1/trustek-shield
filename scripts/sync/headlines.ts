@@ -5,16 +5,17 @@
  *
  * Reads GDELT's article files: one small file for most minutes, listing the articles it saw with their titles.
  * Starts where the last run stopped, or --days ago on the first run. Keeps English and Hindi headlines from
- * established outlets, Indian sites and a few large newsrooms (toHeadline), which is about 8,000 a day.
+ * established outlets, Indian sites and a few large newsrooms (toHeadline), which is about 9,000 a day.
  */
 import type { Headline } from "../../supabase/functions/_shared/news/headlines.ts";
+import { HEADLINE_DAYS } from "../../supabase/functions/_shared/news/headlines.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 import { arg, storeFromEnv } from "../lib/env-store.ts";
 import { MINUTE, readMinute } from "../lib/headline-files.ts";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const FIRST_RUN_DAYS = Number(arg("days", "10"));
-const KEEP_DAYS = 14;
+const KEEP_DAYS = HEADLINE_DAYS;
 const MAX_ROWS = 90000;
 /** Files for a minute can appear a little late, so each run looks back over the last two hours again. */
 const OVERLAP = 120 * MINUTE;
@@ -32,7 +33,7 @@ if (size > 430e6) {
 
 const now = Math.floor(Date.now() / MINUTE) * MINUTE;
 const newest = (await store.headlineRange())?.newest;
-const start = Math.max(now - KEEP_DAYS * 1440 * MINUTE, newest ? new Date(newest).getTime() - OVERLAP : now - FIRST_RUN_DAYS * 1440 * MINUTE);
+const start = Math.max(now - KEEP_DAYS * 1440 * MINUTE, newest ? Math.min(new Date(newest).getTime(), now) - OVERLAP : now - FIRST_RUN_DAYS * 1440 * MINUTE);
 const minutes = Array.from({ length: Math.floor((now - start) / MINUTE) }, (_, i) => start + i * MINUTE);
 
 let saved = 0;

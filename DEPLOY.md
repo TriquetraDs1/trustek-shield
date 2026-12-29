@@ -11,8 +11,7 @@ exist, so you can set things up one step at a time.
 | Backend functions and database | Supabase | 500,000 function calls a month, 500 MB database. Free projects pause after about a week with no activity; the Background jobs workflow keeps it active |
 | Screenshot worker | Cloudflare Workers + Browser Run | 10 browser-minutes a day (roughly 100–200 page renders). When used up, that one check shows "couldn't check" |
 | Scheduled jobs | GitHub Actions | Free for public repositories. If this repo goes private again the limit is 2,000 minutes a month: the other jobs use about 1,600, and nightly scam research about 600, so make that one weekly |
-| Google Safe Browsing | Google | Free, for non-commercial use only. Google sets a default daily quota, shown in the Google Cloud console |
-| Google Web Risk (instead of Safe Browsing) | Google Cloud | Needed if Trustek ever earns money. 100,000 lookups a month free. Needs a billing account on file, but isn't charged under that |
+| Google Safe Browsing | Google | Free, for non-commercial use only. If Trustek ever earns money it has to move to Google Web Risk, which needs a billing account; Trustek doesn't support that now. Google sets a default daily quota, shown in the Google Cloud console |
 | Fact Check Tools API, GDELT, crt.sh, RDAP | Google / public | Free |
 
 Never paste keys into code, chat or issues. They go only into the GitHub and Supabase settings below.
@@ -35,7 +34,6 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 | `SUPABASE_DB_PASSWORD` | Secret | The database password from step 1 |
 | `SUPABASE_PROJECT_REF` | Variable | The project ref |
 | `SAFE_BROWSING_API_KEY` | Secret | Google API key |
-| `WEB_RISK_API_KEY` | Secret | Leave out, unless you move to Web Risk for commercial use. Used first if both are set, with Safe Browsing as the backup |
 | `FACTCHECK_API_KEY` | Secret | Same Google API key |
 | `CRON_SECRET` | Secret | Any long random string (e.g. from a password manager) |
 | `HASH_SALT` | Secret | Another long random string (used to anonymise reporters) |
@@ -43,7 +41,7 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 
 Then run **Actions → Deploy → Run workflow**. The backend job applies
 `supabase/migrations`, copies the keys into Supabase secrets and deploys the functions
-(`scan-url`, `check-news`, `check-reviews`, `report-site`, `feedback`, `sync`).
+(`scan-url`, `check-news`, `check-reviews`, `report-site`, `feedback`, `sync`, and others).
 
 ## 3. Connect the website to the backend
 
@@ -106,7 +104,7 @@ This key can read and write everything: keep it only in GitHub secrets.
   anything the model wrote.
 - **Background jobs** (every 12 hours): pulls new fact-checks from Indian and international
   fact-checkers into the archive (with meaning-based matching), fingerprints their images, and
-  queues new lookalike domains found in certificate logs. If one of them fails the others still run,
+  queues new .in names that copy a known brand. If one of them fails the others still run,
   and the run is then marked failed. The last step lists which one.
 - **Accuracy** (nightly): tests Website check on fresh phishing links and real sites, saves the
   labelled results, retrains the scoring model, and opens a pull request only when the new model
@@ -156,11 +154,12 @@ Nothing is blocked for everyone until a person reviews it. In Supabase → Table
 
 - `status = pending`, `source = community`: people reported it. Three or more different reporters
   already show a warning on that site.
-- `status = pending`, `source = ct_log`: found in certificate logs. Shows a mild warning.
+- `status = pending`, `source = ct_log`: a new name that copies a brand, found by the lookalike watch. Shows a mild warning.
 - Set `status` to `confirmed` to block it (every scan then says "Known dangerous"), or `rejected`
   if it's fine. Fill `reviewed_by` and `reviewed_at`.
 
-Site owners' appeals are in the `appeals` table (`status = open`): look at the site, then set the
+When someone uses the appeal form, the Appeals workflow opens a GitHub issue assigned to the repository's owner within a few
+hours (only the number waiting, because the repo is public). The appeals are in the `appeals` table (`status = open`): look at the site, then set the
 blocklist entry to `rejected` if they're right, and the appeal to `accepted` or `rejected`.
 Reported phone numbers and UPI IDs are in `identifier_reports` (only scrambled codes, never the number).
 

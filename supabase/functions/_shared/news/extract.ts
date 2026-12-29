@@ -77,6 +77,24 @@ export function isFrontPage(article: Article, pageUrl: string): boolean {
   return !article.published && parts.every((part) => SECTION.test(part));
 }
 
+/** The headline as most outlets write it into the address: ".../man-arrested-for-fake-kyc-calls-7712345". */
+export function headlineFromAddress(pageUrl: string): string | null {
+  const parts = new URL(pageUrl).pathname.split("/").map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
+  const words = parts
+    .map((part) => part.replace(/\.\w{2,5}$/, "").split(/[-_]+/).filter((w) => w && !/^(\d{5,}|[a-z]*\d[a-z\d]{5,}|articleshow|amp|html?)$/i.test(w)))
+    .sort((a, b) => b.length - a.length)[0];
+  // Short ones are section names ("india-news"), not headlines.
+  if (words.filter((w) => /\p{L}{3}/u.test(w)).length < 5) return null;
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** A headline of another story placed between the paragraphs: Most Words Capitalised, and no full stop. */
 function otherHeadline(paragraph: string): boolean {
   if (paragraph.length > 250 || /[.!?।"”’')…]$/.test(paragraph)) return false;

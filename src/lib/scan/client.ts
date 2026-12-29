@@ -82,6 +82,7 @@ export const sendFeedback = (input: { tool: "website" | "news" | "reviews"; subj
 
 const HISTORY_KEY = "trustek_scan_history";
 const ACTIVITY_KEY = "trustek_activity";
+const REPORTS_KEY = "trustek_reports";
 const WATCH_KEY = "trustek_watchlist";
 
 /** Every check run on this device (all tools), newest first. Stays on the device. */
@@ -91,6 +92,8 @@ export interface ActivityEntry {
   verdict: string;
   verdictLabel: string;
   checkedAt: string;
+  /** Finds the full report in this browser, while it's still kept. */
+  id?: string;
 }
 
 export function loadActivity(): ActivityEntry[] {
@@ -101,14 +104,57 @@ export function loadActivity(): ActivityEntry[] {
   }
 }
 
-export function saveActivity(entry: ActivityEntry) {
-  const list = [entry, ...loadActivity().filter((a) => !(a.tool === entry.tool && a.subject === entry.subject))].slice(0, 50);
-  localStorage.setItem(ACTIVITY_KEY, JSON.stringify(list));
+export type AnyReport = ScanReport | NewsReport | ReviewReport | MessageReport;
+interface SavedReport {
+  id: string;
+  tool: ShareTool;
+  subject: string;
+  checkedAt: string;
+  report: AnyReport;
 }
+/** Full reports are large, and a browser gives each site only a few megabytes. */
+const REPORTS_KEPT = 20;
+
+function loadReports(): SavedReport[] {
+  try {
+    return JSON.parse(localStorage.getItem(REPORTS_KEY) ?? "[]") as SavedReport[];
+  } catch {
+    return [];
+  }
+}
+
+export const loadReport = (id: string) => loadReports().find((r) => r.id === id) ?? null;
+
+/** Remember a check on this device, with its full report so it can be opened again. */
+export function saveActivity(entry: ActivityEntry, report?: AnyReport) {
+  const same = (a: { tool: string; subject: string }) => a.tool === entry.tool && a.subject === entry.subject;
+  const id = report && Math.random().toString(36).slice(2, 12);
+  try {
+    const list = [{ ...entry, id }, ...loadActivity().filter((a) => !same(a))].slice(0, 50);
+    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(list));
+  } catch {
+    // Storage is full or blocked. The check itself worked, so carry on without remembering it.
+    return;
+  }
+  if (!report || !id) return;
+  let reports = [{ id, tool: entry.tool, subject: entry.subject, checkedAt: entry.checkedAt, report }, ...loadReports().filter((r) => !same(r))].slice(0, REPORTS_KEPT);
+  while (reports.length) {
+    try {
+      localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+      return;
+    } catch {
+      reports = reports.slice(0, Math.floor(reports.length / 2)); // No room: let the oldest go.
+    }
+  }
+}
+
+/** The recent checks whose full report is still kept. */
+export const openableReports = () => new Set(loadReports().map((r) => r.id));
 
 export function clearActivity() {
   localStorage.removeItem(ACTIVITY_KEY);
   localStorage.removeItem(HISTORY_KEY);
+  localStorage.removeItem(REPORTS_KEY);
 }
 
 /** Sites the person asked to keep an eye on. Rechecked when they open the dashboard. */

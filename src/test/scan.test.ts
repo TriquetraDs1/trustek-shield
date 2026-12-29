@@ -159,13 +159,7 @@ describe("runScan", () => {
 
   it("says why Google refused, without the key or project", async () => {
     const refused = async () => json({ error: { status: "PERMISSION_DENIED", message: "project 123 key abc", details: [{ reason: "BILLING_DISABLED" }] } }, 403);
-    await expect(googleSignal(refused, { WEB_RISK_API_KEY: "k" }, ["https://a.com/"])).rejects.toThrow(/^Web Risk returned HTTP 403 \(BILLING_DISABLED\)$/);
-  });
-
-  it("uses Safe Browsing when Web Risk fails and both keys are set", async () => {
-    const fetch = async (url: string) => (url.includes("webrisk") ? json({}, 403) : json({ threats: [{ url: "bad.com/", threatTypes: ["MALWARE"] }], cacheDuration: "300s" }));
-    const signal = await googleSignal(fetch, { WEB_RISK_API_KEY: "k", SAFE_BROWSING_API_KEY: "k" }, ["https://bad.com/"]);
-    expect(signal).toMatchObject({ status: "danger", source: { name: "Google Safe Browsing" } });
+    await expect(googleSignal(refused, { SAFE_BROWSING_API_KEY: "k" }, ["https://a.com/"])).rejects.toThrow(/^Safe Browsing returned HTTP 403 \(BILLING_DISABLED\)$/);
   });
 
   it("ignores entries with threat types it doesn't know", async () => {
@@ -232,13 +226,13 @@ describe("runScan", () => {
       "https://dns.google/resolve": dns("203.0.113.40"),
       "https://rdap.org/domain/": () => json({ events: [{ eventAction: "registration", eventDate: daysAgo(1) }] }),
       "https://crt.sh/": () => json([]),
-      "https://webrisk.googleapis.com/": () => json({ threat: { threatTypes: ["SOCIAL_ENGINEERING"] } }),
+      "https://safebrowsing.googleapis.com/": () => json({ threats: [{ url: "paypa1.com/", threatTypes: ["SOCIAL_ENGINEERING"] }], cacheDuration: "300s" }),
       "https://paypa1.com/": () => html("<title>PayPal</title><input type=password>"),
     });
     const recorder = recordingFetch(live);
-    const first = await runScan("paypa1.com", { WEB_RISK_API_KEY: "secret-key" }, { fetch: recorder.fetch, now: () => NOW });
+    const first = await runScan("paypa1.com", { SAFE_BROWSING_API_KEY: "secret-key" }, { fetch: recorder.fetch, now: () => NOW });
     expect(JSON.stringify(recorder.responses)).not.toContain("secret-key");
-    const again = await runScan("paypa1.com", { WEB_RISK_API_KEY: "other" }, { fetch: replayFetch(recorder.responses), now: () => NOW });
+    const again = await runScan("paypa1.com", { SAFE_BROWSING_API_KEY: "other" }, { fetch: replayFetch(recorder.responses), now: () => NOW });
     expect(again.verdict).toBe(first.verdict);
     expect(again.signals.map((s) => s.status)).toEqual(first.signals.map((s) => s.status));
   });

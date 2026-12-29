@@ -1,5 +1,6 @@
 import type { SignalStatus } from "../../../supabase/functions/_shared/scan/types.ts";
 import { TONE_TEXT, type Tone } from "@/lib/report/verdict";
+import { useReportText } from "@/lib/report/use-report-text";
 
 const STATUS: Record<SignalStatus, { word: string; tone: Tone }> = {
   danger: { word: "Serious", tone: "danger" },
@@ -11,4 +12,7 @@ const STATUS: Record<SignalStatus, { word: string; tone: Tone }> = {
 };
 
 /** How a single check came out, as a word, so it doesn't depend on seeing colour. */
-export const StatusWord = ({ status }: { status: SignalStatus }) => <p className={TONE_TEXT[STATUS[status].tone]}>{STATUS[status].word}</p>;
+export function StatusWord({ status }: { status: SignalStatus }) {
+  const tr = useReportText();
+  return <p className={TONE_TEXT[STATUS[status].tone]}>{tr(STATUS[status].word)}</p>;
+}
