@@ -15,6 +15,7 @@ import { score, serviceStatus, summarize } from "../../supabase/functions/_share
 import { popularitySignal } from "../../supabase/functions/_shared/scan/checks/popularity.ts";
 import { memoryStore } from "../../supabase/functions/_shared/store.ts";
 import { parseTranco } from "../../scripts/sync/tranco.ts";
+import { alertEmail, candidates, findNew } from "../../scripts/watch/brand-watch.ts";
 import { looksLikeNews } from "../lib/scan/news-hint.ts";
 import type { Signal } from "../../supabase/functions/_shared/scan/types.ts";
 
@@ -174,6 +175,35 @@ describe("scam counts", () => {
     expect(isTrial({ text: exampleText("hi") })).toBe(true);
     expect(isTrial({ text: "Your KYC expired, open sbi-kyc.top", test: true })).toBe(true);
     expect(isTrial({ text: "For example. Your KYC expired, open sbi-kyc.top" })).toBe(false);
+  });
+});
+
+describe("lookalike alerts for businesses", () => {
+  const brand = { domain: "sharmasweets.in", label: "sharmasweets" };
+  const now = new Date("2026-12-28T00:00:00Z");
+  const web = (domains: Record<string, string>) => async (url: string) => {
+    const u = new URL(url);
+    if (u.hostname === "dns.google") return Response.json({ Status: 0, Answer: domains[u.searchParams.get("name")!] ? [{ name: "x", type: 2, data: "ns1.example." }] : [] });
+    const date = domains[url.split("/").pop()!];
+    return date ? Response.json({ events: [{ eventAction: "registration", eventDate: date }] }) : new Response("", { status: 404 });
+  };
+
+  it("guesses the names scammers use, never the real one", () => {
+    const names = candidates(brand);
+    for (const name of ["sharmasweets.com", "sharmasweet.in", "sharrmasweets.in", "sharmasweets-offer.in", "sharma5weets.shop", "shamrasweets.co.in"]) expect(names).toContain(name);
+    expect(names).not.toContain("sharmasweets.in");
+    expect(names.length).toBeLessThan(2500);
+  });
+
+  it("alerts about newly registered names only, guessed or on the new-domains list", async () => {
+    const fetch = web({ "sharmasweets-offer.in": "2026-12-20T00:00:00Z", "sharmasweets.com": "2015-01-01T00:00:00Z", "sharmasweets-diwali-login.shop": "2026-12-26T00:00:00Z" });
+    const { lookalikes, exist } = await findNew(fetch, brand, ["sharmasweets-diwali-login.shop", "ramplumbing.com"], 90, now);
+    expect(lookalikes.map((l) => l.domain).sort()).toEqual(["sharmasweets-diwali-login.shop", "sharmasweets-offer.in"]);
+    expect(exist).toBe(2);
+  });
+
+  it("fails when DNS is down, instead of reporting nothing found", async () => {
+    await expect(findNew(async () => new Response("", { status: 502 }), brand, [], 90, now)).rejects.toThrow(/too few/);
   });
 });
 

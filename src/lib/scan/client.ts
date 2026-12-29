@@ -72,6 +72,8 @@ export const getAlerts = () => callFunction<AlertsPayload>("site", { action: "al
 export const getScams = () => callFunction<ScamsPayload>("site", { action: "scams" });
 export const getScanTotals = () => callFunction<{ totals: ScanTotals; updatedAt: string } | null>("site", { action: "totals" });
 export const getAccuracy = () => callFunction<AccuracyPayload>("site", { action: "accuracy" });
+export const registerBrand = (domain: string, contact: string) => callFunction<{ domain: string; record: string }>("site", { action: "brand-register", domain, contact });
+export const verifyBrand = (domain: string) => callFunction<{ verified: boolean; record?: string }>("site", { action: "brand-verify", domain });
 
 /** Public address of the site, for share links. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
