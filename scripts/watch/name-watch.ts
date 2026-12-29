@@ -74,12 +74,19 @@ export interface Watched {
   fresh: Array<{ domain: string; reason: string }>;
   /** Names left for the next run, because the registry shouldn't be asked about too many at once. */
   waiting: number;
-  /** Names the registry didn't answer about. Also left for the next run. */
+  /** Names the registry was asked about and gave no answer on. Also left for the next run. */
   unanswered: number;
+  /** Names it did answer about. */
+  answered: number;
 }
 
+/** The registry refuses everyone who asks quickly, so it gets one question at a time and a rest after a refusal. */
+export const PACE = { between: 1500, afterRefusal: 30_000 };
+const REFUSALS_BEFORE_STOPPING = 4;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** `seen` maps names already looked up to their registration date ("" when unknown), and is added to. */
-export async function watch(names: Map<string, string>, lookups: Lookups, seen: Record<string, string>, days: number, maxAsked: number, now = new Date()): Promise<Watched> {
+export async function watch(names: Map<string, string>, lookups: Lookups, seen: Record<string, string>, days: number, maxAsked: number, now = new Date(), pace = PACE): Promise<Watched> {
   const existing: string[] = [];
   let failed = 0;
   await each([...names.keys()], 100, async (domain) => {
@@ -94,19 +101,26 @@ export async function watch(names: Map<string, string>, lookups: Lookups, seen: 
   if (failed > names.size / 4) throw new Error(`DNS answered too few questions (${failed} of ${names.size} failed), so nothing was checked.`);
 
   const unknown = existing.filter((domain) => !(domain in seen)).sort();
-  const asked = unknown.slice(0, maxAsked);
-  const result: Watched = { tried: names.size, existing: existing.length, fresh: [], waiting: unknown.length - asked.length, unanswered: 0 };
-  await each(asked, 3, async (domain) => {
+  const result: Watched = { tried: names.size, existing: existing.length, fresh: [], waiting: 0, unanswered: 0, answered: 0 };
+  let refusals = 0;
+  for (const domain of unknown.slice(0, maxAsked)) {
+    if (refusals >= REFUSALS_BEFORE_STOPPING) break;
     let date: string | null;
     try {
       date = await lookups.registered(domain);
     } catch {
       result.unanswered++;
-      return;
+      refusals++;
+      await wait(pace.afterRefusal);
+      continue;
     }
+    refusals = 0;
+    result.answered++;
     seen[domain] = date?.slice(0, 10) ?? "";
     if (date && now.getTime() - new Date(date).getTime() <= days * 864e5) result.fresh.push({ domain, reason: `${names.get(domain)} Registered on ${date.slice(0, 10)}.` });
-  });
+    await wait(pace.between);
+  }
+  result.waiting = unknown.length - result.answered - result.unanswered;
   return result;
 }
 
@@ -145,8 +159,7 @@ async function main() {
   ].join("\n");
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-  const asked = result.existing - result.waiting;
-  if (result.unanswered >= 10 && result.unanswered > asked / 2) throw new Error("The registry didn't answer about most names.");
+  if (result.unanswered && !result.answered) throw new Error("The registry didn't answer about any name.");
 }
 
 if (process.argv[1]?.endsWith("name-watch.ts")) {

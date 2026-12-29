@@ -50,6 +50,7 @@ describe("the daily agent's real sites", () => {
 });
 
 describe("lookalike watch", () => {
+  const fast = { between: 0, afterRefusal: 0 };
   const names = candidates([{ name: "Flipkart", keyword: "flipkart", domains: ["flipkart.com"] }]);
 
   it("tries slips of the finger and scam words, on .in names", () => {
@@ -63,18 +64,18 @@ describe("lookalike watch", () => {
     const lookups = { exists: async (domain: string) => domain in dates, registered };
     const seen: Record<string, string> = {};
     const now = new Date("2026-12-29T00:00:00Z");
-    const first = await watch(names, lookups, seen, 30, 10, now);
+    const first = await watch(names, lookups, seen, 30, 10, now, fast);
     expect(first.fresh).toEqual([{ domain: "flipkrat.in", reason: expect.stringContaining("Registered on 2026-12-20") }]);
-    expect((await watch(names, lookups, seen, 30, 10, now)).fresh).toEqual([]);
+    expect((await watch(names, lookups, seen, 30, 10, now, fast)).fresh).toEqual([]);
     expect(registered).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves the rest for next time, and fails when DNS doesn't answer", async () => {
+  it("stops asking a registry that keeps refusing, leaves the rest for next time, and fails when DNS doesn't answer", async () => {
     const seen: Record<string, string> = {};
-    const all = await watch(names, { exists: async () => true, registered: async () => { throw new Error("HTTP 429"); } }, seen, 30, 5);
-    expect(all).toMatchObject({ unanswered: 5, waiting: names.size - 5 });
+    const all = await watch(names, { exists: async () => true, registered: async () => { throw new Error("HTTP 429"); } }, seen, 30, 5, undefined, fast);
+    expect(all).toMatchObject({ unanswered: 4, waiting: names.size - 4 });
     expect(seen).toEqual({});
-    await expect(watch(names, { exists: () => Promise.reject(new Error("timeout")), registered: async () => null }, seen, 30, 5)).rejects.toThrow("DNS");
+    await expect(watch(names, { exists: () => Promise.reject(new Error("timeout")), registered: async () => null }, seen, 30, 5, undefined, fast)).rejects.toThrow("DNS");
   });
 });
 

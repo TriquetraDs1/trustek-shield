@@ -58,7 +58,7 @@ jobs:
         run: npx tsx scripts/sync/image-hashes.ts --limit 150
       - name: Remember names already looked up
         if: steps.setup.outputs.ready == 'true'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: names-seen.json
           key: names-seen-${{ github.run_id }}
@@ -67,8 +67,15 @@ jobs:
         id: names
         if: steps.setup.outputs.ready == 'true'
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: npx tsx scripts/watch/name-watch.ts --seen names-seen.json ${{ inputs.trial && '--dry-run' || '' }}
+      # Kept even when another job failed, so the registry isn't asked the same things again. A trial saved nothing.
+      - name: Remember the names looked up
+        if: always() && steps.names.outcome == 'success' && !inputs.trial
+        uses: actions/cache/save@v5
+        with:
+          path: names-seen.json
+          key: names-seen-${{ github.run_id }}
       - name: Fail if a job failed
         if: always() && steps.setup.outputs.ready == 'true'
         env:
