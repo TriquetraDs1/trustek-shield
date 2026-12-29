@@ -111,6 +111,7 @@ jobs:
         # Leave out signals that describe how links were collected, not the site (see the script).
         run: npx tsx scripts/train/train-website-model.ts --from run/all-samples.json --ignore no-https,http-status
       - name: Retrain the address model
+        id: address
         continue-on-error: true
         env:
           MAX_REAL: "500000" # Fits in the runner's memory
@@ -158,3 +159,8 @@ jobs:
             git push origin "HEAD:${GITHUB_REF_NAME}"
             echo "Better models committed to ${GITHUB_REF_NAME}." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Fail if the address model failed
+        if: always() && steps.address.outcome == 'failure'
+        env:
+          JOBS: '[{"name": "Address model", "outcome": "${{ steps.address.outcome }}"}]'
+        run: bash scripts/ops/job-results.sh

@@ -76,6 +76,19 @@ describe("phone and computer versions", () => {
     expect(signal).toMatchObject({ status: "info", weight: 0 });
   });
 
+  it("reads nothing into a computer visit that Google's robot check turned away", async () => {
+    const refused = { ...page("https://www.google.com/sorry/index?continue=x"), status: 429 };
+    expect(await cloakingSignal(phoneGoesTo("https://films.blogspot.com/?m=1"), "https://films.blogspot.com/", refused)).toBeNull();
+  });
+
+  it("knows ordinary names that are a letter away from a brand's", () => {
+    const found = (host: string) => findLookalike(parseTarget(host))?.brand.name;
+    expect(found("anytime.overdrive.com")).toBeUndefined();
+    expect(found("accounts.cloud.sap")).toBeUndefined();
+    expect(found("onedrlve.com")).toBe("OneDrive");
+    expect(found("icloude.com")).toBe("iCloud");
+  });
+
   it("allows a company portal that sends phones to the real Microsoft or Google sign-in", async () => {
     const portal = page("https://company.service-now.com/");
     expect(await cloakingSignal(phoneGoesTo("https://login.microsoftonline.com/common/oauth2"), "https://start.example.com/", portal)).toBeNull();

@@ -30,10 +30,12 @@ jobs:
       - run: npm ci
       - name: Refresh popular sites (Tranco top 100,000)
         if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
-        continue-on-error: true
+        id: popular
+        continue-on-error: true # The report still runs; the last step fails the run.
         run: npx tsx scripts/sync/tranco.ts
       - name: Function report and housekeeping
         id: report
+        continue-on-error: true
         run: npx tsx scripts/ops/weekly-report.ts
       - name: Open an issue for server errors
         if: steps.report.outputs.server_errors != '' && steps.report.outputs.server_errors != '0'
@@ -41,3 +43,10 @@ jobs:
           SERVER_ERRORS: ${{ steps.report.outputs.server_errors }}
         run: |
           gh issue create --repo "$GITHUB_REPOSITORY" --title "Weekly report - $SERVER_ERRORS server errors" --body-file weekly-report.md
+      - name: Fail if a job failed
+        if: always()
+        env:
+          JOBS: >-
+            [{"name": "Popular sites", "outcome": "${{ steps.popular.outcome }}"},
+             {"name": "Function report and housekeeping", "outcome": "${{ steps.report.outcome }}"}]
+        run: bash scripts/ops/job-results.sh

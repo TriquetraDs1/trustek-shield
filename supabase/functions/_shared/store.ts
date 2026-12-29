@@ -295,6 +295,8 @@ export interface Store {
   /** Fact-checks whose claim embedding is close to this one (cosine similarity). */
   matchFactChecks(embedding: number[], minSimilarity: number, count: number): Promise<StoredFactCheck[]>;
   saveFactChecks(rows: Array<StoredFactCheck & { embedding: number[] | null }>): Promise<void>;
+  /** Which of these fact-check addresses are already in the archive. */
+  savedFactChecks(urls: string[]): Promise<Set<string>>;
   /** Known fact-checked images within this Hamming distance of a 64-bit hash. */
   matchImage(hash: string, maxDistance: number): Promise<ImageMatch[]>;
   addEvalSamples(rows: EvalSample[]): Promise<void>;
@@ -448,6 +450,14 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     matchFactChecks: (embedding, minSimilarity, count) =>
       rpc<StoredFactCheck[]>("match_fact_checks", { query_embedding: embedding, min_similarity: minSimilarity, match_count: count }),
     saveFactChecks: (rows) => (rows.length ? insert("fact_checks?on_conflict=url", rows, "merge").then(() => undefined) : Promise.resolve()),
+    savedFactChecks: async (urls) => {
+      const found = new Set<string>();
+      for (let i = 0; i < urls.length; i += 20) {
+        const rows = await call<Array<{ url: string }>>(`/fact_checks?select=url&url=in.${encodeURIComponent(list(urls.slice(i, i + 20)))}`);
+        for (const row of rows) found.add(row.url);
+      }
+      return found;
+    },
     matchImage: (hash, maxDistance) => rpc<ImageMatch[]>("match_image", { query_hash: hexToSigned64(hash), max_distance: maxDistance }),
     addEvalSamples: (rows) => (rows.length ? insert("eval_samples", rows).then(() => undefined) : Promise.resolve()),
     evalSamples: (days) =>
@@ -705,6 +715,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
         state.factChecks.push({ ...row, embedding: row.embedding });
       }
     },
+    savedFactChecks: async (urls) => new Set(urls.filter((url) => state.factChecks.some((row) => row.url === url))),
     matchImage: async (hash, maxDistance) =>
       state.images
         .map((img) => ({ ...img, distance: hammingDistance(hash, img.hash) }))

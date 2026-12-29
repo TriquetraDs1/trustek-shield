@@ -49,6 +49,9 @@ export const isOfficial = (domain: string | null, brands: Brand[] = BRANDS) =>
 /** Endings that only checked organisations can register: Indian banks (RBI rule), government, and brands' own endings. */
 const RESTRICTED_SUFFIXES = new Set(["bank.in", "gov.in", "nic.in", "mil.in", "microsoft", "google", "apple", "amazon", "sbi"]);
 
+/** Names in their own right that are a letter or two from a brand's: "cloud" from iCloud, "overdrive" (the library app) from OneDrive. */
+const NOT_TYPOS = new Set(["cloud", "overdrive"]);
+
 interface Match {
   brand: Brand;
   reason: string;
@@ -102,7 +105,7 @@ export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): M
     }
 
     // Misspelt brand in the subdomain, next to a scam word: amazonn.com-verification.example.site
-    if (keyword.length >= 6 && hasDeceptiveWord && subTokens.some((token) => levenshtein(deconfuse(token), keyword) === 1)) {
+    if (keyword.length >= 6 && hasDeceptiveWord && subTokens.some((token) => !NOT_TYPOS.has(token) && levenshtein(deconfuse(token), keyword) === 1)) {
       consider({ brand, severity: "danger", reason: `A misspelling of "${brand.name}" appears in the subdomain, but the site is really ${target.registrableDomain}.` });
       continue;
     }
@@ -138,7 +141,7 @@ export function findLookalike(target: ParsedTarget, brands: Brand[] = BRANDS): M
 
     // Typos: paypall.com, netfliix.com, amazom.com
     // (Short brand words are skipped: "steam" vs "stream" is a real word, not a typo.)
-    if (keyword.length >= 6) {
+    if (keyword.length >= 6 && !NOT_TYPOS.has(label)) {
       const distance = levenshtein(squashed, keyword);
       const limit = keyword.length >= 8 ? 2 : 1;
       if (distance > 0 && distance <= limit) {
