@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { sendFeedback } from "@/lib/scan/client";
 import type { Signal } from "../../../supabase/functions/_shared/scan/types.ts";
+import { useReportText } from "@/lib/report/use-report-text";
 
 const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT;
 const LOCAL_KEY = "trustek_report_feedback";
@@ -22,6 +23,7 @@ interface Props {
  * answers (which contain message text) stay on the device unless VITE_FEEDBACK_ENDPOINT is set.
  */
 export function ReportFeedback({ tool, subject, verdict, version, signals = [] }: Props) {
+  const tr = useReportText();
   const [answer, setAnswer] = useState<"right" | "wrong" | null>(null);
   const [comment, setComment] = useState("");
   const [status, setStatus] = useState<"idle" | "sent" | "local" | "failed">("idle");
@@ -73,9 +75,9 @@ export function ReportFeedback({ tool, subject, verdict, version, signals = [] }
   if (status !== "idle") {
     return (
       <p className="text-sm text-muted-foreground print:hidden" role="status">
-        {status === "sent" && "Thanks. Your answer helps us improve the checks."}
-        {status === "local" && "Thanks. Sending answers isn't connected yet, so it's saved on this device only."}
-        {status === "failed" && "Thanks. We couldn't send it right now, so it's saved on this device."}
+        {status === "sent" && tr("Thanks. Your answer helps us improve the checks.")}
+        {status === "local" && tr("Thanks. Sending answers isn't connected yet, so it's saved on this device only.")}
+        {status === "failed" && tr("Thanks. We couldn't send it right now, so it's saved on this device.")}
       </p>
     );
   }
@@ -83,12 +85,12 @@ export function ReportFeedback({ tool, subject, verdict, version, signals = [] }
   return (
     <div className="space-y-3 border-t border-border pt-4 print:hidden">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="font-semibold">Was this result right?</p>
+        <p className="font-semibold">{tr("Was this result right?")}</p>
         <Button size="sm" variant="outline" onClick={() => void submit("right")} aria-pressed={answer === "right"}>
-          Yes
+          {tr("Yes")}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setAnswer("wrong")} aria-pressed={answer === "wrong"}>
-          No
+          {tr("No")}
         </Button>
       </div>
       {answer === "wrong" && (
@@ -97,10 +99,10 @@ export function ReportFeedback({ tool, subject, verdict, version, signals = [] }
             rows={3}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="What was wrong? For example: this is my bank's real site, or I know this is a scam."
+            placeholder={tr("What was wrong? For example: this is my bank's real site, or I know this is a scam.")}
           />
           <Button size="sm" onClick={() => void submit("wrong", comment)}>
-            Send
+            {tr("Send")}
           </Button>
         </div>
       )}

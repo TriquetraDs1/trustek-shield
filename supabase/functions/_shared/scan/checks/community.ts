@@ -4,7 +4,7 @@ import { isOfficial } from "./lookalike.ts";
 
 const base = { id: "community", category: "reputation" as const, label: "Trustek blocklist and reports" };
 
-/** Look the site up in Trustek's own blocklist: reviewed entries, certificate-log finds and user reports. */
+/** Look the site up in Trustek's own blocklist: reviewed entries, lookalike-watch finds and user reports. */
 export async function communitySignal(store: Store | undefined, hostname: string, domain: string | null): Promise<Signal> {
   if (!store) return { ...base, status: "skipped", summary: "Not set up yet: connect the database on the server." };
   const entries = await store.blocklist([...new Set([hostname, domain].filter((d): d is string => Boolean(d)))]);
@@ -22,17 +22,17 @@ export async function communitySignal(store: Store | undefined, hostname: string
   const reporters = Math.max(0, ...pending.map((e) => e.reporters));
   const safeVotes = Math.max(0, ...pending.map((e) => e.safe_votes ?? 0));
   // The watch only compares names, so its finds don't count for a site since confirmed as the brand's own.
-  const fromCtLog = isOfficial(domain) ? undefined : pending.find((e) => e.source === "ct_log");
+  const fromWatch = isOfficial(domain) ? undefined : pending.find((e) => e.source === "ct_log");
   if (reporters >= 3 && reporters > safeVotes * 2) {
     return { ...base, status: "warning", weight: 30, summary: `${reporters} people reported this site as a scam in the last 30 days. Not reviewed yet.` };
   }
-  if (fromCtLog) {
+  if (fromWatch) {
     return {
       ...base,
       status: "warning",
       weight: 25,
-      summary: `Spotted by our certificate-log watch as a new lookalike domain${fromCtLog.reason ? ` (${fromCtLog.reason})` : ""}. Not reviewed yet.`,
-      details: { firstSeen: fromCtLog.first_seen.slice(0, 10), foundBy: SOURCE_LABEL.ct_log },
+      summary: `Spotted by our lookalike watch as a new domain copying a known name${fromWatch.reason ? ` (${fromWatch.reason})` : ""}. Not reviewed yet.`,
+      details: { firstSeen: fromWatch.first_seen.slice(0, 10), foundBy: SOURCE_LABEL.ct_log },
     };
   }
   if (reporters > 0) {
@@ -44,4 +44,4 @@ export async function communitySignal(store: Store | undefined, hostname: string
   return { ...base, status: "ok", summary: "Not on Trustek's blocklist, and nobody has reported it." };
 }
 
-const SOURCE_LABEL = { community: "user reports", ct_log: "certificate-log watch", manual: "Trustek review" } as const;
+const SOURCE_LABEL = { community: "user reports", ct_log: "lookalike watch", manual: "Trustek review" } as const;

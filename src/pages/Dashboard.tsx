@@ -4,7 +4,8 @@ import { PageShell } from "@/components/layout/PageShell";
 import { SectionTitle } from "@/components/report/SectionTitle";
 import { useLanguage } from "@/lib/i18n";
 import { TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
-import { clearActivity, loadActivity, loadWatchlist, recheckWatchlist, saveWatchlist, type ActivityEntry, type WatchEntry } from "@/lib/scan/client";
+import { useLocale, useReportText } from "@/lib/report/use-report-text";
+import { clearActivity, loadActivity, loadWatchlist, openableReports, recheckWatchlist, saveWatchlist, type ActivityEntry, type WatchEntry } from "@/lib/scan/client";
 import { tools } from "@/lib/tools";
 
 const TOOL_PATH: Record<ActivityEntry['tool'], string> = {
@@ -24,7 +25,10 @@ const VERDICT_TONE: Record<string, string> = {
 
 const Dashboard = () => {
   const { t, lang } = useLanguage();
+  const tr = useReportText();
+  const locale = useLocale();
   const [activity, setActivity] = useState<ActivityEntry[]>(loadActivity);
+  const [openable] = useState(openableReports);
   const [watchlist, setWatchlist] = useState<WatchEntry[]>(loadWatchlist);
   // Saved sites last checked more than a day ago are checked again when the page opens.
   const [needsRecheck] = useState(() => loadWatchlist().some((w) => Date.now() - new Date(w.checkedAt).getTime() > 864e5));
@@ -59,7 +63,7 @@ const Dashboard = () => {
       <div className="mt-14 grid gap-x-16 gap-y-12 lg:grid-cols-2">
       <section className="min-w-0">
         <SectionTitle>{t("dash.watch")}</SectionTitle>
-        {rechecking && <p className="py-3 text-muted-foreground">Checking them again…</p>}
+        {rechecking && <p className="py-3 text-muted-foreground">{tr("Checking them again…")}</p>}
         {watchlist.length === 0 ? (
           <p className="py-3 text-muted-foreground">{t("dash.watchEmpty")}</p>
         ) : (
@@ -72,9 +76,9 @@ const Dashboard = () => {
                 <span className="flex flex-wrap items-baseline gap-x-4 text-sm">
                   {w.changedFrom && <span className="font-semibold text-destructive">{t("dash.changed")}</span>}
                   <span className={TONE_TEXT[VERDICT_STYLES[w.verdict]?.tone ?? "unknown"]}>{t(`verdict.${w.verdict}`)}</span>
-                  <span className="text-muted-foreground">{new Date(w.checkedAt).toLocaleDateString()}</span>
+                  <span className="text-muted-foreground">{new Date(w.checkedAt).toLocaleDateString(locale)}</span>
                   <button type="button" className="underline hover:no-underline" onClick={() => unwatch(w.url)} aria-label={`Stop watching ${w.url}`}>
-                    Remove
+                    {tr("Remove")}
                   </button>
                 </span>
               </li>
@@ -92,11 +96,11 @@ const Dashboard = () => {
             <ul className="divide-y divide-border">
               {activity.slice(0, 20).map((a) => (
                 <li key={`${a.tool}-${a.subject}`} className="py-3">
-                  <Link to={TOOL_PATH[a.tool]} className="block truncate underline hover:no-underline">
+                  <Link to={a.id && openable.has(a.id) ? `/saved/${a.id}` : a.tool === "website" && a.subject.length < 60 ? `${TOOL_PATH.website}?url=${encodeURIComponent(a.subject)}` : TOOL_PATH[a.tool]} className="block truncate underline hover:no-underline">
                     {a.subject}
                   </Link>
                   <p className="text-sm text-muted-foreground">
-                    {TOOL_NAME[a.tool]}, {new Date(a.checkedAt).toLocaleDateString()}: <span className={VERDICT_TONE[a.verdict] ?? ""}>{a.verdictLabel}</span>
+                    {tr(TOOL_NAME[a.tool])}, {new Date(a.checkedAt).toLocaleDateString(locale)}: <span className={VERDICT_TONE[a.verdict] ?? ""}>{tr(a.verdictLabel)}</span>
                   </p>
                 </li>
               ))}

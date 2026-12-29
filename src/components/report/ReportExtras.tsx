@@ -4,6 +4,7 @@ import { HELPLINES } from "@/lib/company";
 import { useLanguage } from "@/lib/i18n";
 import type { Advisory } from "../../../supabase/functions/_shared/scan/types.ts";
 import { shareReport, SITE_URL, type ShareTool } from "@/lib/scan/client";
+import { useReportText } from "@/lib/report/use-report-text";
 
 const SERVICE_STATUS = {
   answered: "answered",
@@ -13,11 +14,12 @@ const SERVICE_STATUS = {
 
 /** One line showing which outside sources answered during this check. */
 export function ServicesLine({ services }: { services?: Array<{ name: string; status: keyof typeof SERVICE_STATUS }> }) {
+  const tr = useReportText();
   if (!services?.length) return null;
   const groups = (Object.keys(SERVICE_STATUS) as Array<keyof typeof SERVICE_STATUS>)
     .map((status) => ({ status, names: services.filter((s) => s.status === status).map((s) => s.name) }))
     .filter((g) => g.names.length);
-  return <p className="text-sm text-muted-foreground">Outside sources: {groups.map((g) => `${g.names.join(", ")} (${SERVICE_STATUS[g.status]})`).join("; ")}.</p>;
+  return <p className="text-sm text-muted-foreground">{tr("Outside sources:")} {groups.map((g) => `${g.names.join(", ")} (${tr(SERVICE_STATUS[g.status])})`).join("; ")}.</p>;
 }
 
 /** Google's credit and explanations, shown with every warning based on its threat lists. */
@@ -41,6 +43,7 @@ export function AdvisoryLine({ advisory }: { advisory?: Advisory }) {
 /** Where to go after a scam. Shown with dangerous and suspicious results. */
 export function HelpBox({ show = true }: { show?: boolean }) {
   const { t } = useLanguage();
+  const tr = useReportText();
   if (!show) return null;
   return (
     <div className="rounded-bubble bg-destructive/10 p-5 sm:p-6">
@@ -48,7 +51,7 @@ export function HelpBox({ show = true }: { show?: boolean }) {
       <p className="mt-1">{t("help.body")}</p>
       <div className="mt-4 flex flex-wrap gap-2 print:hidden">
         <Button asChild size="sm" variant="destructive">
-          <a href={`tel:${HELPLINES.phone}`}>Call {HELPLINES.phone}</a>
+          <a href={`tel:${HELPLINES.phone}`}>{tr(`Call ${HELPLINES.phone}`)}</a>
         </Button>
         <Button asChild size="sm" variant="outline">
           <a href={HELPLINES.cybercrime} target="_blank" rel="noreferrer noopener">
@@ -76,6 +79,7 @@ export function shareText(verdictLabel: string, subject: string, headline: strin
 /** Share a report: makes a link (once), then copy, WhatsApp or the phone's share menu. */
 export function ShareBar({ tool, report, verdictLabel, subject, headline }: { tool: ShareTool; report: { signature?: string }; verdictLabel: string; subject: string; headline: string }) {
   const { t } = useLanguage();
+  const tr = useReportText();
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -133,7 +137,7 @@ export function ShareBar({ tool, report, verdictLabel, subject, headline }: { to
         </Button>
         {typeof navigator !== "undefined" && "share" in navigator && (
           <Button variant="outline" size="sm" onClick={() => void native()} disabled={busy}>
-            Share…
+            {tr("Share…")}
           </Button>
         )}
       </div>

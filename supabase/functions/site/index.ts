@@ -107,7 +107,7 @@ servePost(async (body, request) => {
     case "quick": {
       const limited = await overLimit(store, request, "quick", 120);
       if (limited) return json({ error: limited }, 429);
-      return json(await quickCheck(str(body.domain, 300), { WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"), SAFE_BROWSING_API_KEY: Deno.env.get("SAFE_BROWSING_API_KEY") }, { fetch, store }));
+      return json(await quickCheck(str(body.domain, 300), { SAFE_BROWSING_API_KEY: Deno.env.get("SAFE_BROWSING_API_KEY") }, { fetch, store }));
     }
     default:
       return json({ error: "Unknown action." }, 400);

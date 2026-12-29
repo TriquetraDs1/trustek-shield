@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { COMPANY } from "@/lib/company";
 import { EXAMPLE, exampleText, SAMPLES } from "@/lib/example";
 import { useLanguage } from "@/lib/i18n";
+import { useReportText } from "@/lib/report/use-report-text";
 import { tools } from "@/lib/tools";
 import { SCAM_TYPES } from "../../supabase/functions/_shared/message/scamtypes.ts";
 
@@ -100,6 +101,7 @@ function MainChecks() {
 /** The five most common scams. Each opens to what happens next and what to do. */
 function CommonScams() {
   const { t } = useLanguage();
+  const tr = useReportText();
   return (
     <section className="container grid gap-x-16 gap-y-8 px-4 pt-20 sm:px-6 sm:pt-28 lg:grid-cols-[1fr_2fr]">
       <div>
@@ -112,18 +114,18 @@ function CommonScams() {
         {SCAM_TYPES.slice(0, 5).map((s, i) => (
           <details key={s.id} open={i === 0} className="opens">
             <summary className="py-5">
-              <h3 className="text-2xl font-bold sm:text-[1.75rem]">{s.label}</h3>
+              <h3 className="text-2xl font-bold sm:text-[1.75rem]">{tr(s.label)}</h3>
             </summary>
             <dl className="grid gap-x-10 gap-y-4 pb-7 text-lg sm:grid-cols-2">
               {s.next && (
                 <div>
                   <dt className="font-bold">{t("home.scamNext")}</dt>
-                  <dd>{s.next}</dd>
+                  <dd>{tr(s.next)}</dd>
                 </div>
               )}
               <div>
                 <dt className="font-bold">{t("home.scamDo")}</dt>
-                <dd>{s.advice}</dd>
+                <dd>{tr(s.advice)}</dd>
               </div>
             </dl>
           </details>

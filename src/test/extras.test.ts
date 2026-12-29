@@ -10,7 +10,6 @@ import { hammingDistance, hexToSigned64, memoryStore, signed64ToHex } from "../.
 import { dHash } from "../../supabase/functions/_shared/news/dhash.ts";
 import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
 import { isDevanagari, keywords, sentences } from "../../supabase/functions/_shared/news/text.ts";
-import { candidatesFrom } from "../../scripts/watch/ct-watch.ts";
 import { fit, fromFeedback } from "../../scripts/train/train-website-model.ts";
 import type { Signal } from "../../supabase/functions/_shared/scan/types.ts";
 
@@ -81,21 +80,6 @@ describe("community blocklist", () => {
     expect(reportKey("login.bad-shop.com")).toMatchObject({ domain: "bad-shop.com" });
     expect(reportKey("onlinesbi.sbi")).toHaveProperty("error");
     expect(reportKey("docs.google.com/forms/d/abc/viewform")).toHaveProperty("error");
-  });
-});
-
-describe("certificate-log watch", () => {
-  it("picks new lookalike names and skips old, official and harmless ones", () => {
-    const entries = [
-      { name_value: "*.paypal-secure-login.com\npaypal-secure-login.com", entry_timestamp: daysAgo(0.1).slice(0, 23), issuer_name: "C=US, O=Let's Encrypt, CN=R11" },
-      { name_value: "sbi-kyc-update.in", entry_timestamp: daysAgo(0.1).slice(0, 23), issuer_name: "C=US, O=Google Trust Services, CN=WE1" },
-      { name_value: "www.paypal.com", entry_timestamp: daysAgo(0.1).slice(0, 23), issuer_name: "O=DigiCert" },
-      { name_value: "paypal-old-scam.com", entry_timestamp: daysAgo(5).slice(0, 23), issuer_name: "O=x" },
-      { name_value: "mypaypalreceipts-blog.com", entry_timestamp: daysAgo(0.1).slice(0, 23), issuer_name: "O=x" },
-    ];
-    const found = candidatesFrom(entries, new Date(NOW.getTime() - 6 * 3600_000));
-    expect([...found.keys()].sort()).toEqual(["paypal-secure-login.com", "sbi-kyc-update.in"]);
-    expect(found.get("paypal-secure-login.com")).toMatch(/Let's Encrypt/);
   });
 });
 

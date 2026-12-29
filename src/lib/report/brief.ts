@@ -270,6 +270,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
   const searched = report.signals.some((s) => s.id === "fact-checks" && s.status !== "error" && s.status !== "skipped");
   const context: string[] = [];
   if (report.frontPage) context.push("News check looks at one story at a time.");
+  else if (report.addressOnly) context.push(`The link goes to ${report.outlet.name ?? report.outlet.domain}, but a link's wording doesn't prove the story was published there. Open it to see.`);
   else if (report.outlet.domain) context.push(`The story was published by ${report.outlet.name ?? report.outlet.domain}${report.outlet.established ? ", an established outlet" : ""}.`);
   if (searched) context.push(onTopic.length ? `We found ${plural(onTopic.length, "published fact-check")} of this claim, from ${list(unique(onTopic.map((f) => f.publisher)).slice(0, 3))}.` : similar
       ? `We found no fact-check of this exact claim, but ${similar.publisher} looked into a similar one and rated it "${similar.ratingText}". It may or may not be the same story.`
@@ -299,6 +300,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
     rated_true: ["Read the fact-check for the full context."],
     satire: ["Enjoy it as a joke, and don't share it as news."],
     widely_reported: ["Compare how two or three outlets tell it. Early details often change."],
+    known_outlet: ["Read past the headline before you share it.", "For something important, check whether a second outlet has it too."],
     unverified: [share, "Look for the story on outlets you trust, and check again in a day."],
     cant_tell: report.frontPage ? ["Open the story you want checked, copy its link and paste that here."] : [share, "Look for the story on outlets you trust before you decide."],
   };
@@ -366,25 +368,26 @@ export function reviewBrief(report: ReviewReport): ReportBrief {
 }
 
 /** The report as plain text, for pasting into a chat, an email or a complaint. */
-export function briefText(brief: ReportBrief, verdictLabel: string): string {
-  const block = (title: string, lines: string[]) => (lines.length ? [`${title}:`, ...lines.map((l) => `- ${l}`), ""] : []);
+export function briefText(brief: ReportBrief, verdictLabel: string, tr: (text: string) => string = (text) => text): string {
+  const block = (title: string, lines: string[]) => (lines.length ? [`${tr(title)}:`, ...lines.map((l) => `- ${l}`), ""] : []);
+  const text = (value: string) => defang(tr(value));
   return [
-    `Trustek Shield: ${brief.title}`,
+    `Trustek Shield: ${tr(brief.title)}`,
     // Broken up so a pasted report never turns a scam address back into a link.
-    `Checked: ${defang(brief.subject)}`,
-    `Date: ${new Date(brief.checkedAt).toLocaleString()}`,
+    `${tr("Checked")}: ${text(brief.subject)}`,
+    `${tr("When")}: ${new Date(brief.checkedAt).toLocaleString()}`,
     "",
-    `Result: ${verdictLabel}`,
-    brief.answer,
-    defang(brief.summary),
+    `${tr("Result")}: ${tr(verdictLabel)}`,
+    tr(brief.answer),
+    text(brief.summary),
     "",
-    ...block(brief.findingsTitle, brief.findings.map((f) => `${f.label}: ${defang(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
-    ...block("In its favour", brief.inFavour.map((f) => `${f.label}: ${defang(f.text)}`)),
-    ...block("What to do", brief.actions),
-    ...block("If you already", (brief.recovery ?? []).map((s) => `${s.when}: ${s.then}`)),
-    ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${f.label}: ${f.plain ? f.value : defang(f.value)}`))),
+    ...block(brief.findingsTitle, brief.findings.map((f) => `${tr(f.label)}: ${text(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
+    ...block("In its favour", brief.inFavour.map((f) => `${tr(f.label)}: ${text(f.text)}`)),
+    ...block("What to do", brief.actions.map(tr)),
+    ...block("If you already…", (brief.recovery ?? []).map((s) => `${tr(s.when)}: ${tr(s.then)}`)),
+    ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${tr(f.label)}: ${f.plain ? tr(f.value) : text(f.value)}`))),
     ...(brief.page?.title ? block("What the page says", [defang(brief.page.title)]) : []),
-    ...block("Not checked", brief.notChecked),
+    ...block("Not checked", brief.notChecked.map(tr)),
   ]
     .join("\n")
     .trim();

@@ -31,7 +31,6 @@ const OUT_DIR = "eval-results";
 const STORE = undefined;
 
 const env = {
-  WEB_RISK_API_KEY: process.env.WEB_RISK_API_KEY,
   SAFE_BROWSING_API_KEY: process.env.SAFE_BROWSING_API_KEY,
 };
 
@@ -160,7 +159,7 @@ async function main() {
 
   const summary = {
     date: new Date().toISOString(),
-    keys: { webRiskOrSafeBrowsing: Boolean(env.WEB_RISK_API_KEY || env.SAFE_BROWSING_API_KEY) },
+    keys: { safeBrowsing: Boolean(env.SAFE_BROWSING_API_KEY) },
     phishing: { scanned: P.length, caught, detectionRate: P.length ? caught / P.length : 0, caughtWithoutBlocklists: caughtHeuristic },
     benign: { scanned: B.length, falseAlarms: falseAlarms.length, falseAlarmRate },
     couldNotFinish: { errors: errors.length, incomplete: incomplete.length },
@@ -192,7 +191,7 @@ async function main() {
     `| Real sites wrongly flagged | **${pct(falseAlarms.length, B.length)}** (${falseAlarms.length}/${B.length}) |`,
     `| Couldn't finish | ${errors.length} errors, ${incomplete.length} incomplete |`,
     `| Median time per check | ${summary.medianSeconds.toFixed(1)} s |`,
-    `| Blocklist keys set | Google: ${summary.keys.webRiskOrSafeBrowsing ? "yes" : "no"} |`,
+    `| Blocklist keys set | Google: ${summary.keys.safeBrowsing ? "yes" : "no"} |`,
     "",
     falseAlarms.length ? `**Wrongly flagged:** ${falseAlarms.map((r) => `\`${r.input}\` (${r.flags.join(", ")})`).join("; ")}` : "No real sites were flagged.",
     "",
