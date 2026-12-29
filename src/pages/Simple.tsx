@@ -91,11 +91,10 @@ export default function Simple() {
   };
 
   return (
-    <PageShell title={t("simple.title")}>
-      <div className="space-y-6 text-lg">
-        <h1>{t("simple.title")}</h1>
+    <PageShell title={t("simple.title")} heading={t("simple.title")} compact={report !== null} wide>
+      <div className="text-lg">
         {!report && (
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="max-w-3xl space-y-4">
             <label htmlFor="simple-input" className="block">
               {t("simple.body")}
             </label>
@@ -116,17 +115,23 @@ export default function Simple() {
         )}
 
         {report && (
-          <div className="space-y-6">
-            <p className="line-clamp-3 border-l-4 border-border pl-3 text-base text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
-            <div className={cn("rounded p-6", TONE_BAND[VERDICT_STYLES[report.verdict].tone])} role="status">
-              <h2 className="text-4xl font-extrabold">{t(`verdict.${report.verdict}`)}</h2>
-              {report.verdict === "no_red_flags" && <p className="mt-2 text-xl font-bold">{t("verdict.caveat")}</p>}
-              <p className="mt-2 text-xl">{t(`advice.${report.verdict}`)}</p>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="bubble max-w-2xl bg-muted px-5 py-3.5 lg:col-span-2">
+              <p className="line-clamp-3 text-base [overflow-wrap:anywhere]">{text}</p>
+            </div>
+            <div className={cn("rounded-bubble p-6 sm:p-9", TONE_BAND[VERDICT_STYLES[report.verdict].tone])} role="status">
+              <h2 className={cn("font-extrabold leading-none", report.verdict === "no_red_flags" ? "text-4xl" : "text-5xl sm:text-7xl sm:leading-none")}>{t(`verdict.${report.verdict}`)}</h2>
+              {report.verdict === "no_red_flags" && <p className="mt-4 text-2xl font-bold">{t("verdict.caveat")}</p>}
+              <p className="mt-4 max-w-xl text-xl sm:text-2xl sm:leading-snug">{t(`advice.${report.verdict}`)}</p>
               <AdvisoryLine advisory={advisory} />
             </div>
-            <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" onClick={() => void sendToFamily()}>
+            {(report.verdict === "dangerous" || report.verdict === "suspicious") && (
+              <div className="lg:row-span-3">
+                <HelpBox />
+              </div>
+            )}
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:col-start-1">
+              <Button size="lg" className="h-auto min-h-14 whitespace-normal py-2" onClick={() => void sendToFamily()}>
                 {t("simple.family")}
               </Button>
               <Button
@@ -140,11 +145,11 @@ export default function Simple() {
                 {t("simple.again")}
               </Button>
             </div>
-            <button type="button" className="text-primary underline hover:no-underline" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
+            <button type="button" className="justify-self-start text-primary lg:col-start-1 underline underline-offset-4 hover:no-underline" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
               {t("simple.details")}
             </button>
             {details && (
-              <div className="text-base">
+              <div className="max-w-3xl border-t border-border pt-8 text-base lg:col-start-1">
                 <Suspense fallback={<Working />}>
                   <MessageReportView report={report} message={text} />
                 </Suspense>

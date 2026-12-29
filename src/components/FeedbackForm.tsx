@@ -28,7 +28,7 @@ export function FeedbackForm() {
   };
 
   return (
-    <section id="feedback" className="container px-4 pt-14 sm:px-6">
+    <section id="feedback" className="container px-4 pb-20 sm:px-6">
       <h2 className="text-3xl font-bold">Write to us</h2>
       {state === "sent" ? (
         <p className="mt-3" role="status">Thanks, your message has been sent.</p>

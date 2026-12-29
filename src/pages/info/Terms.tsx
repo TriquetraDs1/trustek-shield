@@ -3,9 +3,8 @@ import { PageShell, Prose } from "@/components/layout/PageShell";
 
 export default function Terms() {
   return (
-    <PageShell title="Terms of use">
+    <PageShell title="Terms of use" heading="Terms of use">
       <Prose>
-        <h1>Terms of use</h1>
         <p>Last updated 21 December 2026. By using Trustek Shield you agree to these terms.</p>
         <h2>What the service is</h2>
         <p>

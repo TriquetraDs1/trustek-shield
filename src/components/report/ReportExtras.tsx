@@ -43,10 +43,10 @@ export function HelpBox({ show = true }: { show?: boolean }) {
   const { t } = useLanguage();
   if (!show) return null;
   return (
-    <div className="border-l-4 border-destructive pl-4">
-      <p className="text-lg font-bold">{t("help.title")}</p>
+    <div className="rounded-bubble bg-destructive/10 p-5 sm:p-6">
+      <p className="font-display text-xl font-bold">{t("help.title")}</p>
       <p className="mt-1">{t("help.body")}</p>
-      <div className="mt-3 flex flex-wrap gap-2 print:hidden">
+      <div className="mt-4 flex flex-wrap gap-2 print:hidden">
         <Button asChild size="sm" variant="destructive">
           <a href={`tel:${HELPLINES.phone}`}>Call {HELPLINES.phone}</a>
         </Button>

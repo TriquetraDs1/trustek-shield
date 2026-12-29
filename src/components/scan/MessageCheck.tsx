@@ -180,7 +180,7 @@ export function MessageCheck() {
             <Button type="submit" disabled={message.loading || ocr !== null}>
               {message.loading ? "Checking…" : "Check message"}
             </Button>
-            <Label htmlFor="msg-image" className="flex h-11 cursor-pointer items-center rounded border border-input px-5 hover:bg-muted">
+            <Label htmlFor="msg-image" className="flex h-12 cursor-pointer items-center rounded border-2 border-foreground/20 px-6 hover:border-foreground/50">
               {ocr !== null ? `Reading… ${Math.round(ocr * 100)}%` : "Use a screenshot"}
             </Label>
             <input id="msg-image" type="file" accept="image/*" className="sr-only" onChange={(e) => void onImage(e.target.files?.[0])} />

@@ -124,11 +124,13 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         const total = `${group.signals.length} ${group.signals.length === 1 ? "check" : "checks"}`;
         return (
           // Groups with nothing to worry about start closed, so the problems are easy to find.
-          <details key={group.category} open={problems > 0} className="report-group">
-            <summary className="border-b-2 border-foreground pb-1">
-              <h3 className="inline text-lg font-bold">{CATEGORY_LABELS[group.category]}</h3>{" "}
-              <span className="text-muted-foreground">
-                ({total}, {problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns"})
+          <details key={group.category} open={problems > 0} className="report-group opens">
+            <summary className="border-b-2 border-foreground pb-2">
+              <span className="min-w-0">
+                <h3 className="inline text-xl font-bold">{CATEGORY_LABELS[group.category]}</h3>{" "}
+                <span className="text-muted-foreground">
+                  ({total}, {problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns"})
+                </span>
               </span>
             </summary>
             <ul className="divide-y divide-border">

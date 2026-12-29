@@ -5,9 +5,8 @@ import { COMPANY, SITE_HOST } from "@/lib/company";
 export default function Privacy() {
   const contact = COMPANY.grievanceEmail || COMPANY.email;
   return (
-    <PageShell title="Privacy policy">
+    <PageShell title="Privacy policy" heading="Privacy policy">
       <Prose>
-        <h1>Privacy policy</h1>
         <p>Last updated 24 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
 
         <h2>The short version</h2>

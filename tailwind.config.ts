@@ -8,7 +8,7 @@ export default {
     container: {
       center: true,
       screens: {
-        xl: "1120px",
+        xl: "1200px",
       },
     },
     extend: {
@@ -39,6 +39,11 @@ export default {
           DEFAULT: "hsl(var(--band))",
           foreground: "hsl(var(--band-foreground))",
         },
+        hero: {
+          DEFAULT: "hsl(var(--hero))",
+          foreground: "hsl(var(--hero-foreground))",
+          title: "hsl(var(--hero-title))",
+        },
         "danger-band": "hsl(var(--danger-band))",
         ok: {
           DEFAULT: "hsl(var(--ok))",
@@ -55,6 +60,8 @@ export default {
         display: ['"Anek Latin Variable"', "Mukta", "Noto Sans Devanagari", "system-ui", "sans-serif"],
       },
       borderRadius: {
+        DEFAULT: "var(--radius)",
+        bubble: "1.375rem",
         lg: "var(--radius)",
         md: "var(--radius)",
         sm: "2px",

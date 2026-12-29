@@ -5,19 +5,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded font-semibold disabled:pointer-events-none disabled:opacity-60",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded font-semibold transition-[background-color,transform] duration-100 active:translate-y-px disabled:pointer-events-none disabled:opacity-60",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         destructive: "bg-danger-band text-white hover:bg-danger-band/90",
-        outline: "border border-input bg-background text-foreground hover:bg-muted",
+        outline: "border-2 border-foreground/20 bg-background text-foreground hover:border-foreground/50",
         link: "text-primary underline underline-offset-4 hover:no-underline",
       },
       size: {
-        default: "h-11 px-5",
+        default: "h-12 px-6",
         sm: "h-10 px-3.5 text-[0.95rem]",
-        lg: "h-12 px-6 text-lg",
+        lg: "h-14 px-7 text-lg",
       },
     },
     defaultVariants: {

@@ -23,9 +23,8 @@ export default function Appeal() {
     }
   };
   return (
-    <PageShell title="Appeal a result">
+    <PageShell title="Appeal a result" heading="Was your site flagged wrongly?">
       <Prose>
-        <h1>Was your site flagged wrongly?</h1>
         <p>
           Automated checks make mistakes, and we'd rather fix them quickly. Tell us which site and why the result is wrong. A person reviews every appeal, usually
           within 3 working days. If your site was on our blocklist and the appeal is accepted, it's removed.

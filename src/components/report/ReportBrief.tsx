@@ -8,7 +8,7 @@ import { StatusWord } from "./StatusWord";
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="break-inside-avoid">
-    <h3 className="mb-1.5 text-xl font-bold">{title}</h3>
+    <h3 className="mb-2.5 text-2xl font-bold">{title}</h3>
     {children}
   </div>
 );
@@ -51,7 +51,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
     <article aria-labelledby={heading}>
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-3">
         <div className="min-w-0 flex-1 basis-64">
-          <h2 id={heading} className="text-2xl font-bold [overflow-wrap:anywhere]">
+          <h2 id={heading} className="text-3xl font-bold [overflow-wrap:anywhere]">
             {brief.subject}
           </h2>
           <p className="text-muted-foreground">
@@ -63,17 +63,25 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
         </button>
       </header>
 
-      <div className={cn("rounded p-5 print:border print:border-foreground sm:p-6", TONE_BAND[style.tone])}>
-        <p className="font-display text-3xl font-extrabold leading-tight">{style.label}</p>
-        {style.caveat && <p className="mt-1 text-lg font-bold">{style.caveat}</p>}
-        <p className="mt-1.5 text-lg">{brief.answer}</p>
+      <div className={cn("rounded-bubble p-6 print:border print:border-foreground sm:p-8", TONE_BAND[style.tone])}>
+        {/* A clean result is set smaller than a warning, and its caveat nearly as large, so nobody reads it as a promise. */}
+        <p className={cn("font-display text-4xl font-extrabold leading-none", !style.caveat && "sm:text-6xl sm:leading-none")}>{style.label}</p>
+        {style.caveat && <p className="mt-3 text-xl font-bold sm:text-2xl">{style.caveat}</p>}
+        <p className="mt-3 max-w-xl text-lg sm:text-xl">{brief.answer}</p>
         {/* A low number next to a clean result would read as "0% risk", so only warnings get one. */}
-        {riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && <p className="mt-2">Risk score: {riskScore} out of 100</p>}
+        {riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && (
+          <div className="mt-6 max-w-md">
+            <p className="font-semibold">Risk score: {riskScore} out of 100</p>
+            <div className="mt-2 h-3.5 overflow-hidden rounded-full border-2 border-current" aria-hidden="true">
+              <div className="h-full bg-current" style={{ width: `${riskScore}%` }} />
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="mt-6 space-y-7">
+      <div className="mt-9 space-y-11">
         <Part title="Summary">
-          <p className="[overflow-wrap:anywhere]">{brief.summary}</p>
+          <p className="text-lg [overflow-wrap:anywhere]">{brief.summary}</p>
           {children}
         </Part>
         {brief.findings.length > 0 && (
@@ -87,7 +95,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
           </Part>
         )}
         <Part title="What to do">
-          <ol className="list-decimal space-y-1 pl-5">
+          <ol className="list-decimal space-y-1.5 pl-6 text-lg marker:font-bold">
             {brief.actions.map((a) => (
               <li key={a}>{a}</li>
             ))}
@@ -150,4 +158,4 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
 }
 
 /** Heading that separates the short report from the evidence under it. */
-export const EvidenceHeading = () => <h2 className="pt-6 text-2xl font-bold">Full evidence</h2>;
+export const EvidenceHeading = () => <h2 className="border-t border-border pt-10 text-3xl font-bold">Full evidence</h2>;

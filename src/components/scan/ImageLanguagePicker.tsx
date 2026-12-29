@@ -11,7 +11,7 @@ export function ImageLanguagePicker({ id, value, onChange, disabled }: { id: str
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ImageLanguage)}
-        className="h-11 rounded border border-input bg-background px-3 text-base disabled:opacity-50"
+        className="h-12 rounded border border-input bg-background px-3 text-base disabled:opacity-50"
       >
         {IMAGE_LANGUAGES.map(([code, label]) => (
           <option key={code} value={code}>

@@ -28,9 +28,8 @@ const SOURCES: Array<{ name: string; url: string; used: string; licence: string 
 
 export default function HowWeCheck() {
   return (
-    <PageShell title="How we check" wide>
+    <PageShell title="How we check" heading="How we check" wide>
       <Prose>
-        <h1>How we check</h1>
         <p>
           Each check looks at many separate signals, shows every one of them, and links to where the evidence came from. No single signal decides the result, except
           being on a reviewed list of known dangerous sites.

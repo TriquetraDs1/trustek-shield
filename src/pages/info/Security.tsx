@@ -4,9 +4,8 @@ import { COMPANY } from "@/lib/company";
 
 export default function Security() {
   return (
-    <PageShell title="Security">
+    <PageShell title="Security" heading="Security">
       <Prose>
-        <h1>Security</h1>
         <h2>Report a vulnerability</h2>
         <p>
           Found a security problem? Please tell us privately

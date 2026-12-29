@@ -38,7 +38,7 @@ export function ReportNumberForm({ defaultValue = "", heading = true }: { defaul
         </div>
         <div className="space-y-1">
           <Label htmlFor="rn-type">What kind of scam?</Label>
-          <select id="rn-type" value={category} onChange={(e) => setCategory(e.target.value)} className="h-11 w-full rounded border border-input bg-background px-3">
+          <select id="rn-type" value={category} onChange={(e) => setCategory(e.target.value)} className="h-12 w-full rounded border border-input bg-background px-3">
             <option value="">Not sure / other</option>
             {SCAM_TYPES.map((t) => (
               <option key={t.id} value={t.id}>
