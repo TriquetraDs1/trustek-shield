@@ -26,7 +26,7 @@ function localScanApi(env: Record<string, string>): Plugin {
   const secret = env.SHARE_SECRET || "local-dev-secret";
   const sign = <T extends object>(report: T) => signReport(report, secret);
   const hash = (value: string) => anonymize(value.toLowerCase(), "local-dev");
-  const scanEnv = { WEB_RISK_API_KEY: env.WEB_RISK_API_KEY, SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY };
+  const scanEnv = { SAFE_BROWSING_API_KEY: env.SAFE_BROWSING_API_KEY };
   const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
     "/api/check-message": async (body) => {
       if (typeof body.text !== "string") throw new Error("Send text.");

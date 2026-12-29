@@ -299,6 +299,7 @@ export function newsBrief(report: NewsReport): ReportBrief {
     rated_true: ["Read the fact-check for the full context."],
     satire: ["Enjoy it as a joke, and don't share it as news."],
     widely_reported: ["Compare how two or three outlets tell it. Early details often change."],
+    known_outlet: ["Read past the headline before you share it.", "For something important, check whether a second outlet has it too."],
     unverified: [share, "Look for the story on outlets you trust, and check again in a day."],
     cant_tell: report.frontPage ? ["Open the story you want checked, copy its link and paste that here."] : [share, "Look for the story on outlets you trust before you decide."],
   };

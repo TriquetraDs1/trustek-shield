@@ -14,7 +14,9 @@ export async function readMinute(time: number): Promise<Headline[]> {
   const lines = gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8").split("\n");
   return lines.flatMap((line) => {
     try {
-      return toHeadline(JSON.parse(line) as FeedArticle) ?? [];
+      const row = toHeadline(JSON.parse(line) as FeedArticle);
+      // A few articles carry a date in the future, which would make the next run think it is up to date.
+      return row ? { ...row, seen: new Date(Math.min(time, new Date(row.seen).getTime() || time)).toISOString() } : [];
     } catch {
       return []; // blank or cut-off line
     }

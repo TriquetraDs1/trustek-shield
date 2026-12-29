@@ -25,6 +25,7 @@ const NEWS_VERDICTS: Record<NewsVerdict, VerdictStyle> = {
   rated_true: { label: "Confirmed by fact-checkers", tone: "good" },
   satire: { label: "Satire", tone: "clear" },
   widely_reported: { label: "Widely reported", caveat: "Other outlets have the story too. That doesn't prove every detail.", tone: "clear" },
+  known_outlet: { label: "From a known outlet", caveat: "An established outlet published it. Even they make mistakes.", tone: "clear" },
   unverified: { label: "Unverified", tone: "warn" },
   cant_tell: { label: "Can't tell", tone: "unknown" },
 };

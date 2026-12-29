@@ -104,6 +104,13 @@ export interface Appeal {
   reporter: string;
 }
 
+/** How many people who used the appeal form are waiting for an answer. */
+export interface WaitingAppeals {
+  count: number;
+  oldest: string | null;
+  newestId: number | null;
+}
+
 export interface ScamStat {
   day: string;
   category: string;
@@ -280,6 +287,11 @@ export interface Store {
   pruneHeadlines(keepDays: number, maxRows: number): Promise<number>;
   /** Size of the whole database in bytes. The free plan stops accepting writes at 500 MB. */
   databaseSize(): Promise<number>;
+  /** The saved headline of one of these addresses, or null. */
+  headlineAt(urls: string[]): Promise<string | null>;
+  /** One part of the list of every listed scam address (scan/scam-index.ts), or null when there is none. */
+  scamIndexPart(part: number): Promise<string | null>;
+  saveScamIndex(rows: Array<{ part: number; data: string }>): Promise<void>;
   /** Which of these hosts are already saved. */
   knownScamHosts(hosts: string[]): Promise<Set<string>>;
   /** The same address, or the closest name above the limit. */
@@ -318,6 +330,7 @@ export interface Store {
   /** How many different people reported this phone number, UPI ID or email in the last 180 days. */
   identifierStats(valueHash: string): Promise<IdentifierStats>;
   addAppeal(row: Appeal): Promise<void>;
+  waitingAppeals(): Promise<WaitingAppeals>;
   /** Adds one to today's count for each scam type. */
   bumpScamStats(categories: string[]): Promise<void>;
   scamStats(days: number): Promise<ScamStat[]>;
@@ -411,8 +424,16 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     saveHeadlines: (rows) => (rows.length ? insert("headlines?on_conflict=url", rows, "ignore").then(() => undefined) : Promise.resolve()),
     matchHeadlines: (words, minShared) => rpc<Headline[]>("match_headlines", { query_words: words, min_shared: minShared }),
     headlineRange: async () => {
-      const [oldest, newest] = await Promise.all(["asc", "desc"].map((order) => call<Array<{ seen: string }>>(`/headlines?select=seen&order=seen.${order}&limit=1`)));
+      const [oldest, newest] = await Promise.all(["asc", "desc"].map((order) => call<Array<{ seen: string }>>(`/headlines?select=seen&seen=lte.${new Date().toISOString()}&order=seen.${order}&limit=1`)));
       return oldest[0] && newest[0] ? { oldest: oldest[0].seen, newest: newest[0].seen } : null;
+    },
+    headlineAt: async (urls) => {
+      const all = [...new Set(urls.flatMap((url) => [url, url.split("?")[0]]))];
+      return (await call<Array<{ title: string }>>(`/headlines?select=title&url=in.${encodeURIComponent(list(all))}&limit=1`))[0]?.title ?? null;
+    },
+    scamIndexPart: async (part) => (await call<Array<{ data: string }>>(`/scam_index?part=eq.${part}&select=data`))[0]?.data ?? null,
+    saveScamIndex: async (rows) => {
+      for (let i = 0; i < rows.length; i += 256) await insert("scam_index?on_conflict=part", rows.slice(i, i + 256), "merge");
     },
     pruneHeadlines: async (keepDays, maxRows) => Number(await rpc<number>("prune_headlines", { keep_days: keepDays, max_rows: maxRows })),
     databaseSize: () => rpc<number>("database_size", {}),
@@ -488,6 +509,10 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
       return rows[0] ?? { reporters: 0, last_report: null, categories: null };
     },
     addAppeal: (row) => insert("appeals", row).then(() => undefined),
+    waitingAppeals: async () => {
+      const rows = await pages<{ id: number; created_at: string }>("/appeals?status=eq.open&select=id,created_at&order=id");
+      return { count: rows.length, oldest: rows[0]?.created_at ?? null, newestId: rows.at(-1)?.id ?? null };
+    },
     bumpScamStats: (categories) => (categories.length ? rpc<null>("bump_scam_stats", { categories }).then(() => undefined) : Promise.resolve()),
     scamStats: (days) => call<ScamStat[]>(`/scam_stats?day=gte.${new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)}&select=day,category,hits&order=day.desc&limit=2000`),
     recentBlocklist: (days) =>
@@ -562,6 +587,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
     scanTotals: null as { totals: ScanTotals; updated_at: string } | null,
     scamFindings: new Map<string, ScamFindingRow>(),
     headlines: new Map<string, Headline>(),
+    scamIndex: new Map<number, string>(),
     scamMessages: { rows: [] as ScamMessage[], sizes: [] as number[], byGram: new Map<string, number[]>() },
     knownScams: [] as Array<KnownScam & { first_seen: string; last_seen?: string; category?: ListedScam["category"] }>,
   };
@@ -638,6 +664,9 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
       const seen = [...state.headlines.values()].map((row) => row.seen).sort();
       return seen.length ? { oldest: seen[0], newest: seen[seen.length - 1] } : null;
     },
+    headlineAt: async (urls) => urls.map((url) => state.headlines.get(url)?.title).find(Boolean) ?? null,
+    scamIndexPart: async (part) => state.scamIndex.get(part) ?? null,
+    saveScamIndex: async (rows) => rows.forEach((row) => state.scamIndex.set(row.part, row.data)),
     pruneHeadlines: async (keepDays, maxRows) => {
       const cutoff = new Date(Date.now() - keepDays * 864e5).toISOString();
       const kept = [...state.headlines.values()].filter((row) => row.seen >= cutoff).sort((a, b) => b.seen.localeCompare(a.seen)).slice(0, maxRows);
@@ -745,6 +774,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
       };
     },
     addAppeal: async (row) => void state.appeals.push(row),
+    waitingAppeals: async () => ({ count: state.appeals.length, oldest: state.appeals.length ? new Date().toISOString() : null, newestId: state.appeals.length || null }),
     bumpScamStats: async (categories) => {
       const day = new Date().toISOString().slice(0, 10);
       for (const c of categories) state.scamStats.set(`${day}|${c}`, (state.scamStats.get(`${day}|${c}`) ?? 0) + 1);

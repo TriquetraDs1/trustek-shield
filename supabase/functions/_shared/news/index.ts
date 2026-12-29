@@ -8,7 +8,7 @@ import type { FetchLike, ScanDeps, Signal } from "../scan/types.ts";
 import { gemini } from "../gemini.ts";
 import { findCoverage, type Coverage } from "./coverage.ts";
 import { headlineFits, onlyThisStory, readNews, storySignals } from "./deep.ts";
-import { extractArticle, isFrontPage, type Article } from "./extract.ts";
+import { extractArticle, headlineFromAddress, isFrontPage, type Article } from "./extract.ts";
 import { searchFactChecks, type FactCheck } from "./factcheck.ts";
 import { ESTABLISHED_OUTLETS, establishedOutlet, factChecker, satireSite } from "./sources.ts";
 import { semanticMatch, type Embedder } from "./semantic.ts";
@@ -19,7 +19,7 @@ import { writingSignals } from "./writing.ts";
 import { UserError } from "../errors.ts";
 
 export type { NewsReport, NewsVerdict } from "./types.ts";
-export const NEWS_CHECKER_VERSION = "1.4.0";
+export const NEWS_CHECKER_VERSION = "1.5.0";
 
 export interface NewsInput {
   url?: string;
@@ -33,6 +33,9 @@ export const IMAGE_MATCH_DISTANCE = 10;
 
 /** A fact-check counts as being about this story when enough key words match. */
 const RELEVANT = 0.5;
+
+/** What sites show our server instead of the article. */
+const BLOCK_PAGE = /^(access denied|just a moment|attention required|403 forbidden|pardon our interruption|are you a robot|robot check|page not found|404)\b.{0,30}$|^(error|forbidden)$/i;
 
 /** With the full read, this many claims are looked up. Only the main ones decide the verdict. */
 const ALL_CLAIMS = 6;
@@ -56,24 +59,47 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   let article: Article;
   let pageUrl: string | null = null;
   let domain: string | null = null;
+  /** Some outlets turn our server away. Their headline can still be checked. */
+  let headlineOnly = false;
 
   if (input.url?.trim()) {
     const target = parseTarget(input.url);
     domain = target.registrableDomain;
-    const page = await fetchPage(fetchFn, target.url.toString()).catch((error) => {
-      throw new UserError(`Couldn't open that article: ${error instanceof Error ? error.message : "unknown error"}`);
+    let failure = "unknown error";
+    const opened = await fetchPage(fetchFn, target.url.toString()).catch((error: unknown) => {
+      if (error instanceof Error) failure = error.message;
+      return null;
     });
-    if (!page.html || page.status >= 400) throw new UserError(`Couldn't read that article (HTTP ${page.status}). Paste its text instead.`);
-    pageUrl = page.finalUrl;
-    domain = parseTarget(page.finalUrl).registrableDomain;
-    article = extractArticle(page.html, page.finalUrl);
-    if (!article.title && article.body.length < 100) throw new UserError("Couldn't find an article on that page. Paste its text instead.");
+    pageUrl = opened?.finalUrl ?? target.url.toString();
+    domain = parseTarget(pageUrl).registrableDomain;
+    const read = opened?.html && opened.status < 400 ? extractArticle(opened.html, pageUrl) : null;
+    if (read && (read.title || read.body.length >= 100) && !BLOCK_PAGE.test(read.title)) {
+      article = read;
+    } else {
+      // A page that is gone has no story to check, whatever its address says.
+      const gone = opened?.status === 404 || opened?.status === 410;
+      const saved = gone ? null : await deps.store?.headlineAt([target.url.toString(), pageUrl]).catch(() => null);
+      const title = gone ? null : saved ?? headlineFromAddress(pageUrl) ?? headlineFromAddress(target.url.toString());
+      if (!title) {
+        throw new UserError(
+          !opened ? `Couldn't open that article: ${failure}`
+          : read ? "Couldn't find an article on that page. Paste its text instead."
+          : `Couldn't read that article (HTTP ${opened.status}). Paste its text instead.`,
+        );
+      }
+      headlineOnly = true;
+      article = { title, description: null, siteName: null, author: null, published: null, modified: null, body: "", externalLinks: 0 };
+      signals.push({
+        id: "article-unread", category: "content", label: "The article itself", status: "error",
+        summary: `Couldn't check: ${domain ?? "the site"} doesn't let our server open its pages. We checked the headline ${saved ? "we have saved for this link" : "in the link's address"} instead. Paste the article's text for a full check.`,
+      });
+    }
 
     // Who published it?
     const outlet = establishedOutlet(domain);
     const checker = factChecker(domain);
     const satire = satireSite(domain);
-    const imitation = outlet || checker ? null : findLookalike(parseTarget(page.finalUrl), ESTABLISHED_OUTLETS);
+    const imitation = outlet || checker ? null : findLookalike(parseTarget(pageUrl), ESTABLISHED_OUTLETS);
     if (satire) {
       signals.push({ id: "source", category: "reputation", label: "Publisher", status: "info", summary: `${satire.name} publishes satire. Its stories are jokes, not news.` });
     } else if (checker) {
@@ -216,7 +242,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     reading = result?.reading;
     if (result && found) coverage = onlyThisStory(found, result.otherStories);
     if (reading) signals.push(...storySignals(reading, claims.length));
-    if (pageUrl && !headlineFits(article)) {
+    if (pageUrl && !headlineOnly && !headlineFits(article)) {
       signals.push({ id: "headline-body", category: "content", label: "Headline and story", status: "warning", weight: 15, summary: "The headline names things the story itself hardly mentions. Read the story, not just the headline, before you share it." });
     }
   }
@@ -244,7 +270,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     signals.push({ ...failed("coverage", "Reported elsewhere", coverageResult.error) });
   }
 
-  if (!frontPage && (article.body || article.title)) signals.push(...writingSignals(article, now, Boolean(pageUrl)));
+  if (!frontPage && (article.body || article.title)) signals.push(...writingSignals(article, now, Boolean(pageUrl) && !headlineOnly));
 
   // Verdict: published fact-checks first, then the publisher, then coverage.
   const relevant = factChecks.filter((f) => f.relevance >= RELEVANT);
@@ -279,10 +305,17 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
   } else if (coverage && coverage.independentSites <= 1 && !coverage.since && !outletInfo) {
     verdict = "unverified";
     headline = coverage.independentSites ? "Only one other site reports this story. Treat it as unconfirmed." : "We couldn't find this story anywhere else. Treat it as unconfirmed.";
+  } else if (outletInfo) {
+    verdict = "known_outlet";
+    const other = coverage?.establishedSites.find((name) => name !== outletInfo.name);
+    headline = other
+      ? `Published by ${outletInfo.name}, an established outlet, and ${other} has the story too.`
+      : `Published by ${outletInfo.name}, an established outlet. We didn't find it anywhere else yet, and no fact-check of it.`;
   } else {
     verdict = "cant_tell";
-    headline = outletInfo ? `Published by ${outletInfo.name}, an established outlet. We found no fact-checks of it.` : "Not enough evidence either way. Look for the story on outlets you trust.";
+    headline = "Not enough evidence either way. Look for the story on outlets you trust.";
   }
+  if (headlineOnly) headline += " We couldn't open the article, so only its headline was checked.";
 
   const explanation = env.GEMINI_API_KEY ? await explainEvidence(fetchFn, env, { title: article.title, headline, outlet: outletInfo?.name ?? null, factChecks: relevant, coverage, language }).catch(() => null) : null;
 
@@ -301,6 +334,7 @@ export async function runNewsCheck(input: NewsInput, env: NewsEnv, deps: ScanDep
     factChecks,
     coverage,
     ...(frontPage ? { frontPage } : {}),
+    ...(headlineOnly ? { headlineOnly } : {}),
     ...(reading ? { reading } : {}),
     imageMatches,
     language,

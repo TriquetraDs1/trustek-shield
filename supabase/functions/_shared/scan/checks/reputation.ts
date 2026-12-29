@@ -14,62 +14,25 @@ export const GOOGLE_ATTRIBUTION = "Advisory provided by Google";
 interface Lookup {
   types: string[];
   /** When Google says this answer goes stale, in ms since 1970. */
-  expiresAt: number | null;
+  expiresAt: number;
 }
 
-/**
- * Google threat lists, through Web Risk (commercial) or Safe Browsing (non-commercial).
- * With both keys set, Safe Browsing steps in when Web Risk refuses or fails.
- */
+/** Google's threat lists, through Safe Browsing (free for non-commercial use). */
 export async function googleSignal(fetchFn: FetchLike, env: ScanEnv, urls: string[]): Promise<Signal> {
-  if (env.WEB_RISK_API_KEY) {
-    try {
-      return toSignal(
-        await webRiskLookup(fetchFn, env.WEB_RISK_API_KEY, urls),
-        { name: "Google Web Risk", url: "https://cloud.google.com/web-risk" },
-        "https://docs.cloud.google.com/web-risk/docs/advisory",
-      );
-    } catch (error) {
-      if (!env.SAFE_BROWSING_API_KEY) throw error;
-      console.error("Web Risk failed, using Safe Browsing:", error instanceof Error ? error.message : error);
-    }
-  }
-  if (env.SAFE_BROWSING_API_KEY) {
-    return toSignal(
-      await safeBrowsingLookup(fetchFn, env.SAFE_BROWSING_API_KEY, urls),
-      { name: "Google Safe Browsing", url: "https://safebrowsing.google.com/" },
-      "https://developers.google.com/safe-browsing/v4/advisory",
-    );
-  }
-  return { ...BASE, status: "skipped", summary: "Not set up yet: add a Safe Browsing or Web Risk API key on the server." };
-}
-
-async function webRiskLookup(fetchFn: FetchLike, key: string, urls: string[]): Promise<Lookup> {
-  const types: string[] = [];
-  let expiresAt: number | null = null;
-  for (const url of urls) {
-    const query = new URLSearchParams({ uri: url, key });
-    for (const type of ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"]) query.append("threatTypes", type);
-    const response = await fetchWithTimeout(fetchFn, `https://webrisk.googleapis.com/v1/uris:search?${query}`);
-    if (!response.ok) throw await googleError("Web Risk", response);
-    const body = (await response.json()) as { threat?: { threatTypes?: string[]; expireTime?: string } };
-    types.push(...(body.threat?.threatTypes ?? []));
-    const expires = Date.parse(body.threat?.expireTime ?? "");
-    if (!Number.isNaN(expires)) expiresAt = Math.min(expiresAt ?? expires, expires);
-  }
-  return { types, expiresAt };
+  if (!env.SAFE_BROWSING_API_KEY) return { ...BASE, status: "skipped", summary: "Not set up yet: add a Safe Browsing API key on the server." };
+  return toSignal(await safeBrowsingLookup(fetchFn, env.SAFE_BROWSING_API_KEY, urls));
 }
 
 /**
  * Google requires Safe Browsing answers, clean ones included, to be reused until they expire.
  * Kept per fetch function, so tests and recordings never see each other's answers.
  */
-const answers = new WeakMap<FetchLike, Map<string, Lookup & { expiresAt: number }>>();
+const answers = new WeakMap<FetchLike, Map<string, Lookup>>();
 const MAX_ANSWERS = 1000;
 
 /** Safe Browsing v5. The older v4 stops working on 31 March 2027. */
 async function safeBrowsingLookup(fetchFn: FetchLike, key: string, urls: string[]): Promise<Lookup> {
-  const cache = answers.get(fetchFn) ?? new Map<string, Lookup & { expiresAt: number }>();
+  const cache = answers.get(fetchFn) ?? new Map<string, Lookup>();
   answers.set(fetchFn, cache);
   const cacheKey = urls.join("\n");
   const cached = cache.get(cacheKey);
@@ -95,7 +58,8 @@ async function safeBrowsingLookup(fetchFn: FetchLike, key: string, urls: string[
 const BASE = { id: "google-threats", category: "reputation" as const, label: "Google threat lists" };
 
 /** Google's terms: say "suspected", never certain; credit Google; link to what the threat means. */
-function toSignal({ types, expiresAt }: Lookup, source: Signal["source"], advisoryUrl: string): Signal {
+function toSignal({ types, expiresAt }: Lookup): Signal {
+  const source = { name: "Google Safe Browsing", url: "https://safebrowsing.google.com/" };
   const found = [...new Set(types)];
   if (found.length === 0) {
     return { ...BASE, source, status: "ok", summary: "Not on Google's lists of suspected phishing, malware or unwanted-software sites." };
@@ -110,9 +74,9 @@ function toSignal({ types, expiresAt }: Lookup, source: Signal["source"], adviso
     details: { threats: kinds },
     advisory: {
       text: GOOGLE_ATTRIBUTION,
-      url: advisoryUrl,
+      url: "https://developers.google.com/safe-browsing/v4/advisory",
       learnMore: found.flatMap((type) => (THREATS[type] ? [THREATS[type].learnMore] : [])),
-      ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
+      expiresAt: new Date(expiresAt).toISOString(),
     },
   };
 }

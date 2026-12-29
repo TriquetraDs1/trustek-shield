@@ -28,9 +28,14 @@ export interface Headline {
   words: string[];
 }
 
+/** How many days of headlines are kept. */
+export const HEADLINE_DAYS = 14;
+
 /** Working newsrooms worth counting besides the established outlets and .in sites. */
 const OTHER_NEWSROOMS = new Set(
-  ("tribuneindia.com bhaskar.com jagran.com amarujala.com navabharat.com oneindia.com rediff.com newsx.com indiatvnews.com orissapost.com " +
+  ("navabharat.com oneindia.com rediff.com newsx.com indiatvnews.com orissapost.com dailypioneer.com indiablooms.com openthemagazine.com " +
+    "barandbench.com asianage.com morungexpress.com dailyexcelsior.com theshillongtimes.com sentinelassam.com thehitavada.com mangalorean.com siasat.com " +
+    "telanganatoday.com thenewsminute.com patrika.com wionews.com cnbctv18.com gulfnews.com lokmat.com prabhatkhabar.com " +
     "dnaindia.com firstpost.com punjabkesari.com cbc.ca abc.net.au nypost.com latimes.com cbsnews.com nbcnews.com foxnews.com sky.com independent.co.uk").split(" "),
 );
 
@@ -133,6 +138,8 @@ const SHARED_WITH_TITLE = 2;
 export async function searchHeadlines(store: Store, texts: string[], from: keyof typeof COVERED = "anyone", title: string | null = null): Promise<{ articles: CoverageArticle[]; since: string } | null> {
   const range = await store.headlineRange();
   if (!range) return null;
+  // A few articles come with a wrong date, so one stray row must not stretch what we say we searched.
+  const since = new Date(Math.max(new Date(range.oldest).getTime(), new Date(range.newest).getTime() - HEADLINE_DAYS * 864e5)).toISOString();
   const queries = texts.map((text) => ({ text, words: headlineWords(text) })).filter(({ words }) => words.length >= 4).slice(0, 3);
   const own = title ? headlineWords(title) : null;
   const found = await Promise.all(queries.map(async ({ text, words }) =>
@@ -141,7 +148,7 @@ export async function searchHeadlines(store: Store, texts: string[], from: keyof
     )));
   const byUrl = new Map(found.flat().map((row) => [row.url, row]));
   return {
-    since: range.oldest,
+    since,
     articles: [...byUrl.values()].map((row) => ({
       url: row.url, title: row.title, domain: row.domain, seen: row.seen, language: row.lang === "hi" ? "Hindi" : "English", established: establishedOutlet(row.domain)?.name ?? null,
     })),

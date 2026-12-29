@@ -3,7 +3,6 @@ import { PageShell, Prose } from "@/components/layout/PageShell";
 
 const SOURCES: Array<{ name: string; url: string; used: string; licence: string }> = [
   { name: "Google Safe Browsing", url: "https://safebrowsing.google.com", used: "Suspected phishing and malware addresses (Website, Message and Review check, browser extension)", licence: "Free, non-commercial use only" },
-  { name: "Google Web Risk", url: "https://cloud.google.com/web-risk", used: "The same lists for commercial use. Replaces Safe Browsing when it's set up", licence: "Google Cloud terms; commercial use allowed" },
   { name: "Phishing.Database", url: "https://github.com/Phishing-Database/Phishing.Database", used: "Reported phishing addresses (Website check, training)", licence: "MIT" },
   { name: "OpenPhish community feed", url: "https://openphish.com/phishing_feeds.html", used: "Newly reported phishing addresses (Website check, accuracy tests; never model training)", licence: "Free community feed, limited commercial use" },
   { name: "Phishing & Malware Website Snapshots", url: "https://huggingface.co/datasets/nyuuzyou/phishing-snapshots", used: "Saved scam pages that teach Website check how scams are worded (training)", licence: "CC0 1.0" },

@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { restStore } from "../../supabase/functions/_shared/store.ts";
 import { realLinks } from "../../scripts/agent/collect.ts";
 import { pullAll, type SyncAnswer } from "../../scripts/sync/fact-checks.ts";
-import { startingAt, watch } from "../../scripts/watch/ct-watch.ts";
+import { nextStep } from "../../scripts/ops/appeals-alert.ts";
+import { candidates, watch } from "../../scripts/watch/name-watch.ts";
 
 const answer = (saved: number, left: number, failures: string[] = []): SyncAnswer => ({ saved, left, sites: 12, failures });
 
@@ -48,26 +49,51 @@ describe("the daily agent's real sites", () => {
   });
 });
 
-describe("certificate-log watch", () => {
-  const since = new Date("2026-12-27T00:00:00Z");
-  const entry = (name: string) => [{ name_value: name, entry_timestamp: "2026-12-28T01:00:00", issuer_name: "O=Let's Encrypt" }];
+describe("lookalike watch", () => {
+  const names = candidates([{ name: "Flipkart", keyword: "flipkart", domains: ["flipkart.com"] }]);
 
-  it("saves after each search, so a run cut short keeps what it found", async () => {
-    const saved: string[] = [];
-    let turns = 0;
-    const result = await watch(["paypal", "netflix", "amazon"], since, async (word) => entry(`${word}-login-verify.xyz`), async (domain) => void saved.push(domain), () => turns++ < 2);
-    expect(saved).toEqual(["paypal-login-verify.xyz", "netflix-login-verify.xyz"]);
-    expect(result).toMatchObject({ searched: 2, answered: 2 });
+  it("tries slips of the finger and scam words, on .in names", () => {
+    expect([...names.keys()]).toEqual(expect.arrayContaining(["flipkrat.in", "flipkart-kyc.in", "f1ipkart.co.in", "refundflipkart.in"]));
+    expect(names.size).toBeLessThan(400);
   });
 
-  it("counts searches that got no answer", async () => {
-    const result = await watch(["paypal", "netflix"], since, async (word) => (word === "paypal" ? null : []), async () => undefined, () => true);
-    expect(result).toMatchObject({ searched: 2, answered: 1 });
+  it("reports new registrations, and asks the registry about each name once", async () => {
+    const dates: Record<string, string> = { "flipkrat.in": "2026-12-20T00:00:00Z", "flipkart-kyc.in": "2019-01-01T00:00:00Z" };
+    const registered = vi.fn(async (domain: string) => dates[domain] ?? null);
+    const lookups = { exists: async (domain: string) => domain in dates, registered };
+    const seen: Record<string, string> = {};
+    const now = new Date("2026-12-29T00:00:00Z");
+    const first = await watch(names, lookups, seen, 30, 10, now);
+    expect(first.fresh).toEqual([{ domain: "flipkrat.in", reason: expect.stringContaining("Registered on 2026-12-20") }]);
+    expect((await watch(names, lookups, seen, 30, 10, now)).fresh).toEqual([]);
+    expect(registered).toHaveBeenCalledTimes(2);
   });
 
-  it("starts further along each run and still covers every word", () => {
-    expect(startingAt(["a", "b", "c", "d", "e"], 1, 2)).toEqual(["c", "d", "e", "a", "b"]);
-    expect(startingAt(["a", "b", "c"], 7, 2)).toHaveLength(3);
+  it("leaves the rest for next time, and fails when DNS doesn't answer", async () => {
+    const seen: Record<string, string> = {};
+    const all = await watch(names, { exists: async () => true, registered: async () => { throw new Error("HTTP 429"); } }, seen, 30, 5);
+    expect(all).toMatchObject({ unanswered: 5, waiting: names.size - 5 });
+    expect(seen).toEqual({});
+    await expect(watch(names, { exists: () => Promise.reject(new Error("timeout")), registered: async () => null }, seen, 30, 5)).rejects.toThrow("DNS");
+  });
+});
+
+describe("appeals alert", () => {
+  const now = new Date("2026-12-29T10:00:00Z");
+  const two = { count: 2, oldest: "2026-12-27T09:00:00Z", newestId: 8 };
+
+  it("opens an issue without saying who wrote", () => {
+    const step = nextStep(two, null, "https://supabase.com/x", now)!;
+    expect(step).toMatchObject({ do: "open", title: "Appeal form: 2 messages are waiting for a reply" });
+    expect(step.body).toContain("2 days ago");
+  });
+
+  it("comments only when someone new wrote in, and closes when all are answered", () => {
+    const issue = { number: 5, title: "Appeal form", body: nextStep(two, null, "x", now)!.body };
+    expect(nextStep(two, issue, "x", now)).toBeNull();
+    expect(nextStep({ ...two, count: 3, newestId: 9 }, issue, "x", now)).toMatchObject({ do: "comment", issue: 5 });
+    expect(nextStep({ count: 0, oldest: null, newestId: null }, issue, "x", now)).toMatchObject({ do: "close", issue: 5 });
+    expect(nextStep({ count: 0, oldest: null, newestId: null }, null, "x", now)).toBeNull();
   });
 });
 

@@ -27,7 +27,7 @@ const PHISH = Number(arg("phish", "300"));
 const REAL = arg("real", "");
 const REAL_COUNT = Number(arg("real-count", "1500"));
 const EXPLAIN = Number(arg("explain", "60"));
-const env = { WEB_RISK_API_KEY: process.env.WEB_RISK_API_KEY, SAFE_BROWSING_API_KEY: process.env.SAFE_BROWSING_API_KEY };
+const env = { SAFE_BROWSING_API_KEY: process.env.SAFE_BROWSING_API_KEY };
 const LISTS = "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master";
 
 const shuffle = <T,>(items: T[]) => items.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);

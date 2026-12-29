@@ -1,7 +1,8 @@
 // Supabase Edge Function: POST { kind: "auto" | "message" | "email" | "identifier", text } -> MessageReport JSON.
 // Checks SMS and WhatsApp messages, emails, phone numbers and UPI IDs. Uses the same secrets as scan-url.
-import { embed, getStore, hashValue, json, overLimit, servePost, signed } from "../_shared/http.ts";
+import { clientId, embed, getStore, hashValue, json, overLimit, rateLimited, servePost, signed } from "../_shared/http.ts";
 import { isDemoMessage } from "../_shared/message/demo.ts";
+import { isTrial } from "../_shared/site/alerts.ts";
 import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "../_shared/message/index.ts";
 
 const store = getStore();
@@ -11,7 +12,6 @@ servePost(async (body, request) => {
   if (limited) return json({ error: limited }, 429);
   if (typeof body.text !== "string") return json({ error: "Send text." }, 400);
   const env = {
-    WEB_RISK_API_KEY: Deno.env.get("WEB_RISK_API_KEY"),
     SAFE_BROWSING_API_KEY: Deno.env.get("SAFE_BROWSING_API_KEY"),
     SCREENSHOT_WORKER_URL: Deno.env.get("SCREENSHOT_WORKER_URL"),
     SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET"),
@@ -23,7 +23,12 @@ servePost(async (body, request) => {
     : body.kind === "identifier" ? await runIdentifierCheck(body.text, deps)
     : body.kind === "message" ? await runMessageCheck(body.text, env, deps)
     : await runAutoCheck(body.text, env, deps);
-  // Only the scam types are counted (for the Scam alerts page), never the message. Our own examples don't count.
-  if (store && report.scamTypes.length && !isDemoMessage(body.text)) await store.bumpScamStats(report.scamTypes).catch((e) => console.error("scam stats:", e));
+  // Only the scam types are counted (for the Scam alerts page), never the message.
+  // Each person counts once a day for each type, and our own examples and tests don't count.
+  if (store && report.scamTypes.length && !isTrial(body) && !isDemoMessage(body.text)) {
+    const caller = await clientId(request);
+    const first = await Promise.all(report.scamTypes.map(async (type) => !(await rateLimited(store, `stat:${type}:${caller}`, 1, 86400))));
+    await store.bumpScamStats(report.scamTypes.filter((_, i) => first[i])).catch((e) => console.error("scam stats:", e));
+  }
   return json(await signed(report));
 });

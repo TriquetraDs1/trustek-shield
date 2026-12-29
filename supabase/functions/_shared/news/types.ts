@@ -9,6 +9,8 @@ export type NewsVerdict =
   | "rated_true"
   | "satire"
   | "widely_reported"
+  /** From an outlet with a public track record, but not found in enough other places. */
+  | "known_outlet"
   | "unverified"
   | "cant_tell";
 
@@ -57,6 +59,8 @@ export interface NewsReading {
 export interface NewsReport {
   /** Set when the link leads to a front page or section instead of one story. */
   frontPage?: boolean;
+  /** Set when the page wouldn't open, so only its headline was checked. */
+  headlineOnly?: boolean;
   /** Proof that Trustek made this report (see sign.ts). */
   signature?: string;
   input: { url: string | null; text: string | null };
