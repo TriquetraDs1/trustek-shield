@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -33,17 +33,19 @@ jobs:
         env:
           WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
+          PHISH: ${{ inputs.phish || '40' }}
+          BENIGN: ${{ inputs.benign || '60' }}
           # Optional: saves labelled results as training data.
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: >
           npx tsx scripts/eval/website-eval.ts
-          --phish "${{ inputs.phish || '40' }}"
-          --benign "${{ inputs.benign || '60' }}"
+          --phish "$PHISH"
+          --benign "$BENIGN"
           --record eval-results/fixtures
       - name: Save results and recorded cases
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: website-accuracy
           path: eval-results/
@@ -56,7 +58,7 @@ jobs:
         run: npx tsx scripts/train/train-website-model.ts --from eval-results/website.json
       - name: Propose the new model
         # Opens (or updates) a pull request only when training produced a better model.
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           branch: automation/website-model
           title: Update Website check scoring model

@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { createReadStream, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { runScan } from "./supabase/functions/_shared/scan/index.ts";
 import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
 import { runReviewCheck } from "./supabase/functions/_shared/reviews/index.ts";
@@ -141,6 +143,52 @@ function localScanApi(env: Record<string, string>): Plugin {
   };
 }
 
+const installed = createRequire(import.meta.url);
+const versionOf = (name: string) => (JSON.parse(readFileSync(path.join(__dirname, "node_modules", name, "package.json"), "utf8")) as { version: string }).version;
+const OCR_VERSION = `${versionOf("tesseract.js")}-${versionOf("tesseract.js-core")}`;
+const OCR_LANGUAGES = ["eng", "hin", "ben", "guj", "mar", "tam", "tel"];
+/** The screenshot reader's code and language files, by the name they are served under. */
+const OCR_FILES: Record<string, string> = {
+  "worker.min.js": installed.resolve("tesseract.js/dist/worker.min.js"),
+  // One for each level of processor support. The browser downloads only the one it needs.
+  ...Object.fromEntries(["", "-simd", "-relaxedsimd"].map((kind) => [`tesseract-core${kind}-lstm.wasm.js`, path.join(__dirname, `node_modules/tesseract.js-core/tesseract-core${kind}-lstm.wasm.js`)])),
+  ...Object.fromEntries(OCR_LANGUAGES.map((lang) => [`${lang}.traineddata.gz`, path.join(__dirname, `node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`)])),
+};
+
+/** Serves the screenshot reader from our own site instead of a public CDN. */
+function selfHostedOcr(): Plugin {
+  const prefix = `/ocr/${OCR_VERSION}/`;
+  return {
+    name: "trustek-self-hosted-ocr",
+    config: () => ({ define: { __OCR_VERSION__: JSON.stringify(OCR_VERSION) } }),
+    configureServer: (server) =>
+      void server.middlewares.use((req, res, next) => {
+        const file = req.url?.startsWith(prefix) ? OCR_FILES[req.url.slice(prefix.length)] : undefined;
+        if (!file) return next();
+        res.setHeader("content-type", file.endsWith(".js") ? "text/javascript" : "application/octet-stream");
+        createReadStream(file).pipe(res);
+      }),
+    generateBundle() {
+      for (const [name, file] of Object.entries(OCR_FILES)) this.emitFile({ type: "asset", fileName: `${prefix.slice(1)}${name}`, source: readFileSync(file) });
+    },
+  };
+}
+
+/** public/_headers lets the site talk to any Supabase project. The built site gets only its own. */
+function ownBackendOnly(supabaseUrl: string | undefined): Plugin {
+  let outDir = "dist";
+  return {
+    name: "trustek-own-backend-only",
+    apply: "build",
+    configResolved: (config) => void (outDir = path.resolve(config.root, config.build.outDir)),
+    closeBundle() {
+      if (!supabaseUrl) return;
+      const file = path.join(outDir, "_headers");
+      writeFileSync(file, readFileSync(file, "utf8").replace("https://*.supabase.co", new URL(supabaseUrl).origin));
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -150,7 +198,7 @@ export default defineConfig(({ mode }) => {
       host: "localhost",
       port: 8080,
     },
-    plugins: [react(), localScanApi(env)],
+    plugins: [react(), localScanApi(env), selfHostedOcr(), ownBackendOnly(env.VITE_SUPABASE_URL)],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

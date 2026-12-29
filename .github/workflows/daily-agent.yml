@@ -35,8 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -52,8 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -69,8 +69,9 @@ jobs:
         continue-on-error: true
         env:
           MAX_REAL: "500000" # Fits in the runner's memory
+          ASKED: ${{ inputs.address_model }}
         run: |
-          if [ "${{ inputs.address_model }}" != "true" ] && [ "$(TZ=Asia/Kolkata date +%u)" != "1" ]; then echo "Not Monday"; exit 0; fi
+          if [ "$ASKED" != "true" ] && [ "$(TZ=Asia/Kolkata date +%u)" != "1" ]; then echo "Not Monday"; exit 0; fi
           mkdir -p "$RUNNER_TEMP/lists/scam" "$RUNNER_TEMP/lists/real" "$RUNNER_TEMP/lists/held"
           cd "$RUNNER_TEMP/lists"
           db=https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master
@@ -95,7 +96,7 @@ jobs:
             rm "$new"
           fi
       - name: Propose better models
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           branch: automation/training-agent
           title: Use the daily agent's better models
@@ -114,13 +115,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       # Only needed here, so it isn't a project dependency.
-      - run: npm install --no-save @huggingface/transformers@3
+      - run: npm install --no-save @huggingface/transformers@3.8.1
       - name: Add the last few days' fact-checks to the archive
         run: npx tsx scripts/sync/claimreview-import.ts --days 4 --max 5000

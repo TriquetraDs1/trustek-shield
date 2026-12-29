@@ -179,7 +179,7 @@ Add these in GitHub → Settings → Secrets and variables → Actions, then run
 | News check v2, screenshot reading in bots | Secret | `GEMINI_API_KEY` | Free key from aistudio.google.com |
 | Telegram bot | Secret | `TELEGRAM_BOT_TOKEN` | Token from @BotFather. Deploy does the rest: it makes the webhook secret, connects the bot, fills in its description and shows the button on the site |
 | WhatsApp bot | Secrets `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; variables `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER` | Not fully free: since 1 October 2026 Meta charges for service messages beyond the first 1,000 a month per number. Meta for Developers → WhatsApp → API setup. Webhook URL: `<SUPABASE_URL>/functions/v1/bots/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to `messages` |
-| Daily cap per tool | Variable | `DAILY_CHECK_LIMIT` | Default 3000 |
+| Daily cap per tool | Variable | `DAILY_CHECK_LIMIT` | Default 3000. One caller can use a fifth of it |
 | Visit counts without cookies | Variable | `CF_ANALYTICS_TOKEN` | Cloudflare → Web Analytics → add site |
 | Status page link | Variable | `STATUS_PAGE_URL` | e.g. a free UptimeRobot status page |
 
