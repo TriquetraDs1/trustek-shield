@@ -3,6 +3,8 @@ import type { Entry } from "./index";
 /** News check and Review check. */
 export const NEWS_REVIEWS: Entry[] = [
   ["News check looks at one story at a time.", "खबर की जाँच एक बार में एक ही खबर देखती है।"],
+  ["The link goes to {0}, but a link's wording doesn't prove the story was published there. Open it to see.", "यह लिंक {0} का है, पर लिंक में लिखे शब्दों से यह साबित नहीं होता कि खबर वहाँ छपी थी। खोलकर देखें।"],
+  ["This link goes to {0}, but we couldn't confirm that {1} published this story.", "यह लिंक {0} का है, पर हम पक्का नहीं कर सके कि यह खबर {1} ने छापी है।"],
   ["The story was published by {0}, an established outlet.", "यह खबर {0} ने छापी है, जो एक स्थापित मीडिया है।"],
   ["The story was published by {0}.", "यह खबर {0} ने छापी है।"],
   ["We found {0} published fact-check[s] of this claim, from {1}.", "इस दावे पर {0} छपे हुए फ़ैक्ट-चेक मिले, {1} से।"],

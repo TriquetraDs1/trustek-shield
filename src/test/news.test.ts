@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+import { newsBrief } from "@/lib/report/brief";
 import { runNewsCheck } from "../../supabase/functions/_shared/news/index.ts";
 import { askWorker } from "../../supabase/functions/_shared/news/front.ts";
 import { extractArticle, headlineFromAddress } from "../../supabase/functions/_shared/news/extract.ts";
@@ -184,9 +185,19 @@ describe("when an outlet turns our server away", () => {
     expect(report.signals.find((s) => s.id === "article-unread")?.status).toBe("error");
   });
 
-  it("names the outlet when nobody else has the story", async () => {
+  it("doesn't say the outlet published it when only the link's wording says so", async () => {
     const report = await runNewsCheck({ url: URL }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW });
+    expect(report).toMatchObject({ verdict: "cant_tell", addressOnly: true });
+    expect(report.headline).toMatch(/couldn't confirm that NDTV published/);
+    expect(JSON.stringify(newsBrief(report))).not.toMatch(/was published by/);
+  });
+
+  it("names the outlet when we collected that headline from it", async () => {
+    const { store } = memoryStore();
+    await store.saveHeadlines([toHeadline({ url: URL, title: "City council approves new metro line with 12 stations", lang: "en", date: "2026-12-18T09:00:00Z" })!]);
+    const report = await runNewsCheck({ url: URL }, { FACTCHECK_API_KEY: "k" }, { fetch: fakeFetch(routes), now: () => NOW, store });
     expect(report.verdict).toBe("known_outlet");
+    expect(report.addressOnly).toBeUndefined();
   });
 
   it("still gives an error for an article that is gone or has no headline in its address", async () => {
