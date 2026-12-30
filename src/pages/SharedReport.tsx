@@ -20,7 +20,7 @@ export default function SharedReport() {
   }, [id]);
 
   return (
-    <PageShell title={tr("Shared report")}>
+    <PageShell title={tr("Shared report")} heading={tr("Shared report")} compact>
       <p className="mb-8 text-muted-foreground print:hidden">
         {tr("Someone shared this Trustek Shield report with you.")}{" "}
         {data?.createdAt && tr(`It's an exact copy of the result from ${new Date(data.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}; things may have changed since.`)}{" "}

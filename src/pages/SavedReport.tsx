@@ -13,7 +13,7 @@ export default function SavedReport() {
   const saved = useMemo(() => loadReport(id), [id]);
 
   return (
-    <PageShell title={tr("Your earlier check")}>
+    <PageShell title={tr("Your earlier check")} heading={tr("Your earlier check")} compact>
       <p className="mb-8 text-muted-foreground print:hidden">
         {tr(saved ? `This is the result from ${new Date(saved.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}, saved on this device. Things may have changed since.` : "This report isn't on this device any more. Only the last 20 are kept.")}{" "}
         <Link to="/dashboard" className="text-primary underline">

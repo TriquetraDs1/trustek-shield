@@ -6,6 +6,9 @@
 export interface Clue {
   quote: string;
   why: string;
+  /** Where it stands in the message. */
+  from: number;
+  to: number;
 }
 
 const CLUES: Array<{ why: string; pattern: RegExp }> = [
@@ -23,11 +26,24 @@ const CLUES: Array<{ why: string; pattern: RegExp }> = [
 
 /** In the order they appear in the message. */
 export function clues(message: string): Clue[] {
-  const text = message.replace(/https?:\/\/\S+/g, " ");
+  // Addresses are left out, or a word inside one would be quoted. `shift` turns a place in the shorter text back into one in the message.
+  const cuts: Array<{ at: number; shift: number }> = [];
+  let shift = 0;
+  const text = message.replace(/https?:\/\/\S+/g, (url, at: number) => {
+    const place = at - shift;
+    shift += url.length - 1;
+    cuts.push({ at: place, shift });
+    return " ";
+  });
+  const inMessage = (at: number) => at + (cuts.filter((cut) => cut.at < at).at(-1)?.shift ?? 0);
   return CLUES.flatMap(({ why, pattern }) => {
     const match = pattern.exec(text);
-    return match ? [{ at: match.index, quote: match[0].replace(/\s+/g, " ").trim(), why }] : [];
-  })
-    .sort((a, b) => a.at - b.at)
-    .map(({ quote, why }) => ({ quote, why }));
+    if (!match) return [];
+    const start = match.index + match[0].length - match[0].trimStart().length;
+    const end = match.index + match[0].trimEnd().length;
+    return [{ quote: match[0].replace(/\s+/g, " ").trim(), why, from: inMessage(start), to: inMessage(end) }];
+  }).sort((a, b) => a.from - b.from);
 }
+
+/** The clues that can be marked in the message without one mark running into another. */
+export const separateClues = (found: Clue[]) => found.reduce<Clue[]>((kept, clue) => (clue.from >= (kept.at(-1)?.to ?? 0) ? [...kept, clue] : kept), []);

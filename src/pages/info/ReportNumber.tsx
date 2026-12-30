@@ -3,9 +3,8 @@ import { ReportNumberForm } from "@/components/scan/ReportNumberForm";
 
 export default function ReportNumber() {
   return (
-    <PageShell title="Report a scam number">
+    <PageShell title="Report a scam number" heading="Report a scam number or UPI ID">
       <Prose>
-        <h1>Report a scam number or UPI ID</h1>
         <p>
           Got a scam call, SMS or payment request? Report the number or UPI ID here, and the next person who checks it with Trustek will see the warning. Please also
           report it to the government's <a href="https://sancharsaathi.gov.in/sfc/" target="_blank" rel="noreferrer noopener">Sanchar Saathi Chakshu</a> portal, which

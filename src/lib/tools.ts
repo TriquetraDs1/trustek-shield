@@ -5,6 +5,8 @@ export interface Tool {
   description: string;
   titleHi: string;
   descriptionHi: string;
+  /** What gets pasted, for the home page. `key` is the part to look at. */
+  specimen?: { before: string; key: string; note: string; noteHi: string };
   /** Not part of the main promise (links and messages), so it is listed after it. */
   extra?: boolean;
 }
@@ -14,6 +16,7 @@ export const tools: Tool[] = [
     slug: "message-check",
     title: "Message check",
     description: "For an SMS, a WhatsApp forward, an email, a phone number or a UPI ID. Looks for known scam wording and checks every link and number inside.",
+    specimen: { before: "refund-", key: "cashback@upi", note: "Getting a refund never needs your UPI PIN.", noteHi: "रिफ़ंड पाने के लिए UPI PIN कभी नहीं लगता।" },
     titleHi: "मैसेज की जाँच",
     descriptionHi: "SMS, WhatsApp मैसेज, ईमेल, फ़ोन नंबर या UPI ID के लिए। धोखे वाली भाषा और अंदर के हर लिंक और नंबर को जाँचता है।",
   },
@@ -21,6 +24,7 @@ export const tools: Tool[] = [
     slug: "website-scanner",
     title: "Website check",
     description: "For a link, before you log in or pay. Looks at how old the site is, whether it copies a known brand, and whether it's on a list of scam sites.",
+    specimen: { before: "yourbank.com.", key: "kyc-update.example", note: "The last part is the real owner, not the bank's name in front.", noteHi: "असली मालिक आख़िरी हिस्सा बताता है, आगे लिखा बैंक का नाम नहीं।" },
     titleHi: "वेबसाइट की जाँच",
     descriptionHi: "लॉगिन या भुगतान से पहले किसी लिंक के लिए। देखता है कि साइट कितनी पुरानी है, किसी जाने-माने ब्रांड की नकल तो नहीं, और धोखे वाली साइटों की सूची में तो नहीं।",
   },

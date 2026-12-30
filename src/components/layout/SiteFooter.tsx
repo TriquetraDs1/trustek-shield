@@ -35,14 +35,14 @@ export function SiteFooter() {
   const { t } = useLanguage();
   const details = [COMPANY.udyam && `Udyam ${COMPANY.udyam}`, COMPANY.dpiit && `DPIIT ${COMPANY.dpiit}`].filter(Boolean);
   return (
-    <footer className="mt-16 border-t border-border bg-muted print:hidden">
-      <div className="container grid gap-x-8 gap-y-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <div>
-          <p className="font-semibold">{t("footer.lost")}</p>
-          <a href={`tel:${HELPLINES.phone}`} className="font-display text-4xl font-extrabold text-primary">
+    <footer className="bg-band text-band-foreground print:hidden">
+      <div className="container grid grid-cols-2 gap-x-8 gap-y-10 px-4 pb-14 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+        <div className="col-span-2 lg:col-span-1">
+          <p className="text-xl font-semibold">{t("footer.lost")}</p>
+          <a href={`tel:${HELPLINES.phone}`} className="my-1 inline-block font-display text-7xl font-extrabold leading-none text-marigold hover:underline sm:text-8xl">
             {HELPLINES.phone}
           </a>
-          <p className="max-w-[17rem] text-muted-foreground">{t("footer.helpline")}</p>
+          <p className="max-w-xs text-band-foreground/80">{t("footer.helpline")}</p>
         </div>
         {GROUPS.map((group) => (
           <div key={group.title}>
@@ -50,14 +50,14 @@ export function SiteFooter() {
             <ul className="mt-1">
               {group.links.map(([to, key]) => (
                 <li key={to}>
-                  <Link to={to} className="inline-block py-1 text-muted-foreground hover:text-foreground hover:underline">
+                  <Link to={to} className="inline-block py-1.5 text-band-foreground/80 hover:text-band-foreground hover:underline">
                     {t(key)}
                   </Link>
                 </li>
               ))}
               {group.title === "footer.groupAbout" && COMPANY.statusPage && (
                 <li>
-                  <a href={COMPANY.statusPage} className="inline-block py-1 text-muted-foreground hover:text-foreground hover:underline" target="_blank" rel="noreferrer noopener">
+                  <a href={COMPANY.statusPage} className="inline-block py-1.5 text-band-foreground/80 hover:text-band-foreground hover:underline" target="_blank" rel="noreferrer noopener">
                     Status
                   </a>
                 </li>
@@ -66,7 +66,7 @@ export function SiteFooter() {
           </div>
         ))}
       </div>
-      <div className="container flex flex-wrap justify-between gap-x-8 gap-y-2 px-4 pb-8 text-sm text-muted-foreground sm:px-6">
+      <div className="container flex flex-wrap justify-between gap-x-8 gap-y-2 px-4 pb-8 text-band-foreground/80 sm:px-6">
         <p>
           &copy; {new Date().getFullYear()} {[COMPANY.name, ...details].join(", ")}
           {COMPANY.email && (

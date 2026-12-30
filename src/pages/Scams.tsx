@@ -12,11 +12,11 @@ function Scam({ scam }: { scam: ScamItem }) {
   const tr = useReportText();
   const locale = useLocale() ?? "en-IN";
   return (
-    <li id={scam.id} className="grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[17rem_1fr]">
-      <h3 className="text-xl font-bold leading-snug">{tr(scam.title)}</h3>
+    <li id={scam.id} className="grid scroll-mt-4 gap-x-12 gap-y-3 py-9 lg:grid-cols-[21rem_1fr]">
+      <h3 className="text-2xl font-bold leading-tight sm:text-3xl sm:leading-tight">{tr(scam.title)}</h3>
       <div className="max-w-2xl space-y-3">
         {scam.how && <p>{tr(scam.how)}</p>}
-        {scam.example && <blockquote className="rounded rounded-bl-none bg-muted px-4 py-3">{scam.example}</blockquote>}
+        {scam.example && <blockquote className="bubble max-w-lg bg-muted px-5 py-3.5">{scam.example}</blockquote>}
         {scam.advice && (
           <p>
             <strong>{tr("What to do:")}</strong> {tr(scam.advice)}
@@ -48,12 +48,22 @@ function Scam({ scam }: { scam: ScamItem }) {
 }
 
 function List({ title, note, scams }: { title: string; note: string; scams: ScamItem[] }) {
+  const tr = useReportText();
   if (!scams.length) return null;
   return (
-    <section>
-      <h2 className="mt-12 text-2xl font-bold">{title}</h2>
+    <section className="mb-16">
+      <h2 className="text-3xl font-extrabold">{title}</h2>
       <p className="mt-1 max-w-2xl text-muted-foreground">{note}</p>
-      <ul className="mt-4 divide-y divide-border border-y border-border">
+      <ul className="mt-5 gap-x-10 sm:columns-2 lg:columns-3" aria-label={title}>
+        {scams.map((scam) => (
+          <li key={scam.id} className="break-inside-avoid">
+            <a href={`#${scam.id}`} className="block py-1.5 text-primary underline underline-offset-4 hover:no-underline">
+              {tr(scam.title)}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-8 divide-y divide-border border-y border-border">
         {scams.map((scam) => (
           <Scam key={scam.id} scam={scam} />
         ))}
@@ -73,15 +83,19 @@ export default function Scams() {
   }, []);
 
   return (
-    <PageShell title={tr("Scams going around in India")} wide>
-      <h1>{tr("Scams going around in India")}</h1>
-      <p className="mt-3 max-w-2xl">
-        {tr("How each one works and what to do, with the news reports and official warnings behind it. A scam that isn't here can still be a scam.")}
-      </p>
-      <p className="mt-3">
-        {tr("Got a message like one of these?")} <Link to="/simple" className="text-primary underline">{tr("Check it")}</Link>. {tr("Lost money? Call")} <strong>1930</strong>.
-      </p>
-
+    <PageShell
+      title={tr("Scams going around in India")}
+      heading={tr("Scams going around in India")}
+      wide
+      intro={
+        <>
+          <p>{tr("How each one works and what to do, with the news reports and official warnings behind it. A scam that isn't here can still be a scam.")}</p>
+          <p>
+            {tr("Got a message like one of these?")} <Link to="/simple" className="text-primary underline underline-offset-4">{tr("Check it")}</Link>. {tr("Lost money? Call")} <strong>1930</strong>.
+          </p>
+        </>
+      }
+    >
       {!data && !error && <Working />}
       {error && <p className="mt-8 text-muted-foreground">{tr(error)}</p>}
       {data && data.confirmed.length + data.watch.length === 0 && <p className="mt-8 text-muted-foreground">{tr("Nothing saved yet.")}</p>}

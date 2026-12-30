@@ -69,7 +69,7 @@ export function SignalRow({ signal }: { signal: Signal }) {
   );
 }
 
-export function ScanReportView({ report, shared = false }: { report: ScanReport; shared?: boolean }) {
+export function ScanReportView({ report, shared = false, answered = false }: { report: ScanReport; shared?: boolean; answered?: boolean }) {
   const tr = useReportText();
   const locale = useLocale();
   const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
@@ -92,7 +92,7 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
 
   return (
     <section aria-label="Scan report" className="space-y-6">
-      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />} />
+      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />} answered={answered} />
 
       <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
@@ -128,11 +128,13 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         const total = `${group.signals.length} ${group.signals.length === 1 ? "check" : "checks"}`;
         return (
           // Groups with nothing to worry about start closed, so the problems are easy to find.
-          <details key={group.category} open={problems > 0} className="report-group">
-            <summary className="border-b-2 border-foreground pb-1">
-              <h3 className="inline text-lg font-bold">{tr(CATEGORY_LABELS[group.category])}</h3>{" "}
-              <span className="text-muted-foreground">
-                ({tr(total)}, {tr(problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns")})
+          <details key={group.category} open={problems > 0} className="report-group opens">
+            <summary className="border-b-2 border-foreground pb-2">
+              <span className="min-w-0">
+                <h3 className="inline text-xl font-bold">{tr(CATEGORY_LABELS[group.category])}</h3>{" "}
+                <span className="text-muted-foreground">
+                  ({tr(total)}, {tr(problems ? `${problems} ${problems === 1 ? "concern" : "concerns"}` : unanswered ? `${unanswered} without an answer` : "no concerns")})
+                </span>
               </span>
             </summary>
             <ul className="divide-y divide-border">

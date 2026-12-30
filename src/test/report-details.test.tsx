@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { MessageReportView } from "@/components/scan/MessageCheck";
 import { briefText, messageBrief, websiteBrief } from "@/lib/report/brief";
-import { clues } from "@/lib/report/clues";
+import { clues, separateClues } from "@/lib/report/clues";
 import { searchPhrase } from "@/lib/report/details";
 import { runMessageCheck } from "../../supabase/functions/_shared/message/index.ts";
 import { claimSignal, scamBackground } from "../../supabase/functions/_shared/message/background.ts";
@@ -161,5 +161,20 @@ describe("what a page is built from", () => {
     const start = performance.now();
     pageContents("<script ".repeat(200_000), "https://x.example/");
     expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe("marking the message", () => {
+  it("finds each clue's place in the message, also after a link", () => {
+    const text = "Pay at https://refund-tonight.example/x now.  Your account will be\nblocked tonight, call the police.";
+    const found = clues(text);
+    expect(found.map((c) => text.slice(c.from, c.to).replace(/\s+/g, " "))).toEqual(found.map((c) => c.quote));
+    expect(found.map((c) => c.quote)).toContain("tonight");
+  });
+
+  it("never lets two marks overlap", () => {
+    const marks = separateClues(clues("Earn Rs 5000 daily, message HR on WhatsApp immediately and share the OTP with friends and family groups."));
+    expect(marks.length).toBeGreaterThan(1);
+    marks.slice(1).forEach((mark, i) => expect(mark.from).toBeGreaterThanOrEqual(marks[i].to));
   });
 });

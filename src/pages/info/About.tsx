@@ -4,9 +4,8 @@ import { COMPANY, SITE_HOST } from "@/lib/company";
 
 export default function About() {
   return (
-    <PageShell title="About">
+    <PageShell title="About" heading="About Trustek Shield">
       <Prose>
-        <h1>About Trustek Shield</h1>
         <p>
           Trustek Shield helps people in India check links, messages, news and reviews before they trust them. Every check explains what it found and where the
           evidence came from, so you can decide for yourself.

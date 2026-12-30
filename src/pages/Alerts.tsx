@@ -18,36 +18,41 @@ export default function Alerts() {
   }, []);
 
   return (
-    <PageShell title={tr("Scam alerts")} wide>
-      <h1>{tr("Scam alerts for India")}</h1>
-      <p className="mt-3 max-w-2xl">
-        {tr("What people checked with Trustek this week, and new scam sites we found. Counts come from checks run on this site; we never store the messages themselves.")}
-      </p>
-      <p className="mt-3">
-        {tr("For how each scam works, with news reports, see")} <Link to="/scams" className="text-primary underline">{tr("scams going around in India")}</Link>.
-      </p>
-
-      <h2 className="mt-12 text-2xl font-bold">{tr("Going around this week")}</h2>
+    <PageShell
+      title={tr("Scam alerts")}
+      heading={tr("Scam alerts for India")}
+      wide
+      intro={
+        <>
+          <p>{tr("What people checked with Trustek this week, and new scam sites we found. Counts come from checks run on this site; we never store the messages themselves.")}</p>
+          <p>
+            {tr("For how each scam works, with news reports, see")} <Link to="/scams" className="text-primary underline underline-offset-4">{tr("scams going around in India")}</Link>.
+          </p>
+        </>
+      }
+    >
+      <h2 className="text-3xl font-bold">{tr("Going around this week")}</h2>
       {!data && !error && <Working />}
       {error && <p className="mt-4 text-sm text-muted-foreground">{tr(error)}</p>}
       {data && data.trends.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{tr("Not enough checks yet this week. The list fills up as people use Message check.")}</p>}
       {data && data.trends.length > 0 && (
         <ul className="mt-4 divide-y divide-border border-y border-border">
           {data.trends.map((t) => (
-            <li key={t.id} className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[1fr_auto]">
-              <div>
-                <p className="font-semibold">{tr(t.label)}</p>
-                <p>{tr(t.advice)}</p>
+            <li key={t.id} className="grid grid-cols-[4.5rem_1fr] items-start gap-x-4 py-5 sm:grid-cols-[7rem_1fr]">
+              <p className="font-display text-4xl font-extrabold leading-none tabular-nums sm:text-6xl">{t.thisWeek}</p>
+              <div className="max-w-2xl">
+                <p className="text-xl font-bold">{tr(t.label)}</p>
+                <p className="text-muted-foreground">
+                  {tr(`${t.thisWeek === 1 ? "check" : "checks"} this week, ${trend(t.thisWeek, t.lastWeek)} ${t.lastWeek} last week`)}
+                </p>
+                <p className="mt-1.5">{tr(t.advice)}</p>
               </div>
-              <p>
-                {tr(`${t.thisWeek} checks, ${trend(t.thisWeek, t.lastWeek)} ${t.lastWeek} last week`)}
-              </p>
             </li>
           ))}
         </ul>
       )}
 
-      <h2 className="mt-12 text-2xl font-bold">{tr("New scam sites")}</h2>
+      <h2 className="mt-16 text-3xl font-bold">{tr("New scam sites")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{tr("Addresses are written with [.] so they can't be clicked. Only sites we've confirmed are listed.")}</p>
       {data && data.domains.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{tr("None in the last two weeks.")}</p>}
       {data && data.domains.length > 0 && (
@@ -63,7 +68,7 @@ export default function Alerts() {
         </ul>
       )}
 
-      <h2 className="mt-12 text-2xl font-bold">{tr("How to spot the common ones")}</h2>
+      <h2 className="mt-16 text-3xl font-bold">{tr("How to spot the common ones")}</h2>
       <dl className="mt-4 divide-y divide-border border-y border-border">
         {SCAM_TYPES.map((t) => (
           <div key={t.id} className="gap-6 py-3 sm:grid sm:grid-cols-[16rem_1fr]">
