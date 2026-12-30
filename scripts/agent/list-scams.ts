@@ -164,6 +164,7 @@ async function main() {
   else notes.push("the short list of all addresses was left as it was");
   const samplesGone = await store.pruneAgentSamples(KEEP_DAYS);
 
+  const tables = Object.entries(await store.tableSizes()).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, bytes]) => `${name} ${Math.round(bytes / 1e6)}`);
   const by = (filter: (c: Candidate) => boolean) =>
     PRIORITY.map((cat) => `${chosen.filter((c) => c.category === cat && filter(c)).length.toLocaleString("en-US")} ${cat}`).join(", ");
   const md = [
@@ -178,7 +179,7 @@ async function main() {
     `| Of those, refreshed | ${by((c) => !c.isNew)} |`,
     `| Addresses kept in the database | ${left.toLocaleString("en-US")} (limit ${MAX_ROWS.toLocaleString("en-US")}, dropped after ${KEEP_DAYS} days off every list) |`,
     `| Recognised by exact address | ${complete ? all.length.toLocaleString("en-US") : "as before"} (${(index.reduce((sum, p) => sum + p.data.length, 0) / 1e6).toFixed(1)} MB) |`,
-    `| Database size | ${Math.round((await store.databaseSize()) / 1e6)} MB of the free 500 MB |`,
+    `| Database size | ${Math.round((await store.databaseSize()) / 1e6)} MB of the free 500 MB${tables.length ? ` (${tables.join(", ")})` : ""} |`,
     `| Old training samples removed | ${samplesGone.toLocaleString("en-US")} |`,
     ...(notes.length ? ["", `Sources skipped: ${notes.join("; ")}.`] : []),
     "",

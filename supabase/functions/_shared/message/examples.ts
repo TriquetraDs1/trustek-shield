@@ -37,13 +37,23 @@ const SAME = 0.7;
 /** Shorter texts share too many common words to compare. */
 const MIN_WORDS = 7;
 
+/**
+ * Drops a link from one run of non-space characters: "sbi.co/x" whole, or from "https://" on.
+ * Done with indexOf because a pattern for it took minutes on a long text of dots.
+ */
+function withoutLink(run: string): string {
+  const dot = run.indexOf(".", 1);
+  if (dot > 0 && run.lastIndexOf("/") > dot + 1) return " ";
+  return run.replace(/https?:\/\/.*/i, " ");
+}
+
 /** A message's words alone: no links, numbers, tags, punctuation or invisible characters. */
 export function exampleWords(text: string): string {
   return text
     .normalize("NFKC")
     .replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, "")
     .replace(/<[A-Z_]+>/g, " ")
-    .replace(/https?:\/\/\S*|\S+\.\S+\/\S*/gi, " ")
+    .replace(/\S+/g, withoutLink)
     .toLowerCase()
     .replace(/['’‘`]/g, "")
     .replace(/[^\p{L}\p{M}]+/gu, " ")

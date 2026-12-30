@@ -1,6 +1,6 @@
 import { BRANDS } from "../brands.ts";
 import { BRAND_REFS } from "../brand-refs.ts";
-import { assertPublicHost, fetchWithTimeout } from "../net.ts";
+import { fetchPublic, readCapped } from "../net.ts";
 import type { FetchLike, Signal } from "../types.ts";
 import { isOfficial } from "./lookalike.ts";
 
@@ -8,7 +8,7 @@ const MAX_ICON_BYTES = 200_000;
 
 /** The page's declared icon, or /favicon.ico. */
 export function faviconUrl(html: string | null, pageUrl: string): string {
-  const links = html?.match(/<link\b[^>]*>/gi) ?? [];
+  const links = html?.match(/<link\b[^<>]{0,2000}>/gi) ?? [];
   for (const tag of links) {
     const rel = tag.match(/\brel\s*=\s*["']?([^"'>]+)/i)?.[1]?.toLowerCase() ?? "";
     const href = tag.match(/\bhref\s*=\s*["']?([^"' >]+)/i)?.[1];
@@ -42,10 +42,9 @@ export async function faviconSignal(
   if (Object.keys(refs).length === 0 || pageUrl.startsWith("data:")) return null;
   const iconUrl = faviconUrl(html, pageUrl);
   if (!/^https?:/.test(iconUrl)) return null;
-  await assertPublicHost(fetchFn, new URL(iconUrl).hostname);
-  const response = await fetchWithTimeout(fetchFn, iconUrl, { redirect: "follow" }, 4000);
+  const { response } = await fetchPublic(fetchFn, iconUrl, {}, 4000);
   if (!response.ok) return null;
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await readCapped(response, MAX_ICON_BYTES + 1, 4000);
   if (bytes.length === 0 || bytes.length > MAX_ICON_BYTES) return null;
   const hash = await sha256Hex(bytes);
   const keyword = refs[hash];

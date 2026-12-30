@@ -1,11 +1,10 @@
 import { BRANDS, type Brand } from "../brands.ts";
-import { assertPublicHost, fetchWithTimeout } from "../net.ts";
+import { fetchPublic, readCapped } from "../net.ts";
 import { pageWordingSignal } from "../page-model.ts";
 import { analyzeText } from "../text.ts";
 import { redactUrl, registrableDomainOf } from "../url.ts";
 import type { FetchLike, PageContents, PageView, Signal } from "../types.ts";
 
-const MAX_REDIRECTS = 10;
 /** Characters of visible text past which a few alarming words say little. */
 const LONG_PAGE = 6000;
 const MAX_BYTES = 1_500_000;
@@ -30,57 +29,15 @@ export interface FetchedPage {
   headers: Record<string, string>;
 }
 
-async function readCapped(response: Response, maxBytes: number): Promise<string> {
-  if (!response.body) return "";
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (total < maxBytes) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.length;
-  }
-  await reader.cancel().catch(() => undefined);
-  const all = new Uint8Array(Math.min(total, maxBytes));
-  let offset = 0;
-  for (const chunk of chunks) {
-    const slice = chunk.subarray(0, Math.min(chunk.length, all.length - offset));
-    all.set(slice, offset);
-    offset += slice.length;
-    if (offset >= all.length) break;
-  }
-  return new TextDecoder("utf-8", { fatal: false }).decode(all);
-}
-
-/** Follow redirects one hop at a time, refusing private addresses at every hop. */
+/** Open a page, following redirects safely (see fetchPublic). */
 export async function fetchPage(fetchFn: FetchLike, startUrl: string, userAgent = DESKTOP_UA, readable = PAGE_TYPES, maxBytes = MAX_BYTES): Promise<FetchedPage> {
-  const hops: Hop[] = [];
-  let current = startUrl;
-  for (let i = 0; i <= MAX_REDIRECTS; i++) {
-    const url = new URL(current);
-    await assertPublicHost(fetchFn, url.hostname);
-    const response = await fetchWithTimeout(
-      fetchFn,
-      current,
-      { redirect: "manual", headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" } },
-      8000,
-    );
-    hops.push({ url: current, status: response.status });
-    const location = response.headers.get("location");
-    if (response.status >= 300 && response.status < 400 && location) {
-      await response.body?.cancel().catch(() => undefined);
-      current = new URL(location, current).toString();
-      continue;
-    }
-    const contentType = response.headers.get("content-type") ?? "";
-    const headers: Record<string, string> = {};
-    response.headers.forEach((value, key) => (headers[key] = value));
-    const html = readable.test(contentType) ? await readCapped(response, maxBytes) : null;
-    if (html === null) await response.body?.cancel().catch(() => undefined);
-    return { hops, finalUrl: current, status: response.status, contentType, html, headers };
-  }
-  throw new Error(`Gave up after ${MAX_REDIRECTS} redirects.`);
+  const { response, finalUrl, hops } = await fetchPublic(fetchFn, startUrl, { "user-agent": userAgent, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" });
+  const contentType = response.headers.get("content-type") ?? "";
+  const headers: Record<string, string> = {};
+  response.headers.forEach((value, key) => (headers[key] = value));
+  const html = readable.test(contentType) ? new TextDecoder("utf-8", { fatal: false }).decode(await readCapped(response, maxBytes)) : null;
+  if (html === null) await response.body?.cancel().catch(() => undefined);
+  return { hops, finalUrl, status: response.status, contentType, html, headers };
 }
 
 const codePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ");

@@ -1,8 +1,9 @@
 # Security headers for every page, applied by Cloudflare Pages.
-# Screenshot reading (tesseract.js) loads its worker, engine and language files from cdn.jsdelivr.net,
-# which is why that host is allowed below. The app talks only to its own Supabase project.
+# Only our own files may run: the screenshot reader (tesseract.js) is served from /ocr/ too. A public CDN
+# must not be added to script-src, because anyone can publish a script on one.
+# The build narrows *.supabase.co to this site's own project (vite.config.ts).
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://static.cloudflareinsights.com; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co https://cdn.jsdelivr.net https://cloudflareinsights.com data: blob:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; worker-src 'self'; connect-src 'self' https://*.supabase.co https://cloudflareinsights.com data: blob:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -11,6 +12,9 @@
   Cross-Origin-Opener-Policy: same-origin
 
 /assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ocr/*
   Cache-Control: public, max-age=31536000, immutable
 
 /sw.js

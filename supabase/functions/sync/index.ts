@@ -4,6 +4,7 @@
 // and saves them, so News check can match reworded versions of the same claim later.
 // Embedding is heavy, and one call only gets a little processor time, so each call saves a few new
 // ones and says how many are left. scripts/sync/fact-checks.ts calls again until none are.
+import { sameSecret } from "../_shared/caller.ts";
 import { embed, getStore, json, servePost } from "../_shared/http.ts";
 import { normalizeRating } from "../_shared/news/factcheck.ts";
 import { isDevanagari } from "../_shared/news/text.ts";
@@ -20,8 +21,7 @@ interface ApiClaim {
 }
 
 servePost(async (body, request) => {
-  const secret = Deno.env.get("CRON_SECRET");
-  if (!secret || request.headers.get("x-cron-secret") !== secret) return json({ error: "Not allowed." }, 403);
+  if (!(await sameSecret(request.headers.get("x-cron-secret"), Deno.env.get("CRON_SECRET")))) return json({ error: "Not allowed." }, 403);
   if (!store) return json({ error: "No database." }, 503);
   const key = Deno.env.get("FACTCHECK_API_KEY");
   if (body.job !== "fact-checks") return json({ error: "Unknown job." }, 400);
