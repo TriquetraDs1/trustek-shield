@@ -1,5 +1,6 @@
 // Helpers shared by the Edge Functions (Deno only).
 import { UserError } from "./errors.ts";
+import { callerNetwork } from "./caller.ts";
 import { signReport } from "./sign.ts";
 import { anonymize, restStore, type Store } from "./store.ts";
 
@@ -59,9 +60,9 @@ export const signed = <T extends object>(report: T) => signReport(report, SIGNIN
 /** Salted one-way hash of a phone number or UPI ID. */
 export const hashValue = (value: string) => anonymize(value.toLowerCase(), `id:${SALT}`);
 
-/** A salted hash of the caller's address. Raw addresses are never stored. */
+/** A salted hash of the caller's network. Raw addresses are never stored. */
 export const clientId = (request: Request) =>
-  anonymize(request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? request.headers.get("cf-connecting-ip") ?? "unknown", SALT);
+  anonymize(callerNetwork(request.headers.get("x-forwarded-for")?.split(",")[0].trim() || request.headers.get("cf-connecting-ip") || "unknown"), SALT);
 
 const recent = new Map<string, number[]>();
 function localLimit(key: string, limit: number, windowSeconds: number): boolean {
@@ -84,13 +85,16 @@ export async function rateLimited(store: Store | undefined, key: string, limit: 
 }
 
 /**
- * Per-caller limit plus a site-wide daily cap for one tool. The daily cap keeps a flood of requests
+ * Per-caller limits (a minute, a day) plus a site-wide daily cap for one tool. The daily cap keeps a flood of requests
  * (from many addresses at once) inside the free quotas of Google's threat lists, Fact Check and Gemini.
  * Set DAILY_CHECK_LIMIT to change the cap (default 3000 checks per tool per day).
  */
 export async function overLimit(store: Store | undefined, request: Request, tool: string, perMinute: number): Promise<string | null> {
-  if (await rateLimited(store, `${tool}:${await clientId(request)}`, perMinute)) return "Too many checks. Wait a minute and try again.";
+  const caller = await clientId(request);
+  if (await rateLimited(store, `${tool}:${caller}`, perMinute)) return "Too many checks. Wait a minute and try again.";
   const daily = Number(Deno.env.get("DAILY_CHECK_LIMIT")) || 3000;
+  // Without this, one caller could use up everyone's checks for the day in a few hours.
+  if (await rateLimited(store, `${tool}-day:${caller}`, Math.ceil(daily / 5), 86400)) return "You've used today's checks. Please try again tomorrow.";
   if (await rateLimited(store, `${tool}:all`, daily, 86400)) return "Trustek has hit today's limit for free checks. Please try again tomorrow.";
   return null;
 }

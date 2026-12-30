@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -40,15 +40,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Get the saved scan of real Indian sites
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: indian-sites
           run-id: 51364245310
@@ -62,11 +62,12 @@ jobs:
           npx tsx scripts/eval/compare-versions.ts ../before real/indian-sites.json
       - name: Measure
         env:
+          PHISH: ${{ inputs.phish || '300' }}
           SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           USE_MODEL: ${{ vars.USE_MODEL }}
-        run: npx tsx scripts/eval/whole-check.ts --phish "${{ inputs.phish || '300' }}" --real real/indian-sites.json
+        run: npx tsx scripts/eval/whole-check.ts --phish "$PHISH" --real real/indian-sites.json
 
   real-sites:
     # Popular sites from around the world, counted the way the daily agent does, with the checks to blame.
@@ -74,8 +75,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -83,7 +84,7 @@ jobs:
       - run: npx tsx scripts/eval/real-sites.ts --pages pages.jsonl
         env:
           UV_THREADPOOL_SIZE: "128" # Node looks up only 4 names at a time by default
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: real-pages
           path: pages.jsonl

@@ -29,3 +29,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Set by selfHostedOcr in vite.config.ts. */
+declare const __OCR_VERSION__: string;
