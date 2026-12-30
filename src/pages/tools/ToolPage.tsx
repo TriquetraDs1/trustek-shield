@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ChecksAside } from "@/components/layout/ChecksAside";
 import { PageShell } from "@/components/layout/PageShell";
@@ -6,13 +6,14 @@ import { Working } from "@/components/ui/working";
 import { useLanguage } from "@/lib/i18n";
 import { getTool } from "@/lib/tools";
 import NotFound from "@/pages/NotFound";
+import { lazyPage } from "@/lib/lazy-page";
 
 // Loaded only when someone opens a check, so the home page stays small.
 const CHECKS: Record<string, React.LazyExoticComponent<(props: { initialUrl?: string }) => JSX.Element>> = {
-  "website-scanner": lazy(() => import("@/components/scan/WebsiteCheck").then((m) => ({ default: m.WebsiteCheck }))),
-  "fake-news": lazy(() => import("@/components/scan/NewsCheck").then((m) => ({ default: m.NewsCheck }))),
-  "review-analyzer": lazy(() => import("@/components/scan/ReviewCheck").then((m) => ({ default: m.ReviewCheck }))),
-  "message-check": lazy(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageCheck }))),
+  "website-scanner": lazyPage(() => import("@/components/scan/WebsiteCheck").then((m) => ({ default: m.WebsiteCheck }))),
+  "fake-news": lazyPage(() => import("@/components/scan/NewsCheck").then((m) => ({ default: m.NewsCheck }))),
+  "review-analyzer": lazyPage(() => import("@/components/scan/ReviewCheck").then((m) => ({ default: m.ReviewCheck }))),
+  "message-check": lazyPage(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageCheck }))),
 };
 
 export default function ToolPage() {

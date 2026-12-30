@@ -1,11 +1,12 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Working } from "@/components/ui/working";
 import type { AnyReport, MessageReport, NewsReport, ReviewReport, ScanReport, ShareTool } from "@/lib/scan/client";
+import { lazyPage } from "@/lib/lazy-page";
 
-const ScanReportView = lazy(() => import("@/components/scan/ScanReportView").then((m) => ({ default: m.ScanReportView })));
-const NewsReportView = lazy(() => import("@/components/scan/NewsCheck").then((m) => ({ default: m.NewsReportView })));
-const ReviewReportView = lazy(() => import("@/components/scan/ReviewCheck").then((m) => ({ default: m.ReviewReportView })));
-const MessageReportView = lazy(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageReportView })));
+const ScanReportView = lazyPage(() => import("@/components/scan/ScanReportView").then((m) => ({ default: m.ScanReportView })));
+const NewsReportView = lazyPage(() => import("@/components/scan/NewsCheck").then((m) => ({ default: m.NewsReportView })));
+const ReviewReportView = lazyPage(() => import("@/components/scan/ReviewCheck").then((m) => ({ default: m.ReviewReportView })));
+const MessageReportView = lazyPage(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageReportView })));
 
 /** A finished report from any of the checks: one someone shared, or one saved on this device. */
 export function AnyReportView({ tool, report, shared }: { tool: ShareTool; report: AnyReport; shared?: boolean }) {

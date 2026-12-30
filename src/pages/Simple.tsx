@@ -1,5 +1,5 @@
-import { FormEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageShell } from "@/components/layout/PageShell";
@@ -12,8 +12,10 @@ import { useReportText } from "@/lib/report/use-report-text";
 import { TONE_BAND, VERDICT_STYLES } from "@/lib/report/verdict";
 import { checkMessage, saveActivity, shareReport, SITE_URL, type MessageReport } from "@/lib/scan/client";
 import { cn } from "@/lib/utils";
+import { LoadGuard } from "@/components/LoadGuard";
+import { lazyPage } from "@/lib/lazy-page";
 
-const MessageReportView = lazy(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageReportView })));
+const MessageReportView = lazyPage(() => import("@/components/scan/MessageCheck").then((m) => ({ default: m.MessageReportView })));
 
 /** Colour marks for the WhatsApp text, which can't be styled. No green: a clean result isn't a promise. */
 const CHAT_MARK: Record<MessageReport["verdict"], string> = { dangerous: "🔴", suspicious: "🟠", no_red_flags: "🔵", incomplete: "⚪" };
@@ -31,7 +33,9 @@ export default function Simple() {
   const { t, lang } = useLanguage();
   const tr = useReportText();
   const [params] = useSearchParams();
-  const handedOver = (useLocation().state as { text?: string } | null)?.text ?? "";
+  const navigate = useNavigate();
+  const location = useLocation();
+  const handedOver = (location.state as { text?: string } | null)?.text ?? "";
   const [text, setText] = useState(() => handedOver || sharedInput(params));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +47,8 @@ export default function Simple() {
 
   const run = async (value: string) => {
     if (!value.trim()) return;
+    // Kept with this tab's history entry, as the home page does, so a reload carries on with the same text.
+    if (value !== handedOver) void navigate({ search: location.search }, { replace: true, state: { text: value } });
     setLoading(true);
     setError(null);
     setReport(null);
@@ -169,6 +175,7 @@ export default function Simple() {
                 onClick={() => {
                   setReport(null);
                   setText("");
+                  void navigate("/simple", { replace: true });
                 }}
               >
                 {t("simple.again")}
@@ -179,9 +186,11 @@ export default function Simple() {
             </button>
             {details && (
               <div className="border-t border-border pt-8 text-base lg:col-span-full [&>*]:max-w-4xl">
-                <Suspense fallback={<Working />}>
-                  <MessageReportView report={report} message={text} answered />
-                </Suspense>
+                <LoadGuard inside>
+                  <Suspense fallback={<Working />}>
+                    <MessageReportView report={report} message={text} answered />
+                  </Suspense>
+                </LoadGuard>
               </div>
             )}
           </div>
