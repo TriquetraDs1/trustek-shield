@@ -8,8 +8,11 @@
 //   totals           {}                             -> { totals, updatedAt } or null (what the site agents have scanned)
 //   quick            { domain }                     -> QuickResult (browser extension live warnings)
 //   accuracy         {}                             -> AccuracyPayload (nightly test results, last 90 days)
+//   picture          { url }                        -> { picture, finalUrl, title } (what a phone shows, taken in a cloud browser)
 //   health           {}                             -> { ok, database }
 import { clientId, getStore, hashValue, json, overLimit, rateLimited, servePost, SIGNING_SECRET } from "../_shared/http.ts";
+import { takePicture } from "../_shared/scan/checks/visual.ts";
+import { parseTarget } from "../_shared/scan/url.ts";
 import { buildAlerts } from "../_shared/site/alerts.ts";
 import { buildScams } from "../_shared/site/scams.ts";
 import { computeAccuracy } from "../_shared/site/accuracy.ts";
@@ -103,6 +106,13 @@ servePost(async (body, request) => {
         accuracyCache = { at: Date.now(), body: computeAccuracy(await store.nightlyResults(90), 90) };
       }
       return json(accuracyCache.body);
+    }
+    case "picture": {
+      const target = parseTarget(str(body.url, 2048));
+      // The free browser time is about 100 pictures a day for everyone together.
+      if (await rateLimited(store, `picture:${caller}`, 3)) return json({ error: "Too many pictures at once. Wait a minute and try again." }, 429);
+      if (await rateLimited(store, `picture-day:${caller}`, 15, 86400)) return json({ error: "You've used today's pictures. Please try again tomorrow." }, 429);
+      return json(await takePicture(fetch, { SCREENSHOT_WORKER_URL: Deno.env.get("SCREENSHOT_WORKER_URL"), SCREENSHOT_WORKER_SECRET: Deno.env.get("SCREENSHOT_WORKER_SECRET") }, target.url.toString()));
     }
     case "quick": {
       const limited = await overLimit(store, request, "quick", 120);

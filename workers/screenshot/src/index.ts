@@ -6,10 +6,13 @@
  * POST { "url": "https://..." } with header x-worker-secret: <SCREENSHOT_WORKER_SECRET>
  * -> { "hash": "16 hex digits", "finalUrl": "...", "title": "..." }
  *
+ * With { "url": "...", "picture": true } it opens the page the way a phone does instead, and returns a
+ * picture for a person to look at: { "picture": "<JPEG as base64>", "finalUrl": "...", "title": "..." }
+ *
  * Free plan: 10 browser-minutes a day. When that runs out this returns 429 and the scan simply
  * shows the check as "couldn't check".
  */
-import puppeteer from "@cloudflare/puppeteer";
+import puppeteer, { type Browser } from "@cloudflare/puppeteer";
 
 interface Env {
   BROWSER: Fetcher;
@@ -59,11 +62,30 @@ const HASH_IN_PAGE = `async (dataUrl) => {
   return bits.toString(16).padStart(16, "0");
 }`;
 
+const PHONE_UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+
+/** The first screen of a page as a phone shows it. Nothing on it is pressed or filled in. */
+async function phonePicture(browser: Browser, url: string): Promise<Response> {
+  const page = await browser.newPage();
+  // A pop-up box would stop the page until someone answers it.
+  page.on("dialog", (dialog) => void dialog.dismiss().catch(() => undefined));
+  await page.setUserAgent(PHONE_UA);
+  await page.setViewport({ width: 390, height: 780, isMobile: true, hasTouch: true });
+  const opened = await page.goto(url, { waitUntil: "networkidle2", timeout: 12000 }).then(
+    () => true,
+    // A slow page that never goes quiet still has something to show.
+    (error: unknown) => error instanceof Error && error.name === "TimeoutError" && page.url().startsWith("http"),
+  );
+  if (!opened) return json({ error: "The page didn't open." }, 422);
+  const picture = (await page.screenshot({ type: "jpeg", quality: 60, encoding: "base64" })) as string;
+  return json({ picture, finalUrl: page.url(), title: (await page.title().catch(() => "")).slice(0, 200) });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return json({ error: "Use POST." }, 405);
     if (!env.SCREENSHOT_WORKER_SECRET || request.headers.get("x-worker-secret") !== env.SCREENSHOT_WORKER_SECRET) return json({ error: "Not allowed." }, 403);
-    const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { url?: unknown; picture?: unknown } | null;
     const url = allowedUrl(body?.url);
     if (!url) return json({ error: "Send a public http(s) url." }, 400);
 
@@ -75,6 +97,7 @@ export default {
       return json({ error: `Browser unavailable: ${message}` }, /429|limit/i.test(message) ? 429 : 503);
     }
     try {
+      if (body?.picture === true) return await phonePicture(browser, url.toString());
       const page = await browser.newPage();
       await page.setViewport({ width: 1280, height: 800 });
       // Block downloads and pop-ups; only the first screen matters.

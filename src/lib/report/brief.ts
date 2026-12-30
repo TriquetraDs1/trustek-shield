@@ -384,7 +384,7 @@ export function briefText(brief: ReportBrief, verdictLabel: string, tr: (text: s
     ...block(brief.findingsTitle, brief.findings.map((f) => `${tr(f.label)}: ${text(f.text)}${f.advisory ? ` (${f.advisory.text}: ${f.advisory.url})` : ""}`)),
     ...block("In its favour", brief.inFavour.map((f) => `${tr(f.label)}: ${text(f.text)}`)),
     ...block("What to do", brief.actions.map(tr)),
-    ...block("If you already…", (brief.recovery ?? []).map((s) => `${tr(s.when)}: ${tr(s.then)}`)),
+    ...block("If you already opened it, paid or shared something", (brief.recovery ?? []).map((s) => `${tr(s.when)}: ${tr(s.then)}`)),
     ...brief.facts.flatMap((g) => block(g.title, g.facts.map((f) => `${tr(f.label)}: ${f.plain ? tr(f.value) : text(f.value)}`))),
     ...(brief.page?.title ? block("What the page says", [defang(brief.page.title)]) : []),
     ...block("Not checked", brief.notChecked.map(tr)),

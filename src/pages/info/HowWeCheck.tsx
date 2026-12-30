@@ -21,7 +21,7 @@ const SOURCES: Array<{ name: string; url: string; used: string; licence: string 
   { name: "gte-small embeddings", url: "https://huggingface.co/Supabase/gte-small", used: "Matching reworded claims to fact-checks", licence: "MIT" },
   { name: "Tesseract.js and jsQR", url: "https://tesseract.projectnaptha.com", used: "Reading text and QR codes in screenshots, on your device", licence: "Apache 2.0" },
   { name: "Google Gemini (optional)", url: "https://ai.google.dev", used: "Reading screenshots sent to the bots, picking claims and a plain-words summary in News check, review summaries", licence: "Google API terms. Marked as AI wherever used" },
-  { name: "Cloudflare Browser Rendering", url: "https://developers.cloudflare.com/browser-rendering/", used: "Screenshots of pages to compare with real login pages", licence: "Cloudflare terms" },
+  { name: "Cloudflare Browser Rendering", url: "https://developers.cloudflare.com/browser-rendering/", used: "The picture of a page you can ask for in a report, and comparing pages with real login pages", licence: "Cloudflare terms" },
   { name: "Trustek community reports", url: "/alerts", used: "Sites, numbers and UPI IDs reported by users. Shown as unreviewed until checked", licence: "Our own data" },
 ];
 
@@ -42,6 +42,10 @@ export default function HowWeCheck() {
           <li>
             <strong>News check</strong> reads the story, looks up as many as six of its claims, and opens up to four other outlets' articles and two fact-checks to compare
             numbers, statements and quotes. What differs is shown to you, but only fact-checks, the publisher and how many outlets really carry the story decide the result.
+          </li>
+          <li>
+            <strong>See the page without opening it</strong> opens the link in a browser at Cloudflare, the way a phone would, and shows you a picture of the first screen. We
+            don't keep the picture.
           </li>
           <li>Links inside a message get the page checks, without the rest of the site.</li>
         </ul>

@@ -10,8 +10,9 @@ import { readImageText, type ImageLanguage } from "@/lib/scan/ocr";
 import { readQrCode } from "@/lib/scan/qr";
 import { EvidenceHeading, ReportBrief } from "@/components/report/ReportBrief";
 import { messageBrief } from "@/lib/report/brief";
-import { day } from "@/lib/report/details";
+import { day, mainLink } from "@/lib/report/details";
 import { HelpBox, ShareBar } from "@/components/report/ReportExtras";
+import { SeePage } from "@/components/report/SeePage";
 import { SectionTitle } from "@/components/report/SectionTitle";
 import { Working } from "@/components/ui/working";
 import { fullLabel, TONE_TEXT, VERDICT_STYLES } from "@/lib/report/verdict";
@@ -29,7 +30,9 @@ export function MessageReportView({ report, message, shared = false, answered = 
   const signals = [...report.signals].sort((a, b) => order[a.status] - order[b.status]);
   return (
     <section aria-label="Message report" className="space-y-6">
-      <ReportBrief brief={messageBrief(report, message)} style={style} riskScore={report.riskScore} help={flagged && <HelpBox />} answered={answered} />
+      <ReportBrief brief={messageBrief(report, message)} style={style} riskScore={report.riskScore} help={flagged && <HelpBox />} answered={answered}>
+        <SeePage report={mainLink(report)?.report} />
+      </ReportBrief>
 
       {(report.links.length > 0 || report.identifiers.length > 0 || signals.length > 0) && <EvidenceHeading />}
 

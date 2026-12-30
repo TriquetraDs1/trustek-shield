@@ -63,12 +63,14 @@ describe("website report", () => {
     expect(brief.findings[0].text).toMatch(/91%/);
   });
 
-  it("shows the short report first and closes evidence groups without problems", () => {
+  it("shows the short report first and folds the evidence and the later parts away", () => {
     render(<MemoryRouter><ScanReportView report={scan({ signals: [...signals, signal("page", "ok", { category: "content" })] })} shared /></MemoryRouter>);
     const article = screen.getByRole("article", { name: "paypa1-login.xyz" });
     expect(within(article).getByText("Likely dangerous")).toBeInTheDocument();
     expect(within(article).getByRole("heading", { name: "What to do" })).toBeInTheDocument();
-    expect(screen.getByText("Domain and registration").closest("details")).toHaveAttribute("open");
+    expect(within(article).getByRole("heading", { name: "What to do" }).closest("details")).toBeNull();
+    expect(within(article).getByText("How the score was worked out").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("Domain and registration").closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("What's on the page").closest("details")).not.toHaveAttribute("open");
   });
 

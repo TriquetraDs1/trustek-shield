@@ -6,6 +6,7 @@ import type { MessageReport } from "../../../supabase/functions/_shared/message/
 import type { AlertsPayload } from "../../../supabase/functions/_shared/site/alerts.ts";
 import type { ScamItem, ScamsPayload } from "../../../supabase/functions/_shared/site/scams.ts";
 import type { AccuracyPayload } from "../../../supabase/functions/_shared/site/accuracy.ts";
+import type { SitePicture } from "../../../supabase/functions/_shared/scan/checks/visual.ts";
 import type { ScanTotals } from "../../../supabase/functions/_shared/store.ts";
 import type { QuickResult } from "../../../supabase/functions/_shared/site/quick.ts";
 
@@ -68,6 +69,8 @@ export const shareReport = (tool: ShareTool, report: object) => callFunction<{ i
 export const getSharedReport = (id: string) => callFunction<SharedReport>("site", { action: "shared", id });
 export const sendAppeal = (input: { url: string; contact: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "appeal", ...input });
 export const reportNumber = (input: { value: string; category?: string; note?: string }) => callFunction<{ ok: true }>("site", { action: "report-number", ...input });
+/** A picture of the page as a phone shows it, taken in a cloud browser. Never kept in the report. */
+export const getPicture = (url: string) => callFunction<SitePicture>("site", { action: "picture", url });
 export const getAlerts = () => callFunction<AlertsPayload>("site", { action: "alerts" });
 export const getScams = () => callFunction<ScamsPayload>("site", { action: "scams" });
 export const getScanTotals = () => callFunction<{ totals: ScanTotals; updatedAt: string } | null>("site", { action: "totals" });
