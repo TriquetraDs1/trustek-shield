@@ -1,10 +1,11 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Working } from "@/components/ui/working";
 import { ChecksAside } from "@/components/layout/ChecksAside";
 import { PageShell } from "@/components/layout/PageShell";
+import { lazyPage } from "@/lib/lazy-page";
 
-const WebsiteCheck = lazy(() => import("@/components/scan/WebsiteCheck").then((m) => ({ default: m.WebsiteCheck })));
+const WebsiteCheck = lazyPage(() => import("@/components/scan/WebsiteCheck").then((m) => ({ default: m.WebsiteCheck })));
 
 /** Public Website check: where the "Verify with Trustek" badge and shared links lead. Always runs a fresh check. */
 export default function PublicCheck() {
