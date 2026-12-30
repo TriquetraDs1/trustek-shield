@@ -1,6 +1,6 @@
 name: Site agents
 
-# Round the clock, every three hours, four agents hand work to each other:
+# Round the clock, about every three hours, four agents hand work to each other:
 #  1. Finder: picks about 3,000 addresses. Listed scams, newly registered names that copy a brand,
 #     sites due for another look, and Indian sites never scanned before.
 #  2. Scanners: three side by side, opening those pages.
@@ -12,7 +12,9 @@ name: Site agents
 # A pull request that changes the agents gets a small round that saves nothing.
 on:
   schedule:
-    - cron: "25 */3 * * *"
+    # GitHub starts these hours late and skips many, so ask every hour. The finder stops the round
+    # when the last one ended under two hours ago.
+    - cron: "25 * * * *"
   workflow_dispatch:
   pull_request:
     paths: [scripts/agent/sites/**, scripts/agent/india/scan.ts, .github/workflows/site-agents.yml]
@@ -32,14 +34,37 @@ jobs:
     name: Finder
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      due: ${{ steps.due.outputs.due }}
     steps:
+      - name: Is a round due?
+        id: due
+        env:
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
+        run: |
+          due=true
+          if [ "$SCHEDULED" = true ]; then
+            # When the time of the last round can't be read, the round goes ahead.
+            # Only the older kind of key also goes in Authorization, as in store.ts.
+            auth=(-H "apikey: $SUPABASE_SERVICE_ROLE_KEY")
+            case "$SUPABASE_SERVICE_ROLE_KEY" in eyJ*) auth+=(-H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY") ;; esac
+            last=$(curl -fsS --max-time 30 "${auth[@]}" "$SUPABASE_URL/rest/v1/scan_totals?select=updated_at" | jq -r '.[0].updated_at // empty') || last=""
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 7200 ]; then due=false; fi
+          fi
+          echo "due=$due" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.due.outputs.due == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.due.outputs.due == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.due.outputs.due == 'true'
       - name: Pick this round's addresses
+        if: steps.due.outputs.due == 'true'
         shell: bash # So a failure isn't hidden by the pipe
         env:
           SUPABASE_URL: ${{ github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL || '' }}
@@ -47,6 +72,7 @@ jobs:
           MAX: ${{ github.ref == 'refs/heads/main' && '3000' || '450' }}
         run: npx tsx scripts/agent/sites/find.ts queue --max "$MAX" --shards 3 $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.due.outputs.due == 'true'
         with:
           name: queue
           path: queue/
@@ -55,6 +81,7 @@ jobs:
   scan:
     name: Scanner ${{ matrix.shard }}
     needs: find
+    if: needs.find.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -84,7 +111,7 @@ jobs:
     name: Judge and record keeper
     needs: [find, scan]
     # One scanner failing shouldn't lose the others' work.
-    if: ${{ !cancelled() && needs.find.result == 'success' }}
+    if: ${{ !cancelled() && needs.find.result == 'success' && needs.find.outputs.due == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

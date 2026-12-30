@@ -287,6 +287,8 @@ export interface Store {
   pruneHeadlines(keepDays: number, maxRows: number): Promise<number>;
   /** Size of the whole database in bytes. The free plan stops accepting writes at 500 MB. */
   databaseSize(): Promise<number>;
+  /** Bytes per table, indexes included. */
+  tableSizes(): Promise<Record<string, number>>;
   /** The saved headline of one of these addresses, or null. */
   headlineAt(urls: string[]): Promise<string | null>;
   /** One part of the list of every listed scam address (scan/scam-index.ts), or null when there is none. */
@@ -437,6 +439,7 @@ export function restStore(fetchFn: FetchLike, supabaseUrl: string, serviceKey: s
     },
     pruneHeadlines: async (keepDays, maxRows) => Number(await rpc<number>("prune_headlines", { keep_days: keepDays, max_rows: maxRows })),
     databaseSize: () => rpc<number>("database_size", {}),
+    tableSizes: () => rpc<Record<string, number>>("table_sizes", {}),
     scamFindings: () => call<ScamFindingRow[]>("/scam_findings?select=*&order=kind"),
     saveScamFindings: (rows) => (rows.length ? insert("scam_findings?on_conflict=kind", rows, "merge").then(() => undefined) : Promise.resolve()),
     knownScamHosts: async (hosts) => {
@@ -674,6 +677,7 @@ export function memoryStore(seed: Partial<{ blocklist: BlockEntry[]; factChecks:
       return kept.length;
     },
     databaseSize: async () => 0,
+    tableSizes: async () => ({}),
     scamFindings: async () => [...state.scamFindings.values()],
     saveScamFindings: async (rows) => rows.forEach((row) => state.scamFindings.set(row.kind, row)),
     knownScamHosts: async (hosts) => new Set(hosts.filter((h) => state.knownScams.some((k) => k.host === h))),
