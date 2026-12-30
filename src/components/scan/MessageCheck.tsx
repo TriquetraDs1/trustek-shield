@@ -20,16 +20,16 @@ import { ScanReportView, SignalRow } from "./ScanReportView";
 import { ReportNumberForm } from "./ReportNumberForm";
 import { useReportText } from "@/lib/report/use-report-text";
 
-export function MessageReportView({ report, message, shared = false }: { report: MessageReport; message?: string; shared?: boolean }) {
+export function MessageReportView({ report, message, shared = false, answered = false }: { report: MessageReport; message?: string; shared?: boolean; answered?: boolean }) {
   const tr = useReportText();
-  if (report.kind === "link" && report.website) return <ScanReportView report={report.website} shared={shared} />;
+  if (report.kind === "link" && report.website) return <ScanReportView report={report.website} shared={shared} answered={answered} />;
   const style = VERDICT_STYLES[report.verdict];
   const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
   const order = { danger: 0, warning: 1, info: 2, ok: 3, error: 4, skipped: 5 } as const;
   const signals = [...report.signals].sort((a, b) => order[a.status] - order[b.status]);
   return (
     <section aria-label="Message report" className="space-y-6">
-      <ReportBrief brief={messageBrief(report, message)} style={style} riskScore={report.riskScore} help={flagged && <HelpBox />} />
+      <ReportBrief brief={messageBrief(report, message)} style={style} riskScore={report.riskScore} help={flagged && <HelpBox />} answered={answered} />
 
       {(report.links.length > 0 || report.identifiers.length > 0 || signals.length > 0) && <EvidenceHeading />}
 

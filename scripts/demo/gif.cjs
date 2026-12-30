@@ -110,7 +110,13 @@ const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
     await page.getByRole("heading", { name: "Likely dangerous" }).first().waitFor();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await shoot(3);
+    // The marker pen goes over the giveaway words, moved along by the film's own clock.
+    const pen = (seconds) =>
+      page.evaluate((ms) => document.getAnimations().filter((a) => a.animationName === "pen").forEach((a) => (a.pause(), (a.currentTime = ms))), seconds * 1000);
+    await pen(0);
+    await shoot(0.6);
+    await animate(2, (t) => pen(t * 2));
+    await shoot(1.6);
     const details = page.getByRole("button", { name: "See the full report" });
     await scrollTo(details, 420, 0.6);
     await press(details);

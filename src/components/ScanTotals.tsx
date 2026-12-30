@@ -14,29 +14,17 @@ export function ScanTotals() {
   if (!data?.totals?.checked) return null;
 
   const { checked, scams, trusted } = data.totals;
+  const counts: Record<string, number> = { "{scams}": scams, "{checked}": checked, "{trusted}": trusted };
   const updated = new Date(data.updatedAt).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   return (
     <section className="mt-20 bg-muted sm:mt-28">
       <div className="container px-4 py-16 sm:px-6 sm:py-24">
-        <h2 className="text-2xl font-bold sm:text-3xl">{t("home.totals")}</h2>
-        <dl className="mt-6 grid gap-x-16 gap-y-8 lg:grid-cols-[2fr_1fr] lg:items-end">
-          <div className="flex flex-col-reverse">
-            <dt className="mt-2 text-xl sm:text-2xl">{t("home.totalsScams")}</dt>
-            <dd className="font-display text-[clamp(4rem,14vw,10.5rem)] font-extrabold leading-[0.85] tracking-[-0.03em] tabular-nums">{number(scams)}</dd>
-          </div>
-          <div className="flex flex-wrap gap-x-12 gap-y-6 lg:flex-col">
-            {[
-              { label: t("home.totalsChecked"), value: checked },
-              { label: t("home.totalsTrusted"), value: trusted },
-            ].map(({ label, value }) => (
-              <div key={label} className="flex flex-col-reverse">
-                <dt className="text-lg">{label}</dt>
-                <dd className="font-display text-4xl font-extrabold leading-none tabular-nums sm:text-5xl">{number(value)}</dd>
-              </div>
-            ))}
-          </div>
-        </dl>
-        <p className="mt-10 max-w-3xl text-muted-foreground">
+        <h2 className="max-w-[24ch] text-4xl font-extrabold leading-[1.12] sm:text-6xl sm:leading-[1.08]">
+          {t("home.totals")
+            .split(/(\{\w+\})/)
+            .map((piece) => (piece in counts ? <span key={piece} className="whitespace-nowrap tabular-nums">{number(counts[piece])}</span> : piece))}
+        </h2>
+        <p className="mt-8 max-w-3xl text-muted-foreground">
           {t("home.totalsNote")} {t("home.totalsUpdated")}: {updated}.
         </p>
       </div>

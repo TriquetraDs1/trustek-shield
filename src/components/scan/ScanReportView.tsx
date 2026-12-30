@@ -69,7 +69,7 @@ export function SignalRow({ signal }: { signal: Signal }) {
   );
 }
 
-export function ScanReportView({ report, shared = false }: { report: ScanReport; shared?: boolean }) {
+export function ScanReportView({ report, shared = false, answered = false }: { report: ScanReport; shared?: boolean; answered?: boolean }) {
   const tr = useReportText();
   const locale = useLocale();
   const flagged = report.verdict === "dangerous" || report.verdict === "suspicious";
@@ -92,7 +92,7 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
 
   return (
     <section aria-label="Scan report" className="space-y-6">
-      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />} />
+      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />} answered={answered} />
 
       <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">

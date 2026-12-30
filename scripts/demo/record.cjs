@@ -205,8 +205,12 @@ async function record(browser, name) {
   await verdict.waitFor();
   await site.evaluate(() => window.scrollTo(0, 0));
   caption("The answer: likely dangerous. Don't call. Don't pay.");
+  // The marker pen goes over the giveaway words, moved along by the film's own clock.
+  const pen = (seconds) =>
+    site.evaluate((ms) => document.getAnimations().filter((a) => a.animationName === "pen").forEach((a) => (a.pause(), (a.currentTime = ms))), seconds * 1000);
+  await pen(0);
   await hold(site, 0.8);
-  await scrollTo(verdict, cut.touch ? 200 : 170, 0.8);
+  await animate(site, 2.6, (t) => pen(t * 2.6));
   await holdUntil(site, 32.5);
   caption("Already paid? Call 1930 at once.", "National Cyber Crime Helpline");
   await scrollTo(site.getByText("Lost money or shared details?").first(), 16);

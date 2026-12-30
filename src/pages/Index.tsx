@@ -5,8 +5,10 @@ import { ScanTotals } from "@/components/ScanTotals";
 import { FeedbackForm } from "@/components/FeedbackForm";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { Mark } from "@/components/report/MarkedMessage";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useSeen } from "@/lib/use-seen";
 import { COMPANY } from "@/lib/company";
 import { EXAMPLE, exampleText, SAMPLES } from "@/lib/example";
 import { useLanguage } from "@/lib/i18n";
@@ -18,20 +20,20 @@ import { SCAM_TYPES } from "../../supabase/functions/_shared/message/scamtypes.t
 function Example({ onTry }: { onTry: (text: string) => void }) {
   const { t, lang } = useLanguage();
   const { parts, notes } = EXAMPLE[lang];
+  const { ref, seen } = useSeen();
   let n = 0;
   return (
     <figure className="container px-4 pt-20 sm:px-6 sm:pt-28">
       <h2 className="text-3xl font-extrabold sm:text-5xl">{t("home.exampleTitle")}</h2>
       <div className="mt-8 grid items-center gap-x-16 gap-y-8 sm:mt-10 lg:grid-cols-[1.35fr_1fr]">
-        <blockquote className="bubble bg-muted p-6 text-xl leading-[1.75] sm:p-10 sm:text-[1.75rem] sm:leading-[1.7]">
+        <blockquote ref={ref} className="bubble bg-muted p-6 text-xl leading-[1.75] sm:p-10 sm:text-[1.75rem] sm:leading-[1.7]">
           {parts.map((part) =>
             typeof part === "string" ? (
               part
             ) : (
-              <mark key={part.mark} className="rounded-[4px] bg-marigold box-decoration-clone px-1.5 py-0.5 text-marigold-foreground [overflow-wrap:anywhere]">
+              <Mark key={part.mark} n={++n} drawn={seen}>
                 {part.mark}
-                <sup className="ml-1 text-[0.6em] font-bold">{++n}</sup>
-              </mark>
+              </Mark>
             ),
           )}
         </blockquote>
@@ -64,15 +66,15 @@ function MainChecks() {
           .map((tool) => (
             <li key={tool.slug}>
               {tool.specimen && (
-                <figure className="flex h-52 flex-col justify-center gap-3 rounded-bubble bg-muted px-6 sm:px-8">
-                  <p className="text-xl font-semibold [overflow-wrap:anywhere] sm:text-2xl" lang="en">
+                <figure>
+                  <p className="text-[1.7rem] font-semibold leading-snug [overflow-wrap:anywhere] sm:text-[2rem]" lang="en">
                     <span className="text-muted-foreground">{tool.specimen.before}</span>
-                    <mark className="rounded-[4px] bg-marigold box-decoration-clone px-1.5 text-marigold-foreground">{tool.specimen.key}</mark>
+                    <mark className="inline-block whitespace-nowrap rounded-[4px] bg-marigold px-1.5 text-marigold-foreground">{tool.specimen.key}</mark>
                   </p>
-                  <figcaption>{lang === "hi" ? tool.specimen.noteHi : tool.specimen.note}</figcaption>
+                  <figcaption className="mt-2 text-muted-foreground">{lang === "hi" ? tool.specimen.noteHi : tool.specimen.note}</figcaption>
                 </figure>
               )}
-              <h3 className="mt-5 text-2xl font-bold sm:text-3xl">
+              <h3 className="mt-7 text-2xl font-bold sm:text-3xl">
                 <Link to={`/tools/${tool.slug}`} className="text-primary underline underline-offset-4 hover:no-underline">
                   {lang === "hi" ? tool.titleHi : tool.title}
                 </Link>

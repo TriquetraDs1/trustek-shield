@@ -37,9 +37,9 @@ function Findings({ items }: { items: Finding[] }) {
 
 /**
  * The first page of every report: the answer, a short summary, the reasons, what to do and
- * what wasn't checked. The full evidence follows below it.
+ * what wasn't checked. The full evidence follows below it. `answered` leaves out what the page around it already says.
  */
-export function ReportBrief({ brief, style, riskScore, help, children }: { brief: Brief; style: VerdictStyle; riskScore?: number; help?: ReactNode; children?: ReactNode }) {
+export function ReportBrief({ brief, style, riskScore, help, answered = false, children }: { brief: Brief; style: VerdictStyle; riskScore?: number; help?: ReactNode; answered?: boolean; children?: ReactNode }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const heading = useId();
   const tr = useReportText();
@@ -54,6 +54,16 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
     }
     setTimeout(() => setCopied(null), 2500);
   };
+
+  // A low number next to a clean result would read as "0% risk", so only warnings get one.
+  const score = riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && (
+          <div className="mt-6 max-w-md">
+            <p className="font-semibold">{tr(`Risk score: ${riskScore} out of 100`)}</p>
+            <div className="mt-2 h-3.5 overflow-hidden rounded-full border-2 border-current" aria-hidden="true">
+              <div className="h-full bg-current" style={{ width: `${riskScore}%` }} />
+            </div>
+          </div>
+        );
 
   return (
     <article aria-labelledby={heading}>
@@ -71,21 +81,17 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
         </button>
       </header>
 
-      <div className={cn("rounded-bubble p-6 print:border print:border-foreground sm:p-8", TONE_BAND[style.tone])}>
-        {/* A clean result is set smaller than a warning, and its caveat nearly as large, so nobody reads it as a promise. */}
-        <p className={cn("font-display text-4xl font-extrabold leading-none", !style.caveat && "sm:text-6xl sm:leading-none")}>{tr(style.label)}</p>
-        {style.caveat && <p className="mt-3 text-xl font-bold sm:text-2xl">{tr(style.caveat)}</p>}
-        <p className="mt-3 max-w-xl text-lg sm:text-xl">{tr(brief.answer)}</p>
-        {/* A low number next to a clean result would read as "0% risk", so only warnings get one. */}
-        {riskScore !== undefined && (style.tone === "danger" || style.tone === "warn") && (
-          <div className="mt-6 max-w-md">
-            <p className="font-semibold">{tr(`Risk score: ${riskScore} out of 100`)}</p>
-            <div className="mt-2 h-3.5 overflow-hidden rounded-full border-2 border-current" aria-hidden="true">
-              <div className="h-full bg-current" style={{ width: `${riskScore}%` }} />
-            </div>
-          </div>
-        )}
-      </div>
+      {answered ? (
+        score
+      ) : (
+        <div className={cn("rounded p-6 print:border print:border-foreground sm:p-8", TONE_BAND[style.tone])}>
+          {/* A clean result is set smaller than a warning, and its caveat nearly as large, so nobody reads it as a promise. */}
+          <p className={cn("font-display text-4xl font-extrabold leading-none", !style.caveat && "sm:text-6xl sm:leading-none")}>{tr(style.label)}</p>
+          {style.caveat && <p className="mt-3 text-xl font-bold sm:text-2xl">{tr(style.caveat)}</p>}
+          <p className="mt-3 max-w-xl text-lg sm:text-xl">{tr(brief.answer)}</p>
+          {score}
+        </div>
+      )}
 
       <div className="mt-9 space-y-11">
         <Part title="Summary">
@@ -97,7 +103,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
             <Findings items={brief.findings} />
           </Part>
         )}
-        {brief.clues && brief.clues.length > 0 && (
+        {!answered && brief.clues && brief.clues.length > 0 && (
           <Part title="The words that push you">
             <Clues items={brief.clues} />
           </Part>
@@ -109,7 +115,7 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
             ))}
           </ol>
         </Part>
-        {help}
+        {!answered && help}
         {brief.recovery && brief.recovery.length > 0 && (
           <Part title="If you already…">
             <FactsTable facts={brief.recovery.map((s) => ({ label: s.when, value: s.then }))} />

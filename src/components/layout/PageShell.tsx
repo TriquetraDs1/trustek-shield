@@ -15,10 +15,12 @@ interface PageShellProps {
   wide?: boolean;
   /** A smaller title, for when an answer is waiting right under it. */
   compact?: boolean;
+  /** The answer to the title's question. It takes over the title's band, in the colour of the result. */
+  answer?: { className: string; body: ReactNode };
 }
 
 /** Header, page title, a readable column and the footer. Used by every page but the home page. */
-export function PageShell({ title, heading, intro, children, aside, wide = false, compact = false }: PageShellProps) {
+export function PageShell({ title, heading, intro, children, aside, wide = false, compact = false, answer }: PageShellProps) {
   useEffect(() => {
     document.title = `${title} | Trustek Shield`;
     return () => {
@@ -30,9 +32,10 @@ export function PageShell({ title, heading, intro, children, aside, wide = false
       <SiteHeader />
       <main className="flex-1 pb-20 sm:pb-28">
         {heading && (
-          <div className="bg-muted print:bg-transparent">
-            <div className={cn("container px-4 sm:px-6", compact ? "py-5" : "pb-8 pt-9 sm:pb-11 sm:pt-14")}>
-              <h1 className={cn(compact && "text-2xl sm:text-3xl")}>{heading}</h1>
+          <div className={answer ? cn("answer-band", answer.className) : "bg-muted print:bg-transparent"}>
+            <div className={cn("container px-4 sm:px-6", answer ? "pb-9 pt-6 sm:pb-14 sm:pt-9" : compact ? "py-5" : "pb-8 pt-9 sm:pb-11 sm:pt-14")}>
+              <h1 className={cn((compact || answer) && "text-2xl sm:text-3xl")}>{heading}</h1>
+              {answer?.body}
               {intro && <div className="mt-4 max-w-2xl space-y-2 text-lg print:hidden">{intro}</div>}
             </div>
           </div>

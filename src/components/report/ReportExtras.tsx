@@ -46,7 +46,7 @@ export function HelpBox({ show = true }: { show?: boolean }) {
   const tr = useReportText();
   if (!show) return null;
   return (
-    <div className="rounded-bubble bg-destructive/10 p-5 sm:p-6">
+    <div className="rounded bg-destructive/10 p-5 sm:p-6">
       <p className="font-display text-xl font-bold">{t("help.title")}</p>
       <p className="mt-1">{t("help.body")}</p>
       <div className="mt-4 flex flex-wrap gap-2 print:hidden">

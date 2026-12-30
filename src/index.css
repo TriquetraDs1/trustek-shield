@@ -163,6 +163,28 @@
     content: "\2212";
   }
 
+  /*
+   * The marker pen: Trustek goes over the words that give a scam away. The one thing on the site that moves by itself.
+   * Without motion the marks are simply there.
+   */
+  .pen {
+    @apply rounded-[4px] bg-transparent box-decoration-clone px-1 py-0.5 text-inherit [overflow-wrap:anywhere];
+  }
+  .pen-drawn {
+    color: hsl(var(--marigold-foreground));
+    background: linear-gradient(hsl(var(--marigold)), hsl(var(--marigold))) no-repeat 0 0 / 100% 100%;
+    animation: pen 0.45s ease-out calc(0.35s + var(--pen) * 0.5s) backwards;
+  }
+  @keyframes pen {
+    from {
+      color: inherit;
+      background-size: 0 100%;
+    }
+  }
+  .answer-band :focus-visible {
+    outline-color: currentColor;
+  }
+
   /* A received message: round on every corner but the one that points at the sender. */
   .bubble {
     @apply rounded-bubble rounded-bl-[4px];
