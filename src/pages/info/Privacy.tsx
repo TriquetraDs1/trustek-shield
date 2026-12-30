@@ -8,7 +8,7 @@ export default function Privacy() {
     <PageShell title="Privacy policy">
       <Prose>
         <h1>Privacy policy</h1>
-        <p>Last updated 24 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
+        <p>Last updated 30 December 2026. This policy follows India's Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
 
         <h2>The short version</h2>
         <ul>
@@ -51,6 +51,7 @@ export default function Privacy() {
         <h2>Who else sees data</h2>
         <p>
           To run checks we send the minimum needed to these services: the address you check to Google (Safe Browsing), DNS, domain registries and certificate logs, and its server's IP address to Team Cymru (through DNS);
+          if you press "See the page without opening it", the address also goes to a browser at Cloudflare that opens it and takes a picture, which we don't keep;
           keywords and claims to GDELT and Google Fact Check Tools; and, only when that optional feature is on, text or pictures to Google Gemini. Our hosting
           providers are Supabase (servers in Mumbai, India) and Cloudflare. The full list is on <Link to="/how-we-check">How we check</Link>. Reports also link to other sites where you can look further. Nothing goes to them unless you open one;
           then they get what the link says, such as a website's name or a few words of the message you pasted.

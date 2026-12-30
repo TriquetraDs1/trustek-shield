@@ -124,6 +124,8 @@ export interface ScanReport {
   page?: PageView;
   /** What the rest of the site says. Only when someone checks one site on purpose. */
   site?: SiteReading;
+  /** Someone reading this report can ask for a picture of the page (the "picture" action of the site function). */
+  canPicture?: boolean;
   /** Proof that Trustek made this report, so it can be shared without being altered. */
   signature?: string;
   /** Estimate from the trained model, when one is available (see model.ts). */

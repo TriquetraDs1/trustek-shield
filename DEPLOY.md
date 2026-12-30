@@ -66,15 +66,18 @@ the database tables are closed to them):
    Once the browser extension is published, add its origin too, comma-separated:
    `https://trustek-shield.pages.dev,chrome-extension://<extension id>`.
 
-## 5. Screenshot worker (optional, for "Looks like a known login page")
+## 5. Screenshot worker (pictures of suspicious sites)
 
-1. In Cloudflare, Browser Run is included in Workers Free; nothing to switch on.
-2. Add the secret `SCREENSHOT_WORKER_SECRET` (a long random string) and run Deploy.
-3. The worker URL is shown in the deploy log (`https://trustek-screenshot.<you>.workers.dev`).
-   Save it as the variable `SCREENSHOT_WORKER_URL` and run Deploy again.
-4. Run **Actions → Brand references → Run workflow** to fingerprint real brand icons and login
-   pages. It opens a pull request; merge it. (Turn on Settings → Actions → General → "Allow GitHub
-   Actions to create and approve pull requests" first.) Favicon matching works without the worker.
+Nothing to set up: Deploy puts the worker on Cloudflare, makes its key and gives both to the backend.
+It uses Cloudflare Browser Run, which is in Workers Free with 10 browser-minutes a day (about 100 pictures).
+
+- "Pictures of sites are off" in the deploy log means Cloudflare refused it. The token in step 4 has to come
+  from the **Edit Cloudflare Workers** template, and Workers & Pages must have been opened once in Cloudflare,
+  which gives the account its `workers.dev` address.
+- For **Actions → Brand references** to fingerprint real login pages too (it always does brand icons), choose the
+  key yourself: save a long random string as the secret `SCREENSHOT_WORKER_SECRET` and the worker's address from
+  the deploy log as the variable `SCREENSHOT_WORKER_URL`. It opens a pull request; merge it. (Turn on Settings →
+  Actions → General → "Allow GitHub Actions to create and approve pull requests" first.)
 
 ## 6. Background jobs and training
 

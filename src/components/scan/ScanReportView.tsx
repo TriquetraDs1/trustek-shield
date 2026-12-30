@@ -6,6 +6,7 @@ import { AdvisoryLine, HelpBox, ServicesLine, ShareBar } from "@/components/repo
 import { StatusWord } from "@/components/report/StatusWord";
 import { websiteBrief } from "@/lib/report/brief";
 import { fullLabel, VERDICT_STYLES } from "@/lib/report/verdict";
+import { SeePage } from "@/components/report/SeePage";
 import { ReportFeedback } from "./ReportFeedback";
 import { ReportSite } from "./ReportSite";
 import type { Signal, SignalStatus } from "../../../supabase/functions/_shared/scan/types.ts";
@@ -92,7 +93,9 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
 
   return (
     <section aria-label="Scan report" className="space-y-6">
-      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />} />
+      <ReportBrief brief={websiteBrief(report)} style={VERDICT_STYLES[report.verdict]} riskScore={report.riskScore} help={flagged && <HelpBox />}>
+        <SeePage report={report} />
+      </ReportBrief>
 
       <EvidenceHeading />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
@@ -127,8 +130,8 @@ export function ScanReportView({ report, shared = false }: { report: ScanReport;
         const unanswered = group.signals.filter((s) => s.status === "error" || s.status === "skipped").length;
         const total = `${group.signals.length} ${group.signals.length === 1 ? "check" : "checks"}`;
         return (
-          // Groups with nothing to worry about start closed, so the problems are easy to find.
-          <details key={group.category} open={problems > 0} className="report-group">
+          // All start closed: the reasons are at the top already, and each heading says how many concerns it holds.
+          <details key={group.category} className="report-group">
             <summary className="border-b-2 border-foreground pb-1">
               <h3 className="inline text-lg font-bold">{tr(CATEGORY_LABELS[group.category])}</h3>{" "}
               <span className="text-muted-foreground">

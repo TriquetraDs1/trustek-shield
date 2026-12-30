@@ -5,6 +5,8 @@ import { runScan } from "./supabase/functions/_shared/scan/index.ts";
 import { runNewsCheck } from "./supabase/functions/_shared/news/index.ts";
 import { runReviewCheck } from "./supabase/functions/_shared/reviews/index.ts";
 import { reportKey } from "./supabase/functions/_shared/scan/community-key.ts";
+import { takePicture } from "./supabase/functions/_shared/scan/checks/visual.ts";
+import { parseTarget } from "./supabase/functions/_shared/scan/url.ts";
 import { anonymize, memoryStore, restStore, type Store } from "./supabase/functions/_shared/store.ts";
 import { runAutoCheck, runEmailCheck, runIdentifierCheck, runMessageCheck } from "./supabase/functions/_shared/message/index.ts";
 import { detectIdentifier } from "./supabase/functions/_shared/message/identifiers.ts";
@@ -61,6 +63,8 @@ function localScanApi(env: Record<string, string>): Plugin {
           return computeAccuracy(await store.evalSamples(90), 90);
         case "quick":
           return quickCheck(String(body.domain ?? ""), scanEnv, { fetch, store });
+        case "picture":
+          return takePicture(fetch, { SCREENSHOT_WORKER_URL: env.SCREENSHOT_WORKER_URL, SCREENSHOT_WORKER_SECRET: env.SCREENSHOT_WORKER_SECRET }, parseTarget(String(body.url ?? "")).url.toString());
         case "appeal":
           await store.addAppeal({ domain: "", url: String(body.url ?? ""), contact: String(body.contact ?? ""), note: null, reporter: "local" });
           return { ok: true };

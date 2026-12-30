@@ -6,6 +6,7 @@ import { communitySignal } from "./checks/community.ts";
 import { popularitySignal } from "./checks/popularity.ts";
 import { knownScamSignal } from "./checks/known-scams.ts";
 import { faviconSignal } from "./checks/favicon.ts";
+import { BRAND_REFS } from "./brand-refs.ts";
 import { renderPage, visualSignal } from "./checks/visual.ts";
 import { features, predict, type TrainedModel } from "./model.ts";
 import { MODEL } from "./model-weights.ts";
@@ -226,7 +227,8 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     safely("community", "reputation", "Trustek blocklist and reports", () => communitySignal(deps.store, target.hostname, domain)),
     safely("popularity", "reputation", "How widely used", () => popularitySignal(deps.store, domain, target.platform)),
     isOfficial(domain) ? Promise.resolve([]) : safely("known-scams", "reputation", "Public scam lists", () => knownScamSignal(deps.store, target)),
-    env.SCREENSHOT_WORKER_URL
+    // Without brand pages to compare against, this would only use up the free browser time that pictures need.
+    env.SCREENSHOT_WORKER_URL && BRAND_REFS.visual.length
       ? safely("visual", "content", "Looks like a known login page", async () => visualSignal(await renderPage(fetchFn, env, target.url.toString()), domain))
       : Promise.resolve([]),
     // Google is asked about the final URL too, once redirects are known.
@@ -321,6 +323,7 @@ export async function runScan(input: string, env: ScanEnv, deps: ScanDeps & { mo
     signals,
     ...(view ? { page: view } : {}),
     ...(site ? { site: site.site } : {}),
+    ...(env.SCREENSHOT_WORKER_URL && deps.background ? { canPicture: true } : {}),
     model: modelResult,
     checkedAt: now.toISOString(),
     durationMs: Date.now() - started,

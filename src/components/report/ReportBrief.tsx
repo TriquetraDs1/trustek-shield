@@ -17,6 +17,19 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** A part most people don't need at first: its heading is there to press. Printing shows it open (index.css). */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const tr = useReportText();
+  return (
+    <details className="report-group">
+      <summary className="py-2.5">
+        <h3 className="inline text-lg font-bold">{tr(title)}</h3>
+      </summary>
+      <div className="pb-4 pt-1">{children}</div>
+    </details>
+  );
+}
+
 function Findings({ items }: { items: Finding[] }) {
   const tr = useReportText();
   const stop = useLocale() ? ":" : ".";
@@ -36,14 +49,16 @@ function Findings({ items }: { items: Finding[] }) {
 }
 
 /**
- * The first page of every report: the answer, a short summary, the reasons, what to do and
- * what wasn't checked. The full evidence follows below it.
+ * The first page of every report: the answer, a short summary, the reasons, what to do and the key facts.
+ * The rest is folded away under its headings, and the full evidence follows below it.
  */
 export function ReportBrief({ brief, style, riskScore, help, children }: { brief: Brief; style: VerdictStyle; riskScore?: number; help?: ReactNode; children?: ReactNode }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const heading = useId();
   const tr = useReportText();
   const locale = useLocale();
+
+  const [keyFacts, ...otherFacts] = brief.facts.filter((group) => group.facts.length > 0);
 
   const copy = async () => {
     try {
@@ -89,11 +104,6 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
             <Findings items={brief.findings} />
           </Part>
         )}
-        {brief.clues && brief.clues.length > 0 && (
-          <Part title="The words that push you">
-            <Clues items={brief.clues} />
-          </Part>
-        )}
         <Part title="What to do">
           <ol className="list-decimal space-y-1 pl-5">
             {brief.actions.map((a) => (
@@ -102,51 +112,63 @@ export function ReportBrief({ brief, style, riskScore, help, children }: { brief
           </ol>
         </Part>
         {help}
-        {brief.recovery && brief.recovery.length > 0 && (
-          <Part title="If you already…">
-            <FactsTable facts={brief.recovery.map((s) => ({ label: s.when, value: s.then }))} />
+        {keyFacts && (
+          <Part title={keyFacts.title}>
+            <FactsTable facts={keyFacts.facts} />
           </Part>
         )}
-        {brief.facts.map((group) => group.facts.length > 0 && (
-          <Part key={group.title} title={group.title}>
-            <FactsTable facts={group.facts} />
-          </Part>
-        ))}
-        {brief.page && (
-          <Part title="What the page says">
-            <PageQuote page={brief.page} />
-          </Part>
-        )}
-        {brief.inFavour.length > 0 && (
-          <Part title="In its favour">
-            <Findings items={brief.inFavour} />
-          </Part>
-        )}
-        {brief.score.length > 0 && riskScore !== undefined && (
-          <Part title="How the score was worked out">
-            <ScoreTable parts={brief.score} total={riskScore} />
-          </Part>
-        )}
-        {brief.report.length > 0 && (
-          <Part title="Help get it taken down">
-            <Places items={brief.report} />
-          </Part>
-        )}
-        {brief.lookups.length > 0 && (
-          <Part title="Look further yourself">
-            <p className="mb-2 text-muted-foreground">{tr("These are other people's sites. Nothing goes to them unless you open one.")}</p>
-            <Places items={brief.lookups} />
-          </Part>
-        )}
-        {brief.tips.length > 0 && (
-          <Part title="For a firmer answer">
-            <ul className="list-disc space-y-1 pl-5">
-              {brief.tips.map((t) => (
-                <li key={t}>{tr(t)}</li>
-              ))}
-            </ul>
-          </Part>
-        )}
+        <div className="divide-y divide-border border-y border-border empty:hidden">
+          {brief.clues && brief.clues.length > 0 && (
+            <Fold title="The words that push you">
+              <Clues items={brief.clues} />
+            </Fold>
+          )}
+          {brief.recovery && brief.recovery.length > 0 && (
+            <Fold title="If you already opened it, paid or shared something">
+              <FactsTable facts={brief.recovery.map((s) => ({ label: s.when, value: s.then }))} />
+            </Fold>
+          )}
+          {otherFacts.map((group) => (
+            <Fold key={group.title} title={group.title}>
+              <FactsTable facts={group.facts} />
+            </Fold>
+          ))}
+          {brief.page && (
+            <Fold title="What the page says">
+              <PageQuote page={brief.page} />
+            </Fold>
+          )}
+          {brief.inFavour.length > 0 && (
+            <Fold title="In its favour">
+              <Findings items={brief.inFavour} />
+            </Fold>
+          )}
+          {brief.score.length > 0 && riskScore !== undefined && (
+            <Fold title="How the score was worked out">
+              <ScoreTable parts={brief.score} total={riskScore} />
+            </Fold>
+          )}
+          {brief.report.length > 0 && (
+            <Fold title="Help get it taken down">
+              <Places items={brief.report} />
+            </Fold>
+          )}
+          {brief.lookups.length > 0 && (
+            <Fold title="Look further yourself">
+              <p className="mb-2 text-muted-foreground">{tr("These are other people's sites. Nothing goes to them unless you open one.")}</p>
+              <Places items={brief.lookups} />
+            </Fold>
+          )}
+          {brief.tips.length > 0 && (
+            <Fold title="For a firmer answer">
+              <ul className="list-disc space-y-1 pl-5">
+                {brief.tips.map((t) => (
+                  <li key={t}>{tr(t)}</li>
+                ))}
+              </ul>
+            </Fold>
+          )}
+        </div>
         {brief.notChecked.length > 0 && (
           <p>
             <span className="font-semibold">{tr("Not checked:")}</span> {brief.notChecked.map(tr).join(", ")}{locale ? "। " : ". "}{tr("These gave no answer, so the result leaves them out.")}
