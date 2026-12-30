@@ -35,9 +35,9 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.setup.outputs.ready == 'true'
-      - uses: supabase/setup-cli@v3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         if: steps.setup.outputs.ready == 'true'
         with:
           version: 3.7.0
@@ -119,9 +119,9 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.setup.outputs.ready == 'true'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.setup.outputs.ready == 'true'
         with:
           node-version: 22
@@ -149,9 +149,9 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.setup.outputs.ready == 'true'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.setup.outputs.ready == 'true'
         with:
           node-version: 22
@@ -183,14 +183,14 @@ jobs:
         env:
           PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'trustek-shield' }}
         run: |
-          if npx --yes wrangler@4 pages project list 2>/dev/null | grep -q "\b$PAGES_PROJECT\b"; then
+          if npx --yes wrangler@4.177.0 pages project list 2>/dev/null | grep -q "\b$PAGES_PROJECT\b"; then
             echo "Pages project $PAGES_PROJECT exists."
           else
-            npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch main
+            npx --yes wrangler@4.177.0 pages project create "$PAGES_PROJECT" --production-branch main
           fi
       - name: Deploy to Cloudflare Pages
         if: steps.setup.outputs.ready == 'true'
-        run: npx --yes wrangler@4 pages deploy dist --project-name "${{ vars.CLOUDFLARE_PAGES_PROJECT || 'trustek-shield' }}" --branch main
+        run: npx --yes wrangler@4.177.0 pages deploy dist --project-name "${{ vars.CLOUDFLARE_PAGES_PROJECT || 'trustek-shield' }}" --branch main
 
   screenshot-worker:
     name: Screenshot worker (Cloudflare)
@@ -217,9 +217,9 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.setup.outputs.ready == 'true'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.setup.outputs.ready == 'true'
         with:
           node-version: 22

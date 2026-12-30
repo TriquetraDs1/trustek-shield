@@ -5,6 +5,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageShell } from "@/components/layout/PageShell";
 import { AdvisoryLine, HelpBox } from "@/components/report/ReportExtras";
 import { Working } from "@/components/ui/working";
+import { MarkedMessage } from "@/components/report/MarkedMessage";
+import { clues, separateClues } from "@/lib/report/clues";
 import { useLanguage } from "@/lib/i18n";
 import { useReportText } from "@/lib/report/use-report-text";
 import { TONE_BAND, VERDICT_STYLES } from "@/lib/report/verdict";
@@ -92,12 +94,33 @@ export default function Simple() {
     void run(text);
   };
 
+  const flagged = report?.verdict === "dangerous" || report?.verdict === "suspicious";
+  const marks = flagged && report?.kind !== "link" ? separateClues(clues(text)) : [];
+  const answer = report && {
+    className: TONE_BAND[VERDICT_STYLES[report.verdict].tone],
+    body: (
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] items-end gap-x-14 gap-y-8 sm:mt-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div role="status">
+          {/* A clean result is set smaller than a warning, and its caveat nearly as large, so nobody reads it as a promise. */}
+          <h2 className={cn("font-extrabold", report.verdict === "no_red_flags" ? "text-4xl leading-none" : "text-[clamp(3rem,16vw,3.75rem)] leading-[0.92] sm:text-8xl sm:leading-[0.92]")}>{t(`verdict.${report.verdict}`)}</h2>
+          {report.verdict === "no_red_flags" && <p className="mt-4 text-2xl font-bold">{t("verdict.caveat")}</p>}
+          <p className="mt-5 max-w-xl text-xl sm:text-2xl sm:leading-snug">{t(`advice.${report.verdict}`)}</p>
+          <AdvisoryLine advisory={advisory} />
+        </div>
+        <div className="bubble max-h-80 overflow-y-auto bg-background px-5 py-4 text-foreground" tabIndex={text.length > 400 ? 0 : undefined}>
+          <p className="whitespace-pre-line text-lg leading-relaxed [overflow-wrap:anywhere]">
+            <MarkedMessage text={text} clues={marks} />
+          </p>
+        </div>
+      </div>
+    ),
+  };
+
   return (
-    <PageShell title={t("simple.title")}>
-      <div className="space-y-6 text-lg">
-        <h1>{t("simple.title")}</h1>
+    <PageShell title={t("simple.title")} heading={t("simple.title")} answer={answer || undefined} wide>
+      <div className="text-lg">
         {!report && (
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="max-w-3xl space-y-4">
             <label htmlFor="simple-input" className="block">
               {t("simple.body")}
             </label>
@@ -118,17 +141,26 @@ export default function Simple() {
         )}
 
         {report && (
-          <div className="space-y-6">
-            <p className="line-clamp-3 border-l-4 border-border pl-3 text-base text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
-            <div className={cn("rounded p-6", TONE_BAND[VERDICT_STYLES[report.verdict].tone])} role="status">
-              <h2 className="text-4xl font-extrabold">{t(`verdict.${report.verdict}`)}</h2>
-              {report.verdict === "no_red_flags" && <p className="mt-2 text-xl font-bold">{t("verdict.caveat")}</p>}
-              <p className="mt-2 text-xl">{t(`advice.${report.verdict}`)}</p>
-              <AdvisoryLine advisory={advisory} />
-            </div>
-            <HelpBox show={report.verdict === "dangerous" || report.verdict === "suspicious"} />
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" onClick={() => void sendToFamily()}>
+          <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-x-14 gap-y-8", flagged && "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]")}>
+            {marks.length > 0 && (
+              <section className="lg:col-start-1">
+                <h2 className="text-2xl font-bold">{tr("The words that push you")}</h2>
+                <ol className="mt-3 list-decimal space-y-2 pl-6 marker:font-bold">
+                  {marks.map((clue) => (
+                    <li key={clue.from} className="pl-1">
+                      {tr(clue.why)}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {flagged && (
+              <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1">
+                <HelpBox />
+              </div>
+            )}
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:col-start-1">
+              <Button size="lg" className="h-auto min-h-14 whitespace-normal py-2" onClick={() => void sendToFamily()}>
                 {t("simple.family")}
               </Button>
               <Button
@@ -142,13 +174,13 @@ export default function Simple() {
                 {t("simple.again")}
               </Button>
             </div>
-            <button type="button" className="text-primary underline hover:no-underline" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
+            <button type="button" className="justify-self-start text-primary lg:col-start-1 underline underline-offset-4 hover:no-underline" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
               {t("simple.details")}
             </button>
             {details && (
-              <div className="text-base">
+              <div className="border-t border-border pt-8 text-base lg:col-span-full [&>*]:max-w-4xl">
                 <Suspense fallback={<Working />}>
-                  <MessageReportView report={report} message={text} />
+                  <MessageReportView report={report} message={text} answered />
                 </Suspense>
               </div>
             )}

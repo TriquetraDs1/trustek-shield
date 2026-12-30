@@ -20,9 +20,8 @@ export default function Developers() {
   const [domain, setDomain] = useState("yourshop.in");
   const badge = `<a href="${SITE_URL}/check?url=${encodeURIComponent(domain)}" target="_blank" rel="noopener">\n  <img src="${SITE_URL}/badge.svg" alt="Verify this site with Trustek Shield" width="190" height="40">\n</a>`;
   return (
-    <PageShell title="API and badge" wide>
+    <PageShell title="API and badge" heading="Free API and badge" wide>
       <Prose>
-        <h1>Free API and badge</h1>
         <p>
           The same checks the site uses are available as a free JSON API, for apps, bots, newsrooms and researchers. No sign-up: send the public key below with each
           request. Each tool also has a site-wide daily cap, so please cache results and don't send the same address again and again.

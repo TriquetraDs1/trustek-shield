@@ -13,3 +13,20 @@ export const EXAMPLE: Record<Lang, { parts: Array<string | { mark: string }>; no
 };
 
 export const exampleText = (lang: Lang) => EXAMPLE[lang].parts.map((p) => (typeof p === "string" ? p : p.mark)).join("");
+
+/** Made-up scam texts to try on the home page. Each must also be in DEMO_MESSAGES, so trying one doesn't add to the public scam counts. */
+export const SAMPLES: Record<Lang, Array<{ name: string; text: string }>> = {
+  en: [
+    {
+      name: "Power cut threat",
+      text: "Dear consumer, your electricity will be disconnected tonight at 9.30 pm because your last month bill was not updated. Call our electricity officer immediately on 98XXXXXX10 and pay Rs 10 to update your bill. Thank you.",
+    },
+    { name: "Parcel on hold", text: "India Post: your parcel is on hold because of a wrong address. Pay Rs 25 redelivery fee within 24 hours at indiapost-parcel.example" },
+    { name: "Part-time job", text: "Earn Rs 3000 to 8000 daily from home. Just like YouTube videos. No experience needed. Message HR on WhatsApp now." },
+  ],
+  hi: [
+    { name: "बिजली कटने की धमकी", text: "प्रिय उपभोक्ता, पिछले महीने का बिल अपडेट न होने के कारण आज रात 9:30 बजे आपकी बिजली काट दी जाएगी। तुरंत बिजली अधिकारी को 98XXXXXX10 पर कॉल करें।" },
+    { name: "पार्सल रुका है", text: "इंडिया पोस्ट: ग़लत पते के कारण आपका पार्सल रुका है। 24 घंटे में 25 रुपये का शुल्क यहाँ भरें: indiapost-parcel.example" },
+    { name: "घर बैठे नौकरी", text: "घर बैठे रोज़ 3000 से 8000 रुपये कमाएं। सिर्फ़ YouTube वीडियो लाइक करें। अभी WhatsApp पर HR को मैसेज करें।" },
+  ],
+};

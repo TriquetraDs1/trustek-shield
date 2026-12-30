@@ -12,9 +12,8 @@ export default function Accuracy() {
     getAccuracy().then(setData, (e) => setError(e instanceof Error ? e.message : "Couldn't load the numbers."));
   }, []);
   return (
-    <PageShell title="Accuracy">
+    <PageShell title="Accuracy" heading="How accurate is Website check?">
       <Prose>
-        <h1>How accurate is Website check?</h1>
         <p>
           Every night, Website check is tested against links that were reported as phishing in the last day (from the OpenPhish feed) and against real sites (a
           hand-picked list of Indian banks, government and news sites, plus popular sites from the Tranco list). These are the results from the last 90 days,
@@ -27,17 +26,17 @@ export default function Accuracy() {
       {data && data.phishing.tested + data.real.tested > 0 && (
         <>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            <div className="border-t-4 border-primary pt-3">
-              <p className="text-sm text-muted-foreground">Phishing links caught</p>
-              <p className="mt-1 font-display text-5xl font-extrabold">{pct(data.phishing.rate)}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
+            <div>
+              <p className="text-lg font-semibold">Phishing links caught</p>
+              <p className="mt-1 font-display text-7xl leading-none font-extrabold">{pct(data.phishing.rate)}</p>
+              <p className="mt-2 text-muted-foreground">
                 {data.phishing.caught} of {data.phishing.tested} tested
               </p>
             </div>
-            <div className="border-t-4 border-primary pt-3">
-              <p className="text-sm text-muted-foreground">Real sites wrongly flagged</p>
-              <p className="mt-1 font-display text-5xl font-extrabold">{pct(data.real.rate)}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
+            <div>
+              <p className="text-lg font-semibold">Real sites wrongly flagged</p>
+              <p className="mt-1 font-display text-7xl leading-none font-extrabold">{pct(data.real.rate)}</p>
+              <p className="mt-2 text-muted-foreground">
                 {data.real.falseAlarms} of {data.real.tested} tested
               </p>
             </div>

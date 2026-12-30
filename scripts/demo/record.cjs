@@ -34,8 +34,8 @@ const CUTS = {
 const FONTS = `
   <link rel="stylesheet" href="/node_modules/@fontsource/mukta/400.css">
   <link rel="stylesheet" href="/node_modules/@fontsource/mukta/600.css">
-  <link rel="stylesheet" href="/node_modules/@fontsource-variable/anek-latin/wght.css">
-  <style>*{box-sizing:border-box;margin:0}body{font-family:Mukta;color:#171b2b;height:100vh;overflow:hidden}h1,b{font-family:"Anek Latin Variable"}</style>`;
+  <link rel="stylesheet" href="/node_modules/@fontsource-variable/anek-latin/wdth.css">
+  <style>*{box-sizing:border-box;margin:0}body{font-family:Mukta;color:#111728;height:100vh;overflow:hidden}h1,b{font-family:"Anek Latin Variable";font-stretch:104%}</style>`;
 
 const phoneScene = `${FONTS}<style>
   body{background:#eeeff5;display:flex;justify-content:center}
@@ -49,15 +49,15 @@ const phoneScene = `${FONTS}<style>
 </style><main><header>+91 98XXXXXX10</header><time>Today, 7:42 pm</time><div id="sms">${MESSAGE}</div><div id="copy">Copy</div></main>`;
 
 const endScene = `${FONTS}<style>
-  body{background:#1a317f;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 9%}
+  body{background:#fcbe22;color:#111728;display:flex;flex-direction:column;justify-content:center;padding:0 9%}
   h1{font-size:46px;line-height:1.1;font-weight:800;text-wrap:balance}
-  #address{margin-top:26px;font-size:27px;font-weight:600;color:#fbb013}
+  #address{margin-top:26px;font-size:27px;font-weight:600}
   #limits{margin-top:26px;font-size:18px;max-width:34em}
 </style><h1>Got a suspicious message? Paste it into Trustek first.</h1><p id="address">trustek-shield.pages.dev</p>
 <p id="limits">Trustek can miss a scam. If it finds nothing, that isn't proof a message is safe.</p>`;
 
 const captionScene = (cut) => `${FONTS}<style>
-  body{background:#11152a;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 ${cut.touch ? 50 : 70}px}
+  body{background:#131b35;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 ${cut.touch ? 50 : 70}px}
   b{font-size:${cut.captionSize}px;line-height:1.12;font-weight:700;text-wrap:balance}
   small{font-size:32px;color:#fbb013;margin-top:8px}
 </style><b></b><small></small>`;
@@ -205,8 +205,12 @@ async function record(browser, name) {
   await verdict.waitFor();
   await site.evaluate(() => window.scrollTo(0, 0));
   caption("The answer: likely dangerous. Don't call. Don't pay.");
+  // The marker pen goes over the giveaway words, moved along by the film's own clock.
+  const pen = (seconds) =>
+    site.evaluate((ms) => document.getAnimations().filter((a) => a.animationName === "pen").forEach((a) => (a.pause(), (a.currentTime = ms))), seconds * 1000);
+  await pen(0);
   await hold(site, 0.8);
-  if (cut.touch) await scrollTo(verdict, 200, 0.8);
+  await animate(site, 2.6, (t) => pen(t * 2.6));
   await holdUntil(site, 32.5);
   caption("Already paid? Call 1930 at once.", "National Cyber Crime Helpline");
   await scrollTo(site.getByText("Lost money or shared details?").first(), 16);

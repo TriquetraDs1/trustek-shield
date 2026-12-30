@@ -69,7 +69,13 @@ export function extractUpiIds(text: string): string[] {
     ids.add(`${match[1]}@${match[2]}`.toLowerCase());
   }
   // upi://pay?pa=... links from QR codes
-  for (const match of text.matchAll(/[?&]pa=([^&\s]+)/gi)) ids.add(decodeURIComponent(match[1]).toLowerCase());
+  for (const match of text.matchAll(/[?&]pa=([^&\s]+)/gi)) {
+    try {
+      ids.add(decodeURIComponent(match[1]).toLowerCase());
+    } catch {
+      // A broken % code in the link: not an ID anyone could pay.
+    }
+  }
   return [...ids].slice(0, 5);
 }
 

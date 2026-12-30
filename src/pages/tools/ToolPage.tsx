@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
+import { ChecksAside } from "@/components/layout/ChecksAside";
 import { PageShell } from "@/components/layout/PageShell";
 import { Working } from "@/components/ui/working";
 import { useLanguage } from "@/lib/i18n";
@@ -22,9 +23,7 @@ export default function ToolPage() {
   if (!tool || !CHECKS[tool.slug]) return <NotFound />;
 
   return (
-    <PageShell title={tool.title}>
-      <h1>{lang === "hi" ? tool.titleHi : tool.title}</h1>
-      <p className="mb-8 mt-2 print:hidden">{lang === "hi" ? tool.descriptionHi : tool.description}</p>
+    <PageShell title={tool.title} heading={lang === "hi" ? tool.titleHi : tool.title} intro={<p>{lang === "hi" ? tool.descriptionHi : tool.description}</p>} aside={<ChecksAside current={tool.slug} />}>
       <Suspense fallback={<Working />}>
         <CheckFor key={tool.slug} slug={tool.slug} initialUrl={tool.slug === "website-scanner" ? (params.get("url") ?? undefined) : undefined} />
       </Suspense>

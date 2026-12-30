@@ -1,7 +1,8 @@
 // Live warnings: when you open a site, its domain (never the full address) is checked against Trustek's
 // blocklist, lookalike spellings and Google's threat lists. Off until you turn it on in Settings.
 const CACHE_HOURS = 12;
-const SKIP = /^(localhost|127\.|10\.|192\.168\.|\[|.*\.local$)/;
+// Names and addresses inside a home or company network are nobody else's business, so they are never sent.
+const SKIP = /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^.]+$|.*\.(local|localhost|internal|intranet|corp|home|lan|private|test)$)/;
 
 async function settings() {
   return chrome.storage.sync.get({ apiUrl: "", anonKey: "", liveWarnings: false });

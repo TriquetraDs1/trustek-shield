@@ -4,6 +4,7 @@
 //   GET  /functions/v1/bots/whatsapp   Meta webhook verification. Secret: WHATSAPP_VERIFY_TOKEN
 //   POST /functions/v1/bots/whatsapp   Meta webhook. Secrets: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET
 // Screenshots are read with Gemini when GEMINI_API_KEY is set; otherwise the bot asks for the text.
+import { sameSecret } from "../_shared/caller.ts";
 import { getStore, hashValue, rateLimited, signed } from "../_shared/http.ts";
 import { anonymize } from "../_shared/store.ts";
 import { UserError } from "../_shared/errors.ts";
@@ -143,7 +144,7 @@ Deno.serve(async (request) => {
   const path = new URL(request.url).pathname;
   if (path.endsWith("/telegram")) {
     if (request.method !== "POST" || !env("TELEGRAM_BOT_TOKEN")) return new Response("Not found", { status: 404 });
-    if (request.headers.get("x-telegram-bot-api-secret-token") !== env("TELEGRAM_WEBHOOK_SECRET") || !env("TELEGRAM_WEBHOOK_SECRET")) return new Response("Forbidden", { status: 403 });
+    if (!(await sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), env("TELEGRAM_WEBHOOK_SECRET")))) return new Response("Forbidden", { status: 403 });
     const update = (await request.json().catch(() => ({}))) as { message?: TelegramMessage };
     // One-to-one chats only: in a group it would answer messages nobody asked it to check.
     if (update.message && (update.message.chat.type ?? "private") === "private") background(handleTelegram(update.message));
@@ -153,7 +154,7 @@ Deno.serve(async (request) => {
     if (!env("WHATSAPP_TOKEN")) return new Response("Not found", { status: 404 });
     if (request.method === "GET") {
       const params = new URL(request.url).searchParams;
-      const ok = params.get("hub.mode") === "subscribe" && env("WHATSAPP_VERIFY_TOKEN") && params.get("hub.verify_token") === env("WHATSAPP_VERIFY_TOKEN");
+      const ok = params.get("hub.mode") === "subscribe" && (await sameSecret(params.get("hub.verify_token"), env("WHATSAPP_VERIFY_TOKEN")));
       return ok ? new Response(params.get("hub.challenge") ?? "") : new Response("Forbidden", { status: 403 });
     }
     if (request.method !== "POST") return new Response("Use POST", { status: 405 });

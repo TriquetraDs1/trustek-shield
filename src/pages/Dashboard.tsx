@@ -48,20 +48,20 @@ const Dashboard = () => {
   };
 
   return (
-    <PageShell title={t("dash.title")}>
-      <h1>{t("dash.title")}</h1>
-      <ul className="mt-6 space-y-5">
+    <PageShell title={t("dash.title")} heading={t("dash.title")} wide>
+      <ul className="-mt-6 divide-y divide-border border-b border-border">
         {tools.map((tool) => (
           <li key={tool.slug}>
-            <Link to={`/tools/${tool.slug}`} className="font-display text-xl font-bold text-primary underline underline-offset-4 hover:no-underline">
-              {lang === "hi" ? tool.titleHi : tool.title}
+            <Link to={`/tools/${tool.slug}`} className="group grid gap-x-12 gap-y-1 py-6 sm:grid-cols-[18rem_1fr] sm:items-baseline">
+              <span className="font-display text-2xl font-bold text-primary group-hover:underline group-hover:underline-offset-4 sm:text-3xl">{lang === "hi" ? tool.titleHi : tool.title}</span>
+              <span className="max-w-2xl text-lg">{lang === "hi" ? tool.descriptionHi : tool.description}</span>
             </Link>
-            <p>{lang === "hi" ? tool.descriptionHi : tool.description}</p>
           </li>
         ))}
       </ul>
 
-      <section className="mt-12">
+      <div className="mt-14 grid gap-x-16 gap-y-12 lg:grid-cols-2">
+      <section className="min-w-0">
         <SectionTitle>{t("dash.watch")}</SectionTitle>
         {rechecking && <p className="py-3 text-muted-foreground">{tr("Checking them again…")}</p>}
         {watchlist.length === 0 ? (
@@ -87,7 +87,7 @@ const Dashboard = () => {
         )}
       </section>
 
-      <section className="mt-12">
+      <section className="min-w-0">
         <SectionTitle>{t("dash.history")}</SectionTitle>
         {activity.length === 0 ? (
           <p className="py-3 text-muted-foreground">{t("dash.historyEmpty")}</p>
@@ -118,6 +118,7 @@ const Dashboard = () => {
           </>
         )}
       </section>
+      </div>
     </PageShell>
   );
 };

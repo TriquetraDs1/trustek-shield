@@ -1,4 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
+import { cn } from "@/lib/utils";
 import { LanguageToggle, useLanguage, type StringKey } from "@/lib/i18n";
 
 const LINKS: Array<[string, StringKey]> = [
@@ -9,23 +10,24 @@ const LINKS: Array<[string, StringKey]> = [
   ["/tools/review-analyzer", "nav.reviews"],
 ];
 
-export function SiteHeader() {
+/** On the home page the header sits on the opening colour, so the two read as one. */
+export function SiteHeader({ home = false }: { home?: boolean }) {
   const { t } = useLanguage();
   return (
-    <header className="border-b border-border print:hidden">
-      <div className="container flex flex-wrap items-center gap-x-8 px-4 sm:px-6">
-        <Link to="/" className="py-3 font-display text-2xl font-extrabold text-primary">
+    <header className={cn("site-header print:hidden", home ? "bg-hero text-hero-foreground" : "border-b border-border")}>
+      <div className="container flex flex-wrap items-center gap-x-8 px-4 pt-1 sm:px-6 md:py-2">
+        <Link to="/" className={cn("py-3 font-display text-[1.65rem] font-extrabold leading-none tracking-[-0.01em]", home ? "text-hero-title" : "text-foreground")}>
           Trustek Shield
         </Link>
         <div className="ml-auto md:order-last">
           <LanguageToggle />
         </div>
-        <nav className="-mx-2 flex w-full flex-wrap md:w-auto" aria-label={t("nav.checks")}>
+        <nav className="-mx-2 flex w-full flex-wrap md:w-auto md:gap-x-2" aria-label={t("nav.checks")}>
           {LINKS.map(([to, key]) => (
             <NavLink
               key={to}
               to={to}
-              className={({ isActive }) => `border-b-4 px-2 pb-1.5 pt-2 md:pb-3 md:pt-4 ${isActive ? "border-marigold font-semibold" : "border-transparent hover:border-border"}`}
+              className={({ isActive }) => cn("px-2 py-2.5 underline-offset-8 hover:underline", isActive && "font-semibold underline decoration-marigold decoration-4")}
             >
               {t(key)}
             </NavLink>

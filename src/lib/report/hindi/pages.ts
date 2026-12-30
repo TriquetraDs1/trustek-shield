@@ -123,9 +123,9 @@ export const PAGES: Entry[] = [
   ["scams going around in India", "भारत में चल रहे धोखे"],
   ["Going around this week", "इस हफ़्ते क्या चल रहा है"],
   ["Not enough checks yet this week. The list fills up as people use Message check.", "इस हफ़्ते अभी काफ़ी जाँचें नहीं हुईं। लोग मैसेज की जाँच करेंगे तो यह सूची भरेगी।"],
-  ["{0} checks, up from {1} last week", "{0} जाँचें, पिछले हफ़्ते की {1} से ज़्यादा"],
-  ["{0} checks, down from {1} last week", "{0} जाँचें, पिछले हफ़्ते की {1} से कम"],
-  ["{0} checks, same as {1} last week", "{0} जाँचें, पिछले हफ़्ते की {1} के बराबर"],
+  ["check[s] this week, up from {0} last week", "जाँचें इस हफ़्ते, पिछले हफ़्ते की {0} से ज़्यादा"],
+  ["check[s] this week, down from {0} last week", "जाँचें इस हफ़्ते, पिछले हफ़्ते की {0} से कम"],
+  ["check[s] this week, same as {0} last week", "जाँचें इस हफ़्ते, पिछले हफ़्ते की {0} के बराबर"],
   ["New scam sites", "नई धोखे वाली साइटें"],
   ["Addresses are written with [.] so they can't be clicked. Only sites we've confirmed are listed.", "पते [.] के साथ लिखे हैं ताकि उन पर क्लिक न हो सके। सिर्फ़ वही साइटें हैं जिनकी हमने पुष्टि की है।"],
   ["None in the last two weeks.", "पिछले दो हफ़्तों में कोई नहीं।"],
@@ -176,4 +176,11 @@ export const PAGES: Entry[] = [
   ["The address may be mistyped, or the page may have moved.", "हो सकता है पता ग़लत टाइप हुआ हो, या पेज हटा दिया गया हो।"],
   ["Go to the home page", "मुख्य पेज पर जाएं"],
   ["Page not found", "पेज नहीं मिला"],
+
+  // What happens next in the five common scams on the home page
+  ["The link or caller collects your card number and OTP, then empties the account.", "लिंक या कॉल करने वाला आपका कार्ड नंबर और OTP लेकर खाता खाली कर देता है।"],
+  ["The \"payment\" is a fake SMS or a request in disguise, so whatever you send or approve is your own money.", "वह \"भुगतान\" नकली SMS या छिपी हुई रिक्वेस्ट होती है, इसलिए आप जो भी भेजते या मंज़ूर करते हैं, वह आपका अपना पैसा होता है।"],
+  ["They pay you a little first, then ask for bigger and bigger deposits that you never get back.", "पहले वे थोड़े पैसे देते हैं, फिर बड़ी से बड़ी रकम जमा करवाते हैं जो कभी वापस नहीं मिलती।"],
+  ["The \"officer\" asks for a payment of ₹10 or an app install, and uses it to get into your bank account.", "\"अधिकारी\" ₹10 का भुगतान या कोई ऐप इंस्टॉल करने को कहता है, और उसी से आपके बैंक खाते तक पहुँच जाता है।"],
+  ["The page takes your card details for a small \"redelivery\" fee, or the caller passes you to a fake police officer.", "पेज दोबारा डिलीवरी के छोटे से शुल्क के नाम पर आपके कार्ड की जानकारी ले लेता है, या कॉल करने वाला आपको नकली पुलिस अधिकारी से जोड़ देता है।"],
 ];

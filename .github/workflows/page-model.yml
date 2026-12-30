@@ -25,14 +25,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Get the saved scan of Indian sites
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: indian-sites
           run-id: 51364245310
@@ -41,12 +41,13 @@ jobs:
       - name: Read real pages
         env:
           WORLD: ${{ inputs.world || '18000' }}
+          PAGES: ${{ inputs.pages || '9000' }}
         run: |
           jobs=()
           for n in 1 2 3; do
             npx tsx scripts/train/page/real-pages.ts world "$RUNNER_TEMP/pages/real/world-$n.jsonl" --count "$((WORLD / 3))" & jobs+=($!)
           done
-          npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "${{ inputs.pages || '9000' }}" & jobs+=($!)
+          npx tsx scripts/train/page/real-pages.ts real/indian-sites.json "$RUNNER_TEMP/pages/real/india.jsonl" --count "$PAGES" & jobs+=($!)
           for job in "${jobs[@]}"; do wait "$job"; done
       - name: Download the scam pages
         run: |
@@ -81,17 +82,17 @@ jobs:
       matrix:
         part: [scams-and-india, world]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.ref_name }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Get the saved scan of Indian sites
         if: matrix.part == 'scams-and-india'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: indian-sites
           run-id: 51364245310
